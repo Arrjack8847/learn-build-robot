@@ -1,12 +1,14 @@
 // Agent 3 server-only isolated adapter. No live route or provider wiring.
 import {prepareAcademicEnrollment} from './academic-enrollment.mjs';
+import {createPinRecovery} from './parent-recovery.mjs';
+import {verifyCheckoutSettlement} from './provider-effects.mjs';
 const fail=error=>({ok:false,error});
 const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
 const time=x=>Number.isSafeInteger(x)&&x>0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function nickname(x){if(typeof x!=="string")throw Error("INVALID_NICKNAME");const n=x.normalize("NFKC").trim().toLowerCase();if(!n||n.length>80||/[\u0000-\u001f\u007f]/.test(n))throw Error("INVALID_NICKNAME");return n}
-function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic}){
+function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false}){
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
@@ -19,6 +21,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   }return fail("CONFLICT");
  }
  const read=value=>({write:false,value}), write=value=>({write:true,value});
+ const recover=createPinRecovery({store,crypto,clock,resolveRecoverySnapshot});
  const proof=async(actor,attemptId,now)=>{const p=await resolveParentProof(actor);return p&&p.attemptId===attemptId&&id(p.parentId)&&id(p.studentId)&&id(p.consentVersion)&&p.verified===true&&time(p.expiresAt)&&p.expiresAt>now?p:null};
  const view=a=>({attemptId:a.id,status:a.status});
  async function begin(actor,attemptId){
@@ -50,6 +53,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   if(!o||o.environment!=="sandbox"||o.kind!=="manual-membership"||o.authenticated!==true||o.state!=="succeeded"||o.refundedMinor!==0||o.currency!=="MYR"||!id(o.providerRef)||!id(o.evidenceRef)||!time(o.paidAt))return fail("PROVIDER_UNVERIFIED");
   return tx(async(s,now)=>{
    const a=s.attempts.find(x=>x.id===attemptId);if(!a||o.attemptId!==a.id||o.studentId!==a.studentId||o.parentId!==a.parentId||o.amountMinor!==a.amountMinor||o.paidAt>now)return read(fail("PROVIDER_UNVERIFIED"));
+   if(requireCheckoutReceipt===true&&!verifyCheckoutSettlement(s,a,o))return read(fail('PROVIDER_UNVERIFIED'));
    const prior=s.payments.find(x=>x.providerRef===o.providerRef||x.attemptId===a.id);
    if(prior)return read(prior.providerRef===o.providerRef&&prior.attemptId===a.id&&prior.studentId===a.studentId&&prior.amountMinor===o.amountMinor?{ok:true,paymentId:prior.id,periodId:prior.periodId}:fail("CONFLICT"));
    // Initial/month-end and renewal timing must be approved or injected explicitly in fixture.
@@ -104,6 +108,6 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  }
  async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx(async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
  async function requestRefund(actor,paymentId){return tx(async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
- return {begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover:async()=>fail("POLICY_PENDING"),requestRefund};
+ return {begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover,requestRefund};
 }
 export {createAccountService};
