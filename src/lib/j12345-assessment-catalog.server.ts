@@ -35,7 +35,8 @@ export function resolveAssessmentCandidates(level:number,requirement:unknown):Ca
 }
 
 // V2 uses the identical source catalog, not a duplicate curriculum or client bank.
-import {bindExistingCurriculum} from "../../scripts/j12345/v2-curriculum-binding.mjs";
+import pdfInventory from "../../scripts/j5/pdf-migration-inventory.json";
+import {bindExistingCurriculum,createRegisteredWixResolver} from "../../scripts/j12345/v2-curriculum-binding.mjs";
 // V2 physical inspection uses the existing owner-authorized Level 1 crops.
 // The legacy four-question self-report policy is deliberately unchanged above.
 // No legacy self-assessment answers are synthesized or used to unlock levels.
@@ -53,6 +54,12 @@ function resolveV2AssessmentCandidates(level:number,requirement:unknown):Candida
  }));
  return candidates;
 }
-export function resolveV2AssignedCurriculum(assignment:unknown,resolvePrivatePdf:(source:string,projectId:string,variantId:string)=>string|null){
- return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,resolvePrivatePdf,requireRegisteredInventory:true});
+// Use only exact associated owner-registered Wix references, including grouped variants.
+const resolveWixPdf=createRegisteredWixResolver(pdfInventory);
+export function resolveV2AssignedCurriculum(assignment:unknown){
+ return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,documentMode:"wix-link",resolveWixPdf,requireRegisteredInventory:true});
+}
+// Read-only inventory validation for master integration; no assignment or policy is synthesized.
+export function inspectV2RegisteredVariantInventory(){
+ return Array.from({length:6},(_,i)=>resolveV2AssessmentCandidates(i+1,null).map(v=>({projectId:v.projectId,variantId:v.variantId,sourceUrl:v.sourceUrl,imageUrl:v.imageUrl,page:v.page,crop:v.crop,sourceLimited:v.sourceLimited===true,registered:resolveWixPdf(v.sourceUrl,v.projectId,v.variantId)===v.sourceUrl})));
 }
