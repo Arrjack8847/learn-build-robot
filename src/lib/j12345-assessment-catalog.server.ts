@@ -36,6 +36,23 @@ export function resolveAssessmentCandidates(level:number,requirement:unknown):Ca
 
 // V2 uses the identical source catalog, not a duplicate curriculum or client bank.
 import {bindExistingCurriculum} from "../../scripts/j12345/v2-curriculum-binding.mjs";
+// V2 physical inspection uses the existing owner-authorized Level 1 crops.
+// The legacy four-question self-report policy is deliberately unchanged above.
+// No legacy self-assessment answers are synthesized or used to unlock levels.
+function resolveV2AssessmentCandidates(level:number,requirement:unknown):Candidate[]{
+ if(level!==1)return resolveAssessmentCandidates(level,requirement);
+ const candidates=LEVEL_ONE_CATEGORIES.flatMap(category=>getLevelOneProjects(category.id).flatMap(p=>{
+  const variants=p.availableProjectId?[p.availableProjectId]:p.availableProjectVariants?.map(v=>v.projectId)??[];
+  return variants.flatMap(id=>{
+   const source=p.name==="Acceleration car"?ACCELERATION_MANUAL_URL:pdfActivityManuals[id]?.url;
+   if(!source)return [];
+   const filename=p.name==="Acceleration car"?"Acceleration car_Building.pdf":originalByUrl.get(source.split("?")[0])??decodeURIComponent(source.split("?")[0]?.split("/").pop()??"");
+   const r=refs.get(filename),url=LEVEL_ONE_CLEANED_BUILDING_WIX_URLS[filename]??source;
+   return r?[{projectId:p.id,variantId:id,title:p.name,sourceUrl:url,imageUrl:null,page:r.page,crop:r.crop,checks:[],sourceLimited:true}]:[];
+  });
+ }));
+ return candidates;
+}
 export function resolveV2AssignedCurriculum(assignment:unknown,resolvePrivatePdf:(source:string,projectId:string,variantId:string)=>string|null){
- return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveAssessmentCandidates,resolvePrivatePdf});
+ return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,resolvePrivatePdf,requireRegisteredInventory:true});
 }
