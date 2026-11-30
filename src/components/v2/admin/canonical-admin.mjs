@@ -2,6 +2,7 @@
 // Master supplies a protected same-origin, CSRF-capable request function. No route is mounted here.
 import { modules, actions } from "./model.ts";
 import { createMemoryAdminJournal } from "./admin-journal.mjs";
+import { adminScope } from "./admin-scope.mjs";
 const moduleKeys = modules.map(([key]) => key);
 const enabled = new Set(["checkIn","extend","shorten","terminate","pass","fail"]);
 const token = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
@@ -13,13 +14,13 @@ const fail = code => ({ok:false,code});
 const ok = value => ({ok:true,value});
 const errorCode = code => ["FORBIDDEN","UNAUTHENTICATED"].includes(code) ? "FORBIDDEN" :
   ["CONFLICT","POLICY_PENDING","PROVIDER_UNVERIFIED"].includes(code) ? code : "UNAVAILABLE";
-function envelope(body) {
+function envelope(body, source) {
   return object(body) && token(body.requestId) && stamp(body.serverNow) &&
-    (body.ok === true ? body.source === "verified" && version(body.version) && object(body.value) :
+    (body.ok === true ? body.source === source && version(body.version) && object(body.value) :
       body.ok === false && str(body.code));
 }
-function page(body, module) {
-  if (!envelope(body) || body.ok !== true) return null;
+function page(body, module, source) {
+  if (!envelope(body, source) || body.ok !== true) return null;
   const v = body.value;
   if (!str(v.actorLabel) || !v.actorLabel.trim() || !Array.isArray(v.readable) ||
       v.readable.some(k => !moduleKeys.includes(k)) || !v.readable.includes(module) ||
@@ -36,17 +37,19 @@ function page(body, module) {
   }
   return {actorLabel:v.actorLabel,rows,partial:v.cursor !== null,version:body.version,serverNow:body.serverNow};
 }
-function receipt(body, requestId) {
-  return envelope(body) && body.ok === true && body.requestId === requestId &&
-    body.value.status === "committed" && version(body.value.version) && token(body.value.auditRef)
+function receipt(body, requestId, source) {
+  return envelope(body, source) && body.ok === true && body.requestId === requestId &&
+    body.value.status === "committed" && version(body.value.version) && token(body.value.auditRef) &&
+    (source !== "fixture" || body.version === body.value.version)
       ? {requestId,auditRef:body.value.auditRef} : null;
 }
-export function createAdminApiAdapter(request, journal = createMemoryAdminJournal(), mountedModules = moduleKeys) {
+export function createAdminApiAdapter(request, journal = createMemoryAdminJournal(), mountedModules = moduleKeys, mode = "verified") {
   if (typeof request !== "function") throw new TypeError("Protected transport required");
   // Master-selected route readiness only; this never grants an operator permission.
   if (!Array.isArray(mountedModules) || !mountedModules.length ||
       new Set(mountedModules).size !== mountedModules.length || mountedModules.some(k => !moduleKeys.includes(k)))
     throw new TypeError("Invalid mounted admin modules");
+  const {source,snapshotMode} = adminScope(mode,request,mountedModules);
   const requestedModules = moduleKeys.filter(k => mountedModules.includes(k));
   let snapshot = null, writing = false, readEpoch = 0;
   const send = async (path, init = {}) => {
@@ -66,9 +69,9 @@ export function createAdminApiAdapter(request, journal = createMemoryAdminJourna
       try {
         const results = await Promise.all(requestedModules.map(async module => {
           const body = await send("admin/module/" + module,{method:"GET",signal});
-          if (!envelope(body)) throw Error("Invalid module envelope");
+          if (!envelope(body, source)) throw Error("Invalid module envelope");
           if (body.ok === false) return {module,denied:body.code};
-          const projection = page(body,module);
+          const projection = page(body,module,source);
           if (!projection) throw Error("Invalid module projection");
           return {module,projection};
         }));
@@ -79,7 +82,7 @@ export function createAdminApiAdapter(request, journal = createMemoryAdminJourna
         if (!allowed.length) return fail("FORBIDDEN");
         const first = allowed[0].projection;
         if (allowed.some(r => r.projection.actorLabel !== first.actorLabel)) return fail("UNAVAILABLE");
-        const next = {mode:"authorized",version:first.version,serverTime:new Date(Math.max(...allowed.map(r => r.projection.serverNow))).toISOString(),
+        const next = {mode:snapshotMode,version:first.version,serverTime:new Date(Math.max(...allowed.map(r => r.projection.serverNow))).toISOString(),
           actorLabel:first.actorLabel,readable:allowed.map(r => r.module),
           rows:Object.fromEntries(allowed.map(r => [r.module,r.projection.rows])),
           partialModules:allowed.filter(r => r.projection.partial).map(r => r.module)};
@@ -106,9 +109,9 @@ export function createAdminApiAdapter(request, journal = createMemoryAdminJourna
       writing = true; snapshot = null; ++readEpoch;
       try {
         const body = await send("admin/command",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-        const committed = receipt(body,pending);
+        const committed = receipt(body,pending,source);
         if (committed) return journal.finish(pending) ? ok(committed) : fail("UNAVAILABLE");
-        if (envelope(body) && body.requestId === pending &&
+        if (envelope(body, source) && body.requestId === pending &&
             ((body.ok === false && ["FORBIDDEN","UNAUTHENTICATED","CONFLICT","POLICY_PENDING","INVALID_INPUT","PROVIDER_UNVERIFIED"].includes(body.code)) ||
              (body.ok === true && body.value.status === "conflict"))) {
           if (!journal.finish(pending)) return fail("UNAVAILABLE");
@@ -125,7 +128,7 @@ export function createAdminApiAdapter(request, journal = createMemoryAdminJourna
       writing = true;
       try {
         const query = new URLSearchParams({operation:"admin/command",requestId:pending});
-        const result = receipt(await send("commands/status?" + query,{method:"GET"}),pending);
+        const result = receipt(await send("commands/status?" + query,{method:"GET"}),pending,source);
         if (!result) return fail("UNAVAILABLE");
         if (!journal.finish(pending)) return fail("UNAVAILABLE");
         snapshot = null; ++readEpoch;
