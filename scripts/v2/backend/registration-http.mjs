@@ -1,5 +1,6 @@
 // Isolated parent registration transport. Existing accounts and provider effects remain authoritative.
 import {randomUUID} from 'node:crypto';
+import {createRegistrationFence,registrationStore} from './registration-fence.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=='absent';
 const exact=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
 const fail=code=>({ok:false,code});
@@ -8,8 +9,9 @@ const match=(p,a)=>p&&a&&p.attemptId===a.id&&p.parentId===a.parentId&&p.studentI
 const same=(a,b)=>a&&b&&['attemptId','parentId','studentId','consentVersion','expiresAt'].every(k=>a[k]===b[k]);
 const codes=new Set(['FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','RECONCILIATION_REQUIRED','UNAUTHENTICATED','INVALID_INPUT']);
 const error=r=>fail(codes.has(r?.code??r?.error)?r.code??r.error:'RECONCILIATION_REQUIRED');
-export function createRegistrationService({scope,store,clock=Date.now,resolveProofSnapshot,accounts,effects,approveAction,isAllowedCheckoutUrl}){
+export function createRegistrationService({scope,store,clock=Date.now,resolveProofSnapshot,accounts,effects,approveAction,isAllowedCheckoutUrl,requireFencedAuthorities=false}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
+ if(requireFencedAuthorities&&(accounts?.supportsRegistrationFence?.(store)!==true||effects?.supportsRegistrationFence?.(store)!==true))throw Error('FENCED_AUTHORITIES_REQUIRED');
  function inspect(actor,id,snap){
   const now=clock(),s=snap.state,p=resolveProofSnapshot(actor,s,now);if(!Number.isSafeInteger(now)||!p||p.verified!==true||p.attemptId!==id||!['parentId','studentId','consentVersion'].every(k=>token(p[k]))||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now||!token(snap.version))return null;
   const attempts=s.attempts.filter(a=>a.id===id);if(attempts.length>1||(attempts.length===1&&!match(p,attempts[0])))return null;
@@ -40,13 +42,14 @@ export function createRegistrationService({scope,store,clock=Date.now,resolvePro
    }
    if(initial.version!==input.expectedVersion)return fail('CONFLICT');if(!approved(prior,initial,action))return fail('POLICY_PENDING');
    const id=input.attemptId;let result;
-   if(action==='begin'){if(prior.a)return fail('CONFLICT');result=await accounts.begin(actor,id);}
-   else if(action==='checkout/open'){if(prior.value.status!=='awaiting-payment'||prior.e)return fail('RECONCILIATION_REQUIRED');result=await effects.openCheckout(request,id);}
-   else if(action==='checkout/recover'){if(prior.value.status!=='awaiting-payment'||!prior.e)return fail('CONFLICT');result=await effects.reconcileCheckout(request,id);}
-   else if(action==='checkout/reconcile'){if(prior.value.status!=='awaiting-payment'||prior.e?.state!=='accepted')return fail('CONFLICT');result=await accounts.reconcile(id);}
-   else {if(prior.value.status!=='paid'||prior.a?.kind==='renewal')return fail('CONFLICT');const {expectedVersion,...details}=input;result=await accounts.complete(actor,details);}
+   const fence=createRegistrationFence({store,expectedVersion:input.expectedVersion,action,attemptId:id,actor,authorize:(state,version)=>{const fresh=inspect(actor,id,{state,version});return !!fresh&&same(prior.p,fresh.p)&&approved(fresh,{state,version},action);}});
+   if(action==='begin'){if(prior.a)return fail('CONFLICT');result=await accounts.begin(actor,id,fence);}
+   else if(action==='checkout/open'){if(prior.value.status!=='awaiting-payment'||prior.e)return fail('RECONCILIATION_REQUIRED');result=await effects.openCheckout(request,id,fence);}
+   else if(action==='checkout/recover'){if(prior.value.status!=='awaiting-payment'||!prior.e)return fail('CONFLICT');result=await effects.reconcileCheckout(request,id,fence);}
+   else if(action==='checkout/reconcile'){if(prior.value.status!=='awaiting-payment'||prior.e?.state!=='accepted')return fail('CONFLICT');result=await accounts.reconcile(id,fence);}
+   else {if(prior.value.status!=='paid'||prior.a?.kind==='renewal')return fail('CONFLICT');const {expectedVersion,...details}=input;result=await accounts.complete(actor,details,fence);}
    if(result?.ok!==true)return error(result);
-   const live=await store.read(),fresh=inspect(actor,id,live);if(!fresh||!same(prior.p,fresh.p)||!approved(fresh,live,action))return fail('RECONCILIATION_REQUIRED');
+   const live=await (requireFencedAuthorities?registrationStore(store,fence,action,id,actor):store).read(),fresh=inspect(actor,id,live);if(!fresh||!same(prior.p,fresh.p)||!approved(fresh,live,action))return fail('RECONCILIATION_REQUIRED');
    if(action==='begin'&&fresh.value.status!=='awaiting-payment'||action==='checkout/reconcile'&&fresh.value.status!=='paid'||action==='complete'&&fresh.value.status!=='complete')return fail('RECONCILIATION_REQUIRED');
    const value={...fresh.value,checkoutAllowed:false};
    if(action==='checkout/open'||action==='checkout/recover'){

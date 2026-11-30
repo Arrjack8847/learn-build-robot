@@ -3,6 +3,7 @@ import {prepareAcademicEnrollment} from './academic-enrollment.mjs';
 import {createPinRecovery} from './parent-recovery.mjs';
 import {verifyCheckoutSettlement} from './provider-effects.mjs';
 import {verifiedPaymentEvent} from './payment-inbox.mjs';
+import {registrationStore} from './registration-fence.mjs';
 const fail=error=>({ok:false,error});
 const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
@@ -13,12 +14,12 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
- async function tx(fn){
+ async function tx(fn,authority=store){
   for(let i=0;i<8;i++){
-   try{const snap=await store.read(),s=clone(snap.state),now=clock();if(!time(now))return fail("INVALID_TIME");
+   try{const snap=await authority.read(),s=clone(snap.state),now=clock();if(!time(now))return fail("INVALID_TIME");
     const result=await fn(s,now);if(!result.write)return result.value;
-    const saved=await store.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
-   }catch{return fail("PROVIDER_UNVERIFIED")}
+    const saved=await authority.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict"){if(authority!==store)return fail("CONFLICT");continue;}if(saved?.status!=="committed")return fail(authority!==store?"RECONCILIATION_REQUIRED":"PROVIDER_UNVERIFIED");return result.value;
+   }catch(e){return fail(e.message==="REGISTRATION_CONFLICT"?"CONFLICT":e.message==="REGISTRATION_FORBIDDEN"?"FORBIDDEN":"PROVIDER_UNVERIFIED")}
   }return fail("CONFLICT");
  }
  const read=value=>({write:false,value}), write=(value,guard)=>({write:true,value,guard});
@@ -26,13 +27,14 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  const recover=createPinRecovery({store,crypto,clock,resolveRecoverySnapshot});
  const proof=async(actor,attemptId,now)=>{const p=await resolveParentProof(actor);return p&&p.attemptId===attemptId&&id(p.parentId)&&id(p.studentId)&&id(p.consentVersion)&&p.verified===true&&time(p.expiresAt)&&p.expiresAt>now?p:null};
  const view=a=>({attemptId:a.id,status:a.status});
- async function begin(actor,attemptId){
+ async function begin(actor,attemptId,fence){
+  const authority=registrationStore(store,fence,"begin",attemptId,actor);
   if(!id(attemptId))return fail("INVALID_REQUEST");
   return tx(async(s,now)=>{const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
    const a=s.attempts.find(x=>x.id===attemptId);if(a)return read(a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion?{ok:true,attempt:view(a)}:fail("FORBIDDEN"));
    if(s.attempts.some(x=>x.studentId===p.studentId)||s.students.some(x=>x.id===p.studentId))return read(fail("CONFLICT"));
    const row={id:attemptId,parentId:p.parentId,studentId:p.studentId,consentVersion:p.consentVersion,status:"awaiting-payment",amountMinor:36000,currency:"MYR"};s.attempts.push(row);return write({ok:true,attempt:view(row)},parentFence(actor,p));
-  });
+  },authority);
  }
  async function beginRenewal(actor,attemptId){
   if(!id(attemptId))return fail("INVALID_REQUEST");
@@ -47,7 +49,9 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    s.attempts.push(row);return write({ok:true,attempt:view(row)},parentFence(actor,p));
   });
  }
- async function reconcile(attemptId){
+ async function reconcile(attemptId,fence){
+  const authority=registrationStore(store,fence,"checkout/reconcile",attemptId);
+  if(fence!==undefined){try{await authority.read();}catch(e){return fail(e.message==="REGISTRATION_CONFLICT"?"CONFLICT":"FORBIDDEN");}}
   if(!id(attemptId))return fail("INVALID_REQUEST");
   // observePayment is the authenticated, server-only one-off sandbox reconciler.
   // It MUST verify merchant, signature/provider lookup, request binding and settlement.
@@ -55,9 +59,9 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   if(!o||o.environment!=="sandbox"||o.kind!=="manual-membership"||o.authenticated!==true||o.state!=="succeeded"||o.refundedMinor!==0||o.currency!=="MYR"||!id(o.providerRef)||!id(o.evidenceRef)||!time(o.paidAt))return fail("PROVIDER_UNVERIFIED");
   return tx(async(s,now)=>{
    const a=s.attempts.find(x=>x.id===attemptId);if(!a||o.attemptId!==a.id||o.studentId!==a.studentId||o.parentId!==a.parentId||o.amountMinor!==a.amountMinor||o.paidAt>now)return read(fail("PROVIDER_UNVERIFIED"));
-   if((requireCheckoutReceipt===true||requireVerifiedPaymentEvent===true)&&!verifyCheckoutSettlement(s,a,o))return read(fail('PROVIDER_UNVERIFIED'));
-   const event=requireVerifiedPaymentEvent===true?verifiedPaymentEvent(s,a,o):null;
-   if(requireVerifiedPaymentEvent===true&&!event)return read(fail('PROVIDER_UNVERIFIED'));
+   if((fence!==undefined||requireCheckoutReceipt===true||requireVerifiedPaymentEvent===true)&&!verifyCheckoutSettlement(s,a,o))return read(fail('PROVIDER_UNVERIFIED'));
+   const event=(fence!==undefined||requireVerifiedPaymentEvent===true)?verifiedPaymentEvent(s,a,o):null;
+   if((fence!==undefined||requireVerifiedPaymentEvent===true)&&!event)return read(fail('PROVIDER_UNVERIFIED'));
    const prior=s.payments.find(x=>x.providerRef===o.providerRef||x.attemptId===a.id);
    if(prior){if(prior.providerRef!==o.providerRef||prior.attemptId!==a.id||prior.studentId!==a.studentId||prior.amountMinor!==o.amountMinor)return read(fail('CONFLICT'));const result={ok:true,paymentId:prior.id,periodId:prior.periodId};if(!event)return read(result);if(event.state==='processed')return read(event.paymentId===prior.id?result:fail('CONFLICT'));Object.assign(event,{state:'processed',paymentId:prior.id});return write(result);}
    if(event?.state==='processed')return read(fail('CONFLICT'));
@@ -71,9 +75,11 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    if(event)Object.assign(event,{state:'processed',paymentId});
    a.status="paid";s.outbox.push({key:`receipt:${paymentId}`,kind:"payment-receipt",recipientScope:"parent",parentId:a.parentId,paymentId});
    return write({ok:true,paymentId,periodId});
-  });
+  },authority);
  }
- async function complete(actor,{attemptId,fullName,dob,nickname:displayNickname,pin:plain}){
+ async function complete(actor,{attemptId,fullName,dob,nickname:displayNickname,pin:plain},fence){
+  const authority=registrationStore(store,fence,"complete",attemptId,actor);
+  if(fence!==undefined&&typeof initializeAcademic!=="function")return fail("POLICY_PENDING");
   let normalized;try{normalized=nickname(displayNickname)}catch{return fail("INVALID_NICKNAME")}
   if(!id(attemptId)||!pin(plain)||typeof fullName!=="string"||!fullName.trim()||fullName.length>160||typeof dob!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(dob)||!Number.isFinite(Date.parse(dob))||new Date(dob).toISOString().slice(0,10)!==dob)return fail("INVALID_REQUEST");
   return tx(async(s,now)=>{
@@ -88,7 +94,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    if(initializeAcademic!==undefined){const enrollment=prepareAcademicEnrollment({state:s,studentId:a.studentId,now:clock(),initializeAcademic});if(!enrollment)return read(fail('POLICY_PENDING'));s.learningLedgers??=[];s.catalogAssignments??=[];s.learningLedgers.push(enrollment.ledger);s.catalogAssignments.push(enrollment.assignment);}
    s.students.push({id:a.studentId,parentId:a.parentId,fullName:fullName.trim(),dob,displayNickname:displayNickname.trim(),normalizedNickname:normalized,pinHash,credentialVersion:newId()});a.status="complete";
    s.outbox.push({key:`registration:${a.id}`,kind:"registration-confirmed",recipientScope:"parent",parentId:a.parentId,studentId:a.studentId});return write({ok:true,attempt:view(a)},parentFence(actor,p));
-  });
+  },authority);
  }
  async function signIn({nickname:display,pin:plain}){
   let n;try{n=nickname(display)}catch{return fail("UNAUTHENTICATED")}
@@ -114,6 +120,6 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  }
  async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx(async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
  async function requestRefund(actor,paymentId){return tx(async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
- return {begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover,requestRefund};
+ return {supportsRegistrationFence:candidate=>candidate===store,begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover,requestRefund};
 }
 export {createAccountService};

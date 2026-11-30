@@ -15,7 +15,7 @@ export function createLocalParentBindings({scope,store,crypto,clock=Date.now,sel
   if(action==='otp/request'&&typeof mailer?.sendParentCode!=='function')return null;
   return createPreviewOtp({store:consent.otpStore,crypto,clock:otpClock,recipient:email,accountType,mailer});
  }
- const createRegistrationHandler=({origin,accounts,effects,approveAction,isAllowedCheckoutUrl})=>createRegistrationHttp({scope,origin,clock,service:createRegistrationService({scope,store,clock,resolveProofSnapshot:consent.resolveProofSnapshot,accounts,effects,approveAction,isAllowedCheckoutUrl})});
+ const createRegistrationHandler=({origin,accounts,effects,approveAction,isAllowedCheckoutUrl})=>createRegistrationHttp({scope,origin,clock,service:createRegistrationService({scope,store,clock,resolveProofSnapshot:consent.resolveProofSnapshot,accounts,effects,approveAction,isAllowedCheckoutUrl,requireFencedAuthorities:true})});
  const createHandler=({origin,accounts})=>createParentV2Http({scope,origin,clock,store,sessionAccess,consent,accounts,resolveOtp,authorizeRecoveryView});
  return {consent,sessionAccess,resolveOtp,resolveParentProof:consent.resolveParentProof,resolveParentProofSnapshot:consent.resolveProofSnapshot,resolveParentSnapshot:consent.resolveParentSnapshot,resolveRecoverySnapshot,createHandler,createRegistrationHandler};
 }
