@@ -6,10 +6,10 @@ const text=(x,n)=>typeof x==='string'&&!!x.trim()&&x.length<=n&&!/[\u0000-\u001f
 const future=(x,now)=>Number.isSafeInteger(x)&&x>now&&x<=8640000000000000;
 const fail=code=>({ok:false,code});
 const denied=new Set(['FORBIDDEN','UNAUTHENTICATED','CONFLICT','INVALID_INPUT','POLICY_PENDING','PROVIDER_UNVERIFIED']);
-const operation=o=>o.module==='payments'?'admin/refund/approve':'admin/workflow';
+const operation=o=>o.module==='payments'?(o.action==='reconcileRefund'?'admin/refund/reconcile':'admin/refund/approve'):'admin/workflow';
 function validOffer(o,module,version){
  if(!exact(o,['id','module','action','targetId','label','version','fixedPayload'])||!token(o.id)||o.module!==module||!token(o.targetId)||o.version!==version||!text(o.label,160))return false;
- if(module==='payments')return o.action==='refund'&&o.fixedPayload===null;
+ if(module==='payments')return ['refund','reconcileRefund'].includes(o.action)&&o.fixedPayload===null;
  if(!workflowModules.includes(module)||!['draft','review','publish','rollback'].includes(o.action))return false;
  if(o.action!=='rollback')return o.fixedPayload===null;
  if(module==='content')return exact(o.fixedPayload,['documentId'])&&/^pdf-[0-9]{4}$/.test(o.fixedPayload.documentId);
@@ -19,7 +19,7 @@ function validOffer(o,module,version){
 export function prepareOperationalCommand(o,requestId,reason,confirmed,fields,now){
  if(!o||!validOffer(o,o.module,o.version)||!token(o.version)||!token(requestId)||confirmed!==true||!text(reason,500)||!Number.isSafeInteger(now))return fail('INVALID_INPUT');
  const base={requestId,expectedVersion:o.version};
- if(o.module==='payments')return exact(fields,[])?{ok:true,value:{operation:operation(o),command:{...base,input:{paymentId:o.targetId,reason:reason.trim()}}}}:fail('INVALID_INPUT');
+ if(o.module==='payments')return exact(fields,[])?{ok:true,value:{operation:operation(o),command:{...base,input:{[o.action==='reconcileRefund'?'refundId':'paymentId']:o.targetId,reason:reason.trim()}}}}:fail('INVALID_INPUT');
  const input={module:o.module,action:o.action,targetId:o.targetId,reason:reason.trim()};
  if(['review','publish'].includes(o.action)){if(!exact(fields,[]))return fail('INVALID_INPUT');}
  else if(o.action==='rollback'){
@@ -58,7 +58,7 @@ export function createOperationalClient(transport,journal,mode='verified',clock=
    const current=fresh.value.offers.find(x=>x.id===o.id);if(!current||JSON.stringify(current)!==JSON.stringify(o))return fail('CONFLICT');
    const {operation:op,command}=prepared.value;if(!journal.begin(op,requestId))return fail('UNAVAILABLE');
    const r=await transport.command(op,command);
-   const expected=op==='admin/refund/approve'?'approved-pending-policy':({draft:'draft',review:'reviewed',publish:'published',rollback:'draft'})[o.action];
+   const expected=op==='admin/refund/approve'?'approved-pending-policy':op==='admin/refund/reconcile'?'completed':({draft:'draft',review:'reviewed',publish:'published',rollback:'draft'})[o.action];
    if(receipt(r,op,requestId)&&r.value.outcome===expected&&token(r.value.recordId))return journal.finish(op,requestId)?{ok:true,value:r.value}:fail('UNAVAILABLE');
    if(r?.ok===false&&r.operation===op&&r.requestId===requestId&&denied.has(r.code))return journal.finish(op,requestId)?fail(r.code):fail('UNAVAILABLE');
    return fail('UNAVAILABLE');
