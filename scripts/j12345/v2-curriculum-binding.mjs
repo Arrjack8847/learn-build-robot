@@ -44,3 +44,24 @@ export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolv
  }
  return {version:assignment.version,levels};
 }
+
+// Source-to-private-ID mapping is server-only. This locates inventory records,
+// not verified storage: the existing PDF transport must still verify bytes and access.
+// A grouped Final Build project can contain a separately registered variant project.
+export function createRegisteredPdfResolver(inventory){
+ if(inventory?.schema!==1||!Array.isArray(inventory.documents))throw Error("INVALID_PDF_INVENTORY");
+ const normalize=value=>{
+  if(typeof value!=="string")return null;
+  try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="fe3fa828-9f74-45e8-97f7-8d00cbb7fba0.usrfiles.com"&&!u.port&&!u.username&&!u.password&&!u.hash&&/^\/ugd\/[a-z0-9_]+\.pdf$/i.test(u.pathname)?u.origin+u.pathname:null;}catch{return null;}
+ };
+ const docs=inventory.documents.map(d=>({id:d.id,source:normalize(d.legacyUrl),kind:d.kind,projects:Array.isArray(d.projectIds)?[...d.projectIds]:[]}));
+ if(docs.some(d=>!/^pdf-\d{4}$/.test(d.id))||new Set(docs.map(d=>d.id)).size!==docs.length)throw Error("INVALID_PDF_INVENTORY");
+ return (source,projectId,variantId)=>{
+  const url=normalize(source);if(!url||!token(projectId)||!text(variantId))return null;
+  const rows=docs.filter(d=>d.source===url);
+  if(rows.length!==1)return null;
+  const d=rows[0];
+  if(d.kind!=="project"||!d.projects.length||!d.projects.every(token)||(!d.projects.includes(projectId)&&!d.projects.includes(variantId)))return null;
+  return "/api/dev/j5/pdf/"+d.id;
+ };
+}
