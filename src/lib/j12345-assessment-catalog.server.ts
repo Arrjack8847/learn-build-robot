@@ -33,3 +33,9 @@ export function resolveAssessmentCandidates(level:number,requirement:unknown):Ca
   });
  }));
 }
+
+// V2 uses the identical source catalog, not a duplicate curriculum or client bank.
+import {bindExistingCurriculum} from "../../scripts/j12345/v2-curriculum-binding.mjs";
+export function resolveV2AssignedCurriculum(assignment:unknown,resolvePrivatePdf:(source:string,projectId:string,variantId:string)=>string|null){
+ return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveAssessmentCandidates,resolvePrivatePdf});
+}

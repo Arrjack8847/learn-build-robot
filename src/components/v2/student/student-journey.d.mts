@@ -1,0 +1,14 @@
+import type {ViewBoundary,Attempt} from "./student-state.mjs";
+export type Activity="robotics"|"drone";
+export type Slot={id:string;version:string;day:string;activity:Activity;startAt:number;remaining:number;capacity:number};
+export type CalendarView=ViewBoundary&{slots:Slot[]};
+export type GrantProjection={studentId:string;state:string;endsAt:number|null;version:string};
+export type Award={studentId:string;id:string;title:string;kind:"badge"|"certificate"};
+export type Details={name:string;dob:string;nickname:string;pin:string};
+export type SlotCommand={kind:"book"|"join-waitlist";slotId:string;version:string};
+export function previewAllowed(dev:unknown,mode:unknown):boolean;
+export function slotList(view:CalendarView|null,day:string,activity:Activity,principal:string):Slot[];
+export function slotCommand(view:CalendarView|null,slot:Slot|null,principal:string):SlotCommand|null;
+export function grantDisplay(view:ViewBoundary|null,grant:GrantProjection|null,principal:string,elapsed:number):{state:"locked"|"active"|"expired"|"other-device"|"pending";seconds:number};
+export function completionPayload(attempt:Attempt|null,expected:string,input:Details):(Details&{attemptId:string})|null;
+export function visibleAwards(view:{studentId:string;awards:Award[]}|null,principal:string):Omit<Award,"studentId">[];

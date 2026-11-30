@@ -18,6 +18,7 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
  if(env?.V2_LOCAL_AUTHORITY!=='isolated-local-test'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
  const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
  const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential});
+ const resolveSnapshot=(request,state,now)=>{const t=getToken(request);if(!t||!Number.isSafeInteger(now))return null;const digest=crypto.sessionDigest(t),session=state.sessions.find(x=>x.digest===digest&&!x.revoked&&now<x.expiresAt);const student=session&&state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);return student?{principal:{role:'student',studentId:student.id,version:student.credentialVersion},deviceId:crypto.rateDigest('local-session-device',digest)}:null};
  const resolvePrincipal=async request=>{const t=getToken(request),p=t&&await accounts.resolve(t);return p?{role:'student',studentId:p.id,version:p.version}:null};
  async function handle(request){
   const requestId=randomUUID(),now=clock();
@@ -44,5 +45,5 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
    return refuse(404,'UNAVAILABLE');
   }catch{return refuse(503,'UNAVAILABLE')}
  }
- return {handle,resolvePrincipal,accounts};
+ return {handle,resolvePrincipal,resolveSnapshot,accounts};
 }
