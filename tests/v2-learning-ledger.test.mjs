@@ -31,3 +31,32 @@ test("rank and credential publication gated; approved fictional projection conta
 test("quiz draft operation stays disabled unless explicitly approved and restores individual answers",async()=>{const g=fixture(),{q}=await g.quiz(),input={attemptId:q.id,questionId:q.questions[0].id,choice:1};assert.equal((await g.cmd("quiz/checkpoint",input,q.version)).code,"POLICY_PENDING");const f=fixture({draftCheckpointApproved:true}),a=(await f.quiz()).q,i={attemptId:a.id,questionId:a.questions[0].id,choice:2};const saved=await f.cmd("quiz/checkpoint",i,a.version,"student","draft");assert.equal(saved.value.answers[i.questionId],2);assert.deepEqual(await f.cmd("quiz/checkpoint",i,a.version,"student","draft"),saved);assert.equal((await f.cmd("quiz/checkpoint",{...i,choice:1},a.version)).code,"CONFLICT");assert.equal((await f.service().resume("student")).value.quizzes[0].answers[i.questionId],2);assert.equal(JSON.stringify(saved).includes("correctIndex"),false);assert.equal((await f.cmd("quiz/checkpoint",i,saved.value.version,"sibling")).ok,false);f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);});
 test("course read consumes fresh canonical authority and exact level eligibility",async()=>{const f=fixture(),resolve=p=>p==="level-one"?{level:1}:p==="level-two"?{level:2}:null;assert.equal((await f.service().authorizeCourse("student","level-one",resolve)).value.validUntil,f.s.grant.endsAt);assert.equal((await f.service().authorizeCourse("student","level-two",resolve)).code,"LEVEL_LOCKED");assert.equal((await f.service().authorizeCourse("sibling","level-one",resolve)).ok,false);f.conflict();assert.equal((await f.service().authorizeCourse("student","level-one",resolve)).code,"CONFLICT");f.s.grant.state="revoked";assert.equal((await f.service().authorizeCourse("student","level-one",resolve)).ok,false);});
 test("existing diagrams and slide review survive selection; protected Final Build crop only while active",async()=>{const f=fixture();f.s.catalog.levels[0].activities[2].questions[0].diagram="large-to-small";f.s.catalog.levels[0].activities[2].questions[0].learningSlide=2;const {q,answers}=await f.quiz();assert.equal(q.questions[0].diagram,"large-to-small");assert.equal(q.questions[0].learningSlide,undefined);const result=await f.cmd("quiz/submit",{attemptId:q.id,answers},q.version);assert.equal(result.value.result.review[0].learningSlide,2);await f.evidence("learning");await f.evidence("building");Object.assign(f.s.catalog.levels[0].variants[0],{title:"Robot",reference:{url:"/api/dev/j5/pdf/pdf-0001",page:1,crop:{x:0,y:0,width:1,height:1}}});const a=(await f.cmd("final-build/begin",{level:1})).value;assert.equal(a.reference.url,"/api/dev/j5/pdf/pdf-0001");const r=await f.cmd("final-build/submit",{attemptId:a.id},a.version);assert.equal(r.value.reference,undefined);});
+
+test("all six levels unlock sequentially only after each complete academic requirement and staff pass",async()=>{
+ const f=fixture(),resolve=l=>({level:l});f.s.grant.endsAt=100000000;f.s.membership.endAtExclusive=100000000;
+ for(let l=1;l<=6;l++){
+  const i=l-1;
+  assert.equal((await f.service().history("student")).value.currentLevel,l);
+  for(let later=l+1;later<=6;later++)assert.equal((await f.service().authorizeCourse("student",later,resolve)).code,"LEVEL_LOCKED");
+  assert.equal((await f.cmd("final-build/begin",{level:l})).code,"LEVEL_LOCKED");
+  assert.equal((await f.evidence("learning",i)).ok,true);
+  const q=(await f.cmd("quiz/begin",{activityId:"quiz"+i})).value;
+  assert.equal((await f.cmd("quiz/submit",{attemptId:q.id,answers:Object.fromEntries(q.questions.map(x=>[x.id,0]))},q.version)).value.result.passed,true);
+  assert.equal((await f.cmd("final-build/begin",{level:l})).code,"LEVEL_LOCKED");
+  assert.equal((await f.evidence("building",i)).ok,true);
+  const a=(await f.cmd("final-build/begin",{level:l})).value;
+  assert.equal(a.deadlineAt-a.startedAt,900000);
+  f.s.now=a.deadlineAt;
+  const submitted=(await f.cmd("final-build/submit",{attemptId:a.id},a.version)).value;
+  assert.equal((await f.service().history("student")).value.levels[i].status,"unlocked");
+  assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional physical inspection"},submitted.version,"admin")).ok,true);
+  assert.equal((await f.service().history("student")).value.levels[i].status,"complete");
+ }
+ const h=(await f.service().history("student")).value;assert.equal(h.currentLevel,6);assert.equal(h.levels.filter(x=>x.status==="complete").length,6);assert.equal(h.quizHistory.length,6);assert.equal(h.completedRobots.length,6);assert.deepEqual(h.achievements,[]);assert.equal((await f.service().history("sibling")).ok,false);
+});
+test("Final Build start and submission respect both exclusive grant and membership boundaries",async()=>{
+ const f=fixture();await f.prerequisites();
+ f.s.membership.endAtExclusive=f.s.now+899999;assert.equal((await f.cmd("final-build/begin",{level:1})).code,"POLICY_PENDING");
+ f.s.membership.endAtExclusive=f.s.now+900000;const a=(await f.cmd("final-build/begin",{level:1})).value;f.s.now=a.deadlineAt;assert.equal((await f.cmd("final-build/submit",{attemptId:a.id},a.version)).ok,false);
+ assert.equal((await f.service().resume("student")).ok,false);assert.equal((await f.service().history("student")).value.currentLevel,1);
+});
