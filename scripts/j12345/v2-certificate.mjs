@@ -29,8 +29,8 @@ export function prepareCertificate({scope,policy,identity,achievement,existing=[
 }
 // Private download: owner and persisted record required; no public URL or raw identity.
 export function certificateDownload({scope,principal,record}){
- if(scope!=='isolated-local-test'||record?.scope!==scope||principal?.role!=='student'||principal.studentId!==record.studentId)return fail('FORBIDDEN');
- try{if(!/^cert-[a-f0-9]{64}$/.test(record.id)||record.templateVersion!=='fixture-pdf-v1'||!label(record.nickname)||!label(record.achievementLabel)||!stamp(record.issuedAt))return fail('UNAVAILABLE');const bytes=pdf(record);if(sha(bytes)!==record.pdfSha256)return fail('UNAVAILABLE');return {ok:true,bytes,headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="achievement-certificate.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}};}catch{return fail('UNAVAILABLE');}
+ if(scope!=='isolated-local-test'||record?.scope!==scope||principal?.role!=='student'||!token(principal.studentId)||!token(record.studentId)||principal.studentId!==record.studentId)return fail('FORBIDDEN');
+ try{if(record.kind!=='certificate'||!token(record.awardKey)||!token(record.policyVersion)||!token(record.sourceId)||typeof record.key!=='string'||!/^cert-[a-f0-9]{64}$/.test(record.id)||record.templateVersion!=='fixture-pdf-v1'||!label(record.nickname)||!label(record.achievementLabel)||!stamp(record.issuedAt))return fail('UNAVAILABLE');const bytes=pdf(record);if(sha(bytes)!==record.pdfSha256)return fail('UNAVAILABLE');return {ok:true,bytes,headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="achievement-certificate.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}};}catch{return fail('UNAVAILABLE');}
 }
 // Public-style fixture verification intentionally reveals no nickname, student ID, email,
 // academic details or source references. Live verification remains disabled.
