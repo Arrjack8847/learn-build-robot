@@ -4,6 +4,7 @@ import {createBookingFixture,slotFor,dayOf,dayStart,POLICY,membershipStatus} fro
 import {createCentreService} from './centre-service.mjs';
 import {createAssessmentAuthority} from './assessment-authority.mjs';
 import {createGrantReader} from './grant-read.mjs';
+import {prepareVerifiedActivity} from './activity-evidence.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -14,7 +15,7 @@ const grantView=(g,v)=>({id:g.id,version:v,startsAt:g.startsAt,endsAt:g.endsAt,s
 const errors=new Set(['UNAUTHENTICATED','FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','MEMBERSHIP_REQUIRED']);
 const errorCode=e=>errors.has(e)?e:e==='CAPACITY'||e==='SPACE_AVAILABLE'||e==='NO_ELIGIBLE_WAITER'?'CONFLICT':'INVALID_INPUT';
 const inputs={'booking/create':['slotId'],'booking/cancel':['bookingId'],'booking/waitlist/join':['slotId'],'booking/waitlist/accept':['offerId'],'admin/attendance/confirm':['bookingId'],'learning/start':['grantId'],'admin/grant/adjust':['grantId','minutes','reason'],'admin/grant/revoke':['grantId','reason']};
-export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,projectGrant,scope}){
+export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
@@ -66,21 +67,26 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
   if(!admin&&!auth.resolveSnapshot(request,snap.state,clock()))return {status:'unconfirmed'};
   return {status:'committed',version:receipt.reply.version,auditRef:receipt.auditRef};
  }
- // Student-only Agent 5 transaction hook. Catalog/ledger must already be assigned server-side in SAME aggregate.
- // No admin decision, evidence locator or provider material issuance here until coordinated.
+ // Agent 5 transaction hook. Catalog/ledger must already be assigned server-side in SAME aggregate.
+ // Internal verified evidence is resolved only by an explicitly configured trusted server verifier.
  const authority={async run(request,op,callback,selector=null){
   if(op==='admin/final-build/decide')return assessment.run(request,op,callback,selector);
-  const snap=await store.read(),s=snap.state,now=clock(),ctx=await context(request,s,now,false);if(!ctx||selector!==null||!['history','resume','course/read','learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit'].includes(op))return {status:'read',result:failure('FORBIDDEN')};
+  const snap=await store.read(),s=snap.state,now=clock(),ctx=await context(request,s,now,false);if(!ctx||(op!=='internal/verified-activity'&&selector!==null)||!['history','resume','course/read','learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit','internal/verified-activity'].includes(op))return {status:'read',result:failure('FORBIDDEN')};
   const id=ctx.principal.studentId,paid=period(s,id,now),grants=s.grants.filter(g=>g.studentId===id&&g.periodId===paid?.id&&g.state==='active'&&g.deviceBinding===ctx.deviceId&&g.startsAt<=now&&now<g.endsAt),g=grants.length===1?grants[0]:null;
   const attendanceVerified=!!g&&s.attendance.some(a=>a.id===g.attendanceId&&a.studentId===id&&a.periodId===paid.id&&s.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
   const ledgers=(s.learningLedgers??[]).filter(x=>x.studentId===id),catalogs=(s.catalogAssignments??[]).filter(x=>x.studentId===id);if(ledgers.length!==1||catalogs.length!==1)return {status:'read',result:failure('CONTENT_UNAVAILABLE')};
   const ledger=ledgers[0],catalog=catalogs[0].catalog;
   if(op!=='history'&&(!g||!attendanceVerified))return {status:'read',result:failure('FORBIDDEN')};
-  const result=callback(structuredClone({principal:ctx.principal,deviceId:ctx.deviceId,now,membership:paid?{...paid,status:'active',version:snap.version}:null,grant:g?{id:g.id,studentId:id,membershipPeriodId:g.periodId,attendanceId:g.attendanceId,state:g.state,version:snap.version,authorizedAt:g.authorizedAt,startsAt:g.startsAt,endsAt:g.endsAt,deviceId:g.deviceBinding}:null,attendanceVerified,ledger,catalog}));
+  const verified=op==='internal/verified-activity'?prepareVerifiedActivity({request,selector,state:s,principal:ctx.principal,grant:g,ledger,catalog,now,resolveEvidence:resolveVerifiedActivityEvidence}):null;
+  if(op==='internal/verified-activity'&&!verified)return {status:'read',result:failure('FORBIDDEN')};
+  const result=callback(structuredClone({...(verified?{verifiedEvidence:verified.evidence}:{}),principal:ctx.principal,deviceId:ctx.deviceId,now,membership:paid?{...paid,status:'active',version:snap.version}:null,grant:g?{id:g.id,studentId:id,membershipPeriodId:g.periodId,attendanceId:g.attendanceId,state:g.state,version:snap.version,authorizedAt:g.authorizedAt,startsAt:g.startsAt,endsAt:g.endsAt,deviceId:g.deviceBinding}:null,attendanceVerified,ledger,catalog}));
   if(!result||typeof result.then==='function')return {status:'unconfirmed'};
+  if(verified&&result.result?.ok===true&&!verified.accept(result))return {status:'unconfirmed'};
+  if(verified&&result.ledger&&!verified.accept(result))return {status:'unconfirmed'};
   const currentTime=clock();if(!auth.resolveSnapshot(request,s,currentTime)||(op!=='history'&&(currentTime>=g.endsAt||currentTime>=paid.endAtExclusive)))return {status:'conflict'};
   if(!result.ledger){const live=await store.read(),at=clock();return live.version===snap.version&&same(ctx,auth.resolveSnapshot(request,live.state,at))&&(op==='history'||(at<g.endsAt&&at<paid.endAtExclusive))?{status:'read',result:result.result}:{status:'conflict'}}
   if(op==='history'||op==='resume'||op==='course/read'||result.ledger.studentId!==id||!token(result.ledger.version))return {status:'unconfirmed'};
+  if(verified){s.verifiedActivityEvidence??=[];s.verifiedActivityEvidence.push(verified.evidence);}
   s.learningLedgers=s.learningLedgers.map(x=>x.studentId===id?result.ledger:x);const saved=await store.compareAndSet(snap.version,s,randomUUID(),current=>{
    const at=clock(),fresh=auth.resolveSnapshot(request,current,at),member=period(current,id,at),live=current.grants.find(x=>x.id===g.id);
    return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
