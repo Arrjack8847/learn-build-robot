@@ -1,0 +1,48 @@
+// Server-only V2.1 boundary; Agent 1 owns mounting. Local isolated integration only.
+import {randomUUID} from 'node:crypto';
+import {createStudentAuthCrypto} from '../../student-auth/crypto.mjs';
+import {createAccountService} from './account-service.mjs';
+const cookieName='__Host-bsr-v2-student';
+const flags='; Path=/; Secure; HttpOnly; SameSite=Strict';
+const validToken=t=>typeof t==='string'&&/^[A-Za-z0-9_-]{43}$/.test(t);
+const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const getToken=request=>{const parts=(request.headers.get('cookie')??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookieName+'='));const t=parts.length===1?parts[0].slice(cookieName.length+1):'';return validToken(t)?t:null};
+const cookie=(value,age)=>`${cookieName}=${value}; Max-Age=${age}${flags}`;
+const codes=new Set(['UNAUTHENTICATED','FORBIDDEN','INVALID_INPUT','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','UNAVAILABLE','RECONCILIATION_REQUIRED','MEMBERSHIP_REQUIRED']);
+async function readBody(request){
+ if(!request.headers.get('content-type')?.startsWith('application/json')||!request.body)throw Error('INVALID_INPUT');
+ const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
+ try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1024){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(r.value,{stream:true})}raw+=decoder.decode();return JSON.parse(raw)}finally{reader.releaseLock()}
+}
+export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin}){
+ if(env?.V2_LOCAL_AUTHORITY!=='isolated-local-test'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
+ const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
+ const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential});
+ const resolvePrincipal=async request=>{const t=getToken(request),p=t&&await accounts.resolve(t);return p?{role:'student',studentId:p.id,version:p.version}:null};
+ async function handle(request){
+  const requestId=randomUUID(),now=clock();
+  const response=(status,body,setCookie)=>{const h=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});if(setCookie)h.set('Set-Cookie',setCookie);return new Response(JSON.stringify({...body,requestId,serverNow:now}),{status,headers:h})};
+  const refuse=(status,code)=>response(status,{ok:false,code});
+  const failure=r=>{const code=codes.has(r.error)?r.error:'INVALID_INPUT';return refuse(code==='UNAUTHENTICATED'?401:code==='FORBIDDEN'?403:code==='INVALID_INPUT'?400:code==='CONFLICT'?409:503,code)};
+  const url=new URL(request.url);
+  if(url.origin!==origin||url.search||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-student-auth')!=='1')return refuse(403,'FORBIDDEN');
+  try{
+   if(url.pathname==='/api/v2/auth/sign-in'){
+    let body;try{body=await readBody(request)}catch{return refuse(400,'INVALID_INPUT')}
+    if(!exact(body,['nickname','pin'])||typeof body.nickname!=='string'||typeof body.pin!=='string'||!/^\d{6}$/.test(body.pin))return refuse(400,'INVALID_INPUT');
+    const old=getToken(request),result=await accounts.signIn(body);if(!result.ok)return failure(result);
+    if(!validToken(result.token))return refuse(503,'UNAVAILABLE');
+    if(old&&await accounts.resolve(old)){const revoked=await accounts.signOut(old);if(!revoked.ok){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}}
+    const p=await accounts.resolve(result.token);if(!p){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}
+    const age=Math.floor((result.expiresAt-clock())/1000);if(age<1){await accounts.signOut(result.token);return refuse(503,'UNAVAILABLE')}
+    return response(200,{ok:true,value:{status:'signed-in'},version:p.version,source:'fixture'},cookie(result.token,age));
+   }
+   if(url.pathname==='/api/v2/auth/sign-out'){
+    const t=getToken(request);if(!t)return refuse(401,'UNAUTHENTICATED');const p=await accounts.resolve(t);if(!p)return refuse(401,'UNAUTHENTICATED');const result=await accounts.signOut(t);if(!result.ok)return failure(result);
+    return response(200,{ok:true,value:{status:'signed-out'},version:p.version,source:'fixture'},cookie('',0));
+   }
+   return refuse(404,'UNAVAILABLE');
+  }catch{return refuse(503,'UNAVAILABLE')}
+ }
+ return {handle,resolvePrincipal,accounts};
+}
