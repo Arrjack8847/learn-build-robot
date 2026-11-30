@@ -96,3 +96,17 @@ test("overlapping commands issue only one request",async()=>{
 test("report export stays blocked without approved definitions",async()=>{
   const {adapter,calls}=harness();assert.equal((await adapter.exportReport("pdf")).code,"POLICY_PENDING");assert.equal(calls.length,0);
 });
+test("server failure with a misleading rejection remains uncertain",async()=>{
+  const {adapter,calls}=harness();
+  const failed=createAdminApiAdapter(async(path,init)=>{
+    if(init.method==="POST") return new Response(JSON.stringify(denied("FORBIDDEN","cmd-1")),{status:503});
+    // Reuse the ordinary scoped fictional read response, not a second backend.
+    const module=path.split("/").at(-1);
+    const rows=({sessions:[grant],bookings:[booking],assessments:[attempt]})[module];
+    return response(rows?good({actorLabel:"Fictional operator",readable:["sessions","bookings","assessments"],rows,cursor:null}):denied());
+  });
+  assert.equal((await read(failed)).ok,true);
+  assert.equal((await failed.execute(command)).code,"UNAVAILABLE");
+  assert.equal((await read(failed)).ok,true);
+  assert.equal((await failed.execute(command)).code,"UNAVAILABLE");
+});

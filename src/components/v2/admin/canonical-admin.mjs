@@ -45,6 +45,8 @@ export function createAdminApiAdapter(request) {
   let snapshot = null, pending = null, writing = false, readEpoch = 0;
   const send = async (path, init = {}) => {
     const response = await request("/api/v2/" + path, {credentials:"same-origin",cache:"no-store",redirect:"error",...init});
+    // A gateway/server failure may hide an already committed effect.
+    if (response.status >= 500 || response.redirected) throw Error("Uncertain HTTP response");
     const body = await response.json();
     // Never trust a success envelope carried by a failing HTTP response.
     if (!response.ok && body?.ok !== false) throw Error("Invalid HTTP response");
