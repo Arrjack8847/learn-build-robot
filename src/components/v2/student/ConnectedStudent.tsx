@@ -1,13 +1,15 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {StudentHome,NicknameSignIn,RegistrationStatus,type StudentView,type StudentAdapter} from "./StudentExperience";
 import {mapDashboard} from "./canonical-student";
+import {Onboarding,type OnboardingAdapter} from "./JourneyPanels";
+import {accountError} from "./account-ui.mjs";
 import {createStudentClient,combineReads,type Operation} from "./student-api.mjs";
 import type {SafeGrant} from "../../../lib/v2/read-contracts.mjs";
 type View={student:StudentView;grant:SafeGrant|null};
 type Screen={kind:"loading"|"failed"|"signed-out"}|{kind:"ready";view:View};
 // Master owns route activation and protected catalog navigation. This component
 // is deliberately unmounted until those gates are authorized; no query-string activation.
-export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openProtectedLearning?:()=>Promise<void>;openParentHelp?:()=>void}){
+export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void}){
  const [client]=useState(()=>createStudentClient(undefined,undefined,{
   read:()=>window.sessionStorage.getItem("bsr.v2.pending-command"),
   write:value=>{if(value===null)window.sessionStorage.removeItem("bsr.v2.pending-command");else window.sessionStorage.setItem("bsr.v2.pending-command",value);}
@@ -22,7 +24,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
   try{
    const dashboard=await client.read("student/dashboard",c.signal);
    if(!current())return;
-   if(!dashboard.ok){setScreen({kind:dashboard.code==="UNAUTHENTICATED"?"signed-out":"failed"});return;}
+   if(!dashboard.ok){setNotice(accountError(dashboard.code));setScreen({kind:dashboard.code==="UNAUTHENTICATED"?"signed-out":"failed"});return;}
    if(dashboard.source!=="verified"){setScreen({kind:"failed"});return;}
    const [slots,grant]=await Promise.all([client.read("booking/slots",c.signal).catch(()=>null),client.read("learning/grant",c.signal).catch(()=>null)]);
    // Recheck authenticated dashboard identity/version after supplemental reads.
@@ -69,9 +71,10 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
  const {student,grant}=screen.view;
  const recovery=client.journalState();
  const adapter:StudentAdapter={
-  writesBlocked:recovery!=="ready",parentHelp:openParentHelp,
+  writesBlocked:recovery!=="ready",parentHelp:openParentHelp,continueAvailable:!!openProtectedLearning,
+  openLevel:openProtectedLearning?async level=>{if(student.grant!=="active"||!grant||signingOut.current||client.journalState()!=="ready"||!student.levels.some(l=>l.level===level&&l.level<=student.currentLevel&&l.status!=="locked"))throw Error("FORBIDDEN");await openProtectedLearning(level);}:undefined,
   startLearning:async()=>{if(!grant||student.grant!=="authorized")throw Error("LOCKED");await mutate("learning/start",grant.id,grant.version);},
-  continueLearning:async()=>{if(!openProtectedLearning||student.grant!=="active"||!grant)throw Error("LOCKED");await openProtectedLearning();},
+  continueLearning:async()=>{if(!openProtectedLearning||student.grant!=="active"||!grant)throw Error("LOCKED");await openProtectedLearning(student.currentLevel);},
   book:async()=>{document.getElementById("v2-calendar")?.scrollIntoView({block:"start"});},
   cancel:(id,version)=>mutate("booking/cancel",id,version),
   acceptOffer:(id,version)=>mutate("booking/waitlist/accept",id,version),
@@ -80,10 +83,37 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
  };
  return <>{(notice||recovery!=="ready")&&<aside role="status" className="mx-auto max-w-5xl bg-amber-50 p-3">{recovery==="unavailable"?"Request recovery storage is unavailable. Changes are locked; contact the centre if a request was interrupted.":notice||"A previous request needs confirmation before you can make changes."}{recovery==="pending"&&<button type="button" className="ml-2 font-bold underline" onClick={()=>void reconcile()}>Check request status</button>}</aside>}<StudentHome key={student.studentId} state={{kind:"ready",student}} expectedStudentId={student.studentId} adapter={adapter}/></>;
 }
-// Read-only resumption from the approved parent-scoped status endpoint.
-// OTP, payment checkout and recovery are not enabled until the service contract is frozen.
-export function ConnectedRegistrationStatus(){
- const [status,setStatus]=useState<Parameters<typeof RegistrationStatus>[0]|null>(null),[message,setMessage]=useState("Checking registration…");
- useEffect(()=>{const c=new AbortController();createStudentClient().read("registration/status",c.signal).then(r=>{if(c.signal.aborted)return;if(!r.ok||r.source!=="verified"){setMessage("Registration status unavailable. Verify parent authorization first.");return;}setStatus({attempt:{...r.value,source:r.source},expectedAttemptId:r.value.id});}).catch(()=>{if(!c.signal.aborted)setMessage("Registration status unavailable. Do not start a new payment.");});return()=>c.abort();},[]);
- return status?<RegistrationStatus {...status}/>:<p role="status">{message}</p>;
+// Master owns the protected parent entry and provides the approved mutation
+// adapter. This reader only uses the existing canonical registration/status.
+export function ConnectedRegistrationStatus(props:{expectedAttemptId?:string;onboarding?:OnboardingAdapter}={}){
+ return <RegistrationBody key={props.expectedAttemptId??"read-only"} {...props}/>;
+}
+function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:string;onboarding?:OnboardingAdapter}){
+ const [status,setStatus]=useState<Parameters<typeof RegistrationStatus>[0]|null>(null),[message,setMessage]=useState("Checking registration…"),[checking,setChecking]=useState(false);
+ const request=useRef<AbortController|null>(null),epoch=useRef(0);
+ const refresh=useCallback(async()=>{
+  const n=++epoch.current;request.current?.abort();const c=new AbortController();request.current=c;setChecking(true);
+  try{
+   const r=await createStudentClient().read("registration/status",c.signal);
+   if(c.signal.aborted||n!==epoch.current)return;
+   if(!r.ok||r.source!=="verified"||!r.value?.id||expectedAttemptId&&r.value.id!==expectedAttemptId){setStatus(null);setMessage(!r.ok?accountError(r.code):"Registration status unavailable. Verify parent authorization first.");return;}
+   setStatus({attempt:{...r.value,source:r.source},expectedAttemptId:r.value.id});setMessage("");
+  }catch{if(!c.signal.aborted&&n===epoch.current){setStatus(null);setMessage("Registration status unavailable. Do not start a new payment.");}}
+  finally{if(!c.signal.aborted&&n===epoch.current)setChecking(false);}
+ },[expectedAttemptId]);
+ useEffect(()=>{void refresh();return()=>{epoch.current++;request.current?.abort();};},[refresh]);
+ // The server, not successful button dispatch, supplies the next registration
+ // step. A status refresh is read-only and does not resend checkout or OTP.
+ const bound:OnboardingAdapter|undefined=onboarding&&expectedAttemptId?{
+  ...onboarding,
+  verifyEmail:async code=>{await onboarding.verifyEmail(code);await refresh();},
+  consent:async version=>{await onboarding.consent(version);await refresh();},
+  resume:async()=>{await onboarding.resume();await refresh();},
+  complete:async payload=>{await onboarding.complete(payload);await refresh();},
+  reconcileCheckout:onboarding.reconcileCheckout?async()=>{await onboarding.reconcileCheckout!();await refresh();}:undefined
+ }:undefined;
+ return <section className="mx-auto max-w-2xl space-y-3 p-4">
+ {status&&(!expectedAttemptId||status.expectedAttemptId===expectedAttemptId)?bound&&expectedAttemptId?<Onboarding attempt={status.attempt} principalAttemptId={expectedAttemptId} adapter={bound}/>:<RegistrationStatus {...status}/>:<p role="status" className="break-words">{message}</p>}
+ <button type="button" disabled={checking} className="min-h-11 rounded-xl border border-sky-200 px-4 font-bold text-sky-800 disabled:opacity-40" onClick={()=>void refresh()}>{checking?"Checking status…":"Refresh registration status"}</button>
+ </section>;
 }
