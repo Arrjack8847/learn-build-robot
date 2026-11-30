@@ -49,7 +49,7 @@ test("all 238 advanced registered references map to one pinned private inventory
   read(base+"level-6-references.json").entries.map(x=>({id:x.variantId,p:x.projectId,url:x.sourceUrl}))
  ];
  assert.deepEqual(pools.map(x=>x.length),REGISTERED_VARIANT_COUNTS.slice(1));
- for(const pool of pools){assert.equal(new Set(pool.map(x=>x.id)).size,pool.length);for(const x of pool){assert.match(resolve(x.url,x.p,x.id),/^\\/api\\/dev\\/j5\\/pdf\\/pdf-\\d{4}$/,x.id);assert.equal(resolve(x.url,"unassigned-project","unassigned-variant"),null);}}
+ for(const pool of pools){assert.equal(new Set(pool.map(x=>x.id)).size,pool.length);for(const x of pool){assert.match(resolve(x.url,x.p,x.id),/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/,x.id);assert.equal(resolve(x.url,"unassigned-project","unassigned-variant"),null);}}
  const grouped=pools[0].find(x=>x.id==="level-2-see-saw-v2");assert.equal(resolve(grouped.url,grouped.p,grouped.id),"/api/dev/j5/pdf/pdf-0045");
  assert.equal(resolve(grouped.url,grouped.p,grouped.p),null);
  assert.equal(resolve("https://other.invalid/ugd/a.pdf",grouped.p,grouped.id),null);
