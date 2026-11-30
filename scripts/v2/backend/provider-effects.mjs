@@ -74,3 +74,12 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
  const safe=fn=>async(...args)=>{try{return await fn(...args)}catch{return pending()}};
  return {openCheckout:safe((request,id)=>checkoutOperation(request,id,false)),reconcileCheckout:safe((request,id)=>checkoutOperation(request,id,true)),deliverNotice:safe(key=>notify(key,false)),reconcileNotice:safe(key=>notify(key,true))};
 }
+// Optional canonical reconciliation fence. A hosted checkout is not payment proof.
+// The existing account service must independently validate authenticated settlement.
+export function verifyCheckoutSettlement(state,attempt,observation){
+ if(!attempt||!observation||!token(attempt.id)||!token(observation.checkoutOperationId)||!token(observation.checkoutProviderRef)||observation.attemptId!==attempt.id||observation.studentId!==attempt.studentId||observation.parentId!==attempt.parentId||observation.amountMinor!==36000||observation.currency!=='MYR'||observation.environment!=='sandbox'||observation.kind!=='manual-membership')return false;
+ const rows=(state.providerEffects??[]).filter(x=>x.key==='checkout:'+attempt.id);
+ if(rows.length!==1)return false;
+ const row=rows[0],binding=hash([attempt.id,attempt.parentId,attempt.studentId,attempt.consentVersion,36000,'MYR']);
+ return row.kind==='checkout'&&row.state==='accepted'&&row.binding===binding&&row.operationId===observation.checkoutOperationId&&row.receipt?.providerRef===observation.checkoutProviderRef;
+}
