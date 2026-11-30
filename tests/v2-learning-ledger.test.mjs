@@ -122,3 +122,20 @@ test("Wix Final Build reference is disclosed only while current attempt and gran
  assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference,undefined);
  f.s.grant.state="revoked";assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).ok,false);
 });
+
+test("classified course renderer is fenced to assigned project, mode and Final Build readiness",async()=>{
+ const f=fixture(),s=f.s;for(const cat of s.catalog.levels)for(const a of cat.activities)a.projectId="robot-"+cat.level;
+ const route=(kind,level,fields={})=>({kind,level,location:{kind,scope:"protected",...fields}});
+ const access=(r,actor="student")=>f.service().authorizeCourse(actor,"fixture",()=>r);
+ const learning=route("activity",1,{projectId:"robot-1",mode:"learning"}),challenge=route("challenge",1);
+ const first=await access(learning);assert.equal(first.ok,true);assert.equal(first.value.course.activities[0].activityId,"learn0");assert.equal(first.version,s.ledger.version);assert.equal(first.value.serverNow,first.serverNow);
+ assert.equal((await access(route("activity",1,{projectId:"unassigned",mode:"learning"}))).code,"CONTENT_UNAVAILABLE");
+ assert.equal((await access(route("activity",1,{projectId:"robot-1",mode:"learning",slide:11}))).code,"CONTENT_UNAVAILABLE");
+ assert.equal((await access(challenge)).code,"CONTENT_UNAVAILABLE");assert.equal((await access(learning,"sibling")).ok,false);
+ await f.prerequisites();assert.equal((await access(challenge)).ok,true);
+ const a=(await f.cmd("final-build/begin",{level:1})).value,b=(await f.cmd("final-build/submit",{attemptId:a.id},a.version)).value;
+ assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Inspected"},b.version,"admin")).ok,true);
+ assert.equal((await access(learning)).ok,true);assert.equal((await access(challenge)).code,"CONTENT_UNAVAILABLE");
+ assert.equal((await access(route("activity",2,{projectId:"robot-2",mode:"learning"}))).ok,true);
+ s.grant.state="revoked";assert.equal((await access(learning)).ok,false);assert.equal((await f.service().history("student")).value.currentLevel,2);
+});
