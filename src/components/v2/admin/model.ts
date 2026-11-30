@@ -34,6 +34,7 @@ export type ExportArtifact = { format: ExportFormat; filename: string; bytes: Bl
 export interface AdminAdapter {
   read(signal: AbortSignal): Promise<Reply<Snapshot>>;
   execute(command: Command): Promise<Reply<{ requestId: string; auditRef: string }>>;
+  reconciliationState?(): "clear" | "pending" | "blocked";
   reconcile?(): Promise<Reply<{ requestId: string; auditRef: string }>>;
   exportReport(format: ExportFormat): Promise<Reply<ExportArtifact>>;
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { actions, approvedExport, modules, prepareCommand, type Action, type AdminAdapter, type ExportFormat, type Module, type Row, type Snapshot } from "./model";
 import { fixtureAdapter } from "./fixture";
 import { createAdminApiAdapter, type AdminRequest } from "./canonical-admin.mjs";
+import { createBrowserAdminJournal } from "./admin-journal.mjs";
 const button = "min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50";
 const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900";
 const copy = { FORBIDDEN: "Permission denied.", CONFLICT: "Record changed. Refresh before attempting again.", POLICY_PENDING: "Action blocked: approved policy or API is pending.", PROVIDER_UNVERIFIED: "Provider evidence is not verified.", UNAVAILABLE: "Request unavailable. Reconcile before retrying." };
@@ -24,8 +25,16 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
   useEffect(() => {
     const controller = new AbortController();
     setSnapshot(null); setSelection(null); setLoading(true);
+    if (adapter.reconciliationState) {
+      unresolved.current = adapter.reconciliationState() !== "clear";
+      setNeedsReconcile(unresolved.current);
+    }
     adapter.read(controller.signal).then(result => {
       if (controller.signal.aborted) return;
+      if (adapter.reconciliationState) {
+        unresolved.current = adapter.reconciliationState() !== "clear";
+        setNeedsReconcile(unresolved.current);
+      }
       if (!result.ok) { setMessage(copy[result.code]); return; }
       setSnapshot(result.value);
       setTab(current => result.value.readable.includes(current) ? current : result.value.readable[0] ?? "overview");
@@ -86,7 +95,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
       <nav aria-label="Admin modules" className="flex flex-wrap gap-2 self-start rounded-xl border bg-white p-3 md:flex-col">{modules.filter(([key]) => snapshot?.readable.includes(key)).map(([key,label]) => <button key={key} disabled={busy} aria-current={tab === key ? "page" : undefined} className={button + (tab === key ? " border-sky-700 bg-sky-50" : "")} onClick={() => { setTab(key); setQuery(""); setSelection(null); }}>{label}</button>)}</nav>
       <section className="min-w-0 space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">{modules.find(([key]) => key === tab)?.[1]}</h2>{snapshot && <p className="text-xs text-slate-500">{snapshot.mode === "fixture" ? "Fixture version " + snapshot.version + " · " : ""}Server timestamp {snapshot.serverTime}</p>}</div><button className={button} disabled={busy || loading} onClick={() => { setMessage(""); setRevision(v => v + 1); }}>Refresh</button></div>
       {message && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3">{message}</p>}
-      {needsReconcile && <div role="alert"><p>An outcome is uncertain. Further actions are blocked; operator reconciliation is required.</p>{adapter.reconcile && <button className={button} disabled={busy} onClick={() => void reconcile()}>Check recorded outcome</button>}</div>}
+      {needsReconcile && <div role="alert"><p>A previous outcome is uncertain, or recovery storage is unavailable. Further actions are blocked; operator reconciliation is required.</p>{adapter.reconcile && <button className={button} disabled={busy} onClick={() => void reconcile()}>Check recorded outcome</button>}</div>}
       {snapshot?.partialModules?.includes(tab) && <p role="status">First page only. More records exist; totals and full history are not shown.</p>}
       {loading ? <p role="status">Loading scoped records…</p> : !snapshot || !snapshot.readable.includes(tab) ? <p role="alert">No authorized records available.</p> : <>
         <label className="block text-sm font-semibold">Search this view<input className={input} value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -107,6 +116,6 @@ export function AdminFixtureWorkspace() { return <AdminWorkspace adapter={fixtur
 
 // Master must supply a protected, CSRF-capable same-origin transport and register the route.
 export function AdminConnectedWorkspace({ request }: { request: AdminRequest }) {
-  const adapter = useMemo(() => createAdminApiAdapter(request), [request]);
+  const adapter = useMemo(() => createAdminApiAdapter(request, createBrowserAdminJournal()), [request]);
   return <AdminWorkspace adapter={adapter} />;
 }

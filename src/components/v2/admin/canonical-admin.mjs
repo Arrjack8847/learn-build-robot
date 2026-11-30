@@ -1,6 +1,7 @@
 // UI transport for the frozen V2.1 /api/v2 boundary; not authorization or an API dispatcher.
 // Master supplies a protected same-origin, CSRF-capable request function. No route is mounted here.
 import { modules, actions } from "./model.ts";
+import { createMemoryAdminJournal } from "./admin-journal.mjs";
 const moduleKeys = modules.map(([key]) => key);
 const enabled = new Set(["checkIn","extend","shorten","terminate","pass","fail"]);
 const token = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
@@ -40,9 +41,9 @@ function receipt(body, requestId) {
     body.value.status === "committed" && version(body.value.version) && token(body.value.auditRef)
       ? {requestId,auditRef:body.value.auditRef} : null;
 }
-export function createAdminApiAdapter(request) {
+export function createAdminApiAdapter(request, journal = createMemoryAdminJournal()) {
   if (typeof request !== "function") throw new TypeError("Protected transport required");
-  let snapshot = null, pending = null, writing = false, readEpoch = 0;
+  let snapshot = null, writing = false, readEpoch = 0;
   const send = async (path, init = {}) => {
     const response = await request("/api/v2/" + path, {credentials:"same-origin",cache:"no-store",redirect:"error",...init});
     // A gateway/server failure may hide an already committed effect.
@@ -53,7 +54,9 @@ export function createAdminApiAdapter(request) {
     return body;
   };
   return {
+    reconciliationState() { return journal.state().state; },
     async read(signal) {
+      if (writing) return fail("UNAVAILABLE");
       const epoch = ++readEpoch; snapshot = null;
       try {
         const results = await Promise.all(moduleKeys.map(async module => {
@@ -80,7 +83,7 @@ export function createAdminApiAdapter(request) {
       } catch { return fail("UNAVAILABLE"); }
     },
     async execute(command) {
-      if (writing || pending) return fail("UNAVAILABLE");
+      if (writing || journal.state().state !== "clear") return fail("UNAVAILABLE");
       if (!object(command) || !enabled.has(command.action) || !token(command.targetId) || !token(command.requestId) ||
           !version(command.expectedVersion) || !str(command.reason) || !command.reason.trim() || command.reason.length > 500 ||
           Object.keys(command).some(k => !["action","targetId","requestId","expectedVersion","reason","minutes"].includes(k))) return fail("POLICY_PENDING");
@@ -92,15 +95,18 @@ export function createAdminApiAdapter(request) {
       if (adjustment ? !Number.isSafeInteger(command.minutes) || command.minutes <= 0 : command.minutes !== undefined) return fail("POLICY_PENDING");
       const input = {action:command.action,targetId:command.targetId,reason:command.reason.trim(),...(adjustment ? {minutes:command.minutes} : {})};
       const payload = {requestId:command.requestId,expectedVersion:command.expectedVersion,input};
-      writing = true; pending = command.requestId; snapshot = null; ++readEpoch;
+      // Persist the command identity before the first possible external effect.
+      if (!journal.begin(command.requestId)) return fail("UNAVAILABLE");
+      const pending = command.requestId;
+      writing = true; snapshot = null; ++readEpoch;
       try {
         const body = await send("admin/command",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
         const committed = receipt(body,pending);
-        if (committed) { pending = null; return ok(committed); }
+        if (committed) return journal.finish(pending) ? ok(committed) : fail("UNAVAILABLE");
         if (envelope(body) && body.requestId === pending &&
             ((body.ok === false && ["FORBIDDEN","UNAUTHENTICATED","CONFLICT","POLICY_PENDING","INVALID_INPUT","PROVIDER_UNVERIFIED"].includes(body.code)) ||
              (body.ok === true && body.value.status === "conflict"))) {
-          pending = null;
+          if (!journal.finish(pending)) return fail("UNAVAILABLE");
           return fail(body.ok ? "CONFLICT" : body.code === "INVALID_INPUT" ? "POLICY_PENDING" : errorCode(body.code));
         }
         return fail("UNAVAILABLE");
@@ -108,13 +114,16 @@ export function createAdminApiAdapter(request) {
       finally { writing = false; }
     },
     async reconcile() {
-      if (!pending || writing) return fail("UNAVAILABLE");
+      const saved = journal.state();
+      if (saved.state !== "pending" || writing) return fail("UNAVAILABLE");
+      const pending = saved.requestId;
       writing = true;
       try {
         const query = new URLSearchParams({operation:"admin/command",requestId:pending});
         const result = receipt(await send("commands/status?" + query,{method:"GET"}),pending);
         if (!result) return fail("UNAVAILABLE");
-        pending = null; snapshot = null; ++readEpoch;
+        if (!journal.finish(pending)) return fail("UNAVAILABLE");
+        snapshot = null; ++readEpoch;
         return ok(result);
       } catch { return fail("UNAVAILABLE"); }
       finally { writing = false; }
