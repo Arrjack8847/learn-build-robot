@@ -13,6 +13,7 @@ import type {PreferenceActions} from "./NotificationPreferences";
 import type {AcademicBindings,AcademicActions} from "./AcademicWorkspace";
 import {ParentPinRecovery} from "./ParentPinRecovery";
 import {CanonicalParentVerification,CanonicalParentRecovery} from "./CanonicalParentEntry";
+import {CanonicalRegistration,type RegistrationBindings} from "./CanonicalRegistration";
 import type {RecoveryView} from "./account-ui.mjs";
 import {createStudentClient,combineReads,type Operation} from "./student-api.mjs";
 import type {SafeGrant} from "../../../lib/v2/read-contracts.mjs";
@@ -242,10 +243,11 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
 }
 
 // Entry phase is selected by the master-owned protected parent route, never by query parameters.
-export function ProtectedParentAccount({phase,attemptId,onboarding,recovery,parentHttp}:{phase:"verify"|"registration"|"recovery";attemptId:string;onboarding:OnboardingAdapter;parentHttp?:{qaTransport?:typeof fetch};recovery?:{view:RecoveryView|null;expectedProofId:string;recover?:(input:{proofId:string;pin:string})=>Promise<void>;checkStatus?:()=>Promise<void>}}){
+export function ProtectedParentAccount({phase,attemptId,onboarding,recovery,parentHttp}:{phase:"verify"|"registration"|"recovery";attemptId:string;onboarding:OnboardingAdapter;parentHttp?:{qaTransport?:typeof fetch;registration?:RegistrationBindings};recovery?:{view:RecoveryView|null;expectedProofId:string;recover?:(input:{proofId:string;pin:string})=>Promise<void>;checkStatus?:()=>Promise<void>}}){
  if(!attemptId||attemptId==="absent"||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId)||!["verify","registration","recovery"].includes(phase))return <p role="status">Parent account authorization is unavailable.</p>;
- if(parentHttp&&phase==="verify")return <CanonicalParentVerification attemptId={attemptId} onboarding={onboarding} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})}/>;
+ if(parentHttp&&phase==="verify")return <CanonicalParentVerification attemptId={attemptId} onboarding={onboarding} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})} {...(parentHttp.registration?{registration:parentHttp.registration}:{})}/>;
  if(parentHttp&&phase==="recovery"&&recovery)return <CanonicalParentRecovery proofId={recovery.expectedProofId} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})}/>;
+ if(parentHttp?.registration&&phase==="registration"&&onboarding.consentNotice?.version)return <CanonicalRegistration attemptId={attemptId} consentVersion={onboarding.consentNotice.version} bindings={parentHttp.registration} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})}/>;
  if(phase==="verify")return <Onboarding attempt={null} principalAttemptId={attemptId} adapter={onboarding} initialVerification/>;
  if(phase==="recovery")return recovery?<ParentPinRecovery {...recovery}/>:<p role="status">Verified parent recovery is unavailable.</p>;
  return <ConnectedRegistrationStatus expectedAttemptId={attemptId} onboarding={onboarding}/>;
