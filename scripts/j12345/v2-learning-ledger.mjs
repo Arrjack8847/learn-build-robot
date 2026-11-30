@@ -22,7 +22,7 @@ const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v
 const keys={"learning/checkpoint":["resourceId","position"],"quiz/begin":["activityId"],"quiz/submit":["attemptId","answers"],"final-build/begin":["level"],"final-build/submit":["attemptId"],"admin/final-build/decide":["attemptId","decision","reason"]};
 const withDiagram=(q,original)=>["large-to-small","small-to-large"].includes(original?.diagram)?{...q,diagram:original.diagram}:q;
 const safeQuestions=questions=>quizQuestions(questions).map((q,i)=>withDiagram(q,questions[i]));
-const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:safeQuestions(a.questions)}:{result:clone(a.result)})});
+const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:safeQuestions(a.questions),...(a.draftAnswers?{answers:clone(a.draftAnswers)}:{})}:{result:clone(a.result)})});
 const safeReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
 const safeBuild=a=>({id:a.id,level:a.level,variantId:a.variantId,version:a.version,state:a.state,startedAt:a.startedAt,deadlineAt:a.deadlineAt,submittedAt:a.submittedAt??null,...(a.state==="started"?safeReference(a):{})});
 export function createLearningLedger(studentId,version){
@@ -55,7 +55,7 @@ function projection(s,catalog){
  const unlocked=current(s);
  return {currentLevel:unlocked,levels:Array.from({length:6},(_,i)=>{const l=i+1,c=requirements(catalog,l),completed=s.completedLevels.find(x=>x.level===l);return {level:l,title:c?.title??"Level "+l,status:completed?"complete":l<=unlocked?"unlocked":"locked",completed:c?c.activities.filter(a=>s.progress.some(p=>p.level===l&&p.contentVersion===c.version&&p.activityId===a.id&&p.completed)).length:0,required:c?.activities.length??0};}),resume:s.progress.filter(p=>!p.completed).map(({activityId,level,position})=>({activityId,level,position})),quizHistory:s.quizzes.filter(a=>a.state==="submitted").map(a=>({activityId:a.activityId,level:a.level,score:a.result.correctCount,passed:a.result.passed,submittedAt:a.submittedAt})),buildHistory:s.builds.map(a=>({level:a.level,variantId:a.variantId,state:a.state,submittedAt:a.submittedAt??null})),completedRobots:s.builds.filter(a=>a.state==="passed").map(a=>({level:a.level,variantId:a.variantId})).filter((a,i,all)=>all.findIndex(b=>b.level===a.level&&b.variantId===a.variantId)===i),achievements:[]};
 }
-export function createLearningService({authority,boundary,isCommand,principalScope,newId=randomUUID,pick=randomInt}){
+export function createLearningService({authority,boundary,isCommand,principalScope,newId=randomUUID,pick=randomInt,draftCheckpointApproved=false}){
  if(typeof authority?.run!=="function"||typeof boundary!=="function"||typeof isCommand!=="function"||typeof principalScope!=="function")throw Error("AUTHORITY_REQUIRED");
  const access=c=>boundary({principal:c.principal,membership:c.membership,grant:c.grant,deviceId:c.deviceId,now:c.now})==="active"&&token(c.grant.attendanceId)&&c.attendanceVerified===true&&token(c.membership.version);
  const validContext=c=>integer(c?.now)&&token(c?.ledger?.studentId)&&token(c.ledger.version)&&c.ledger.version!=="absent";
@@ -64,7 +64,8 @@ export function createLearningService({authority,boundary,isCommand,principalSco
   try{const out=await authority.run(actor,op,fn,selector);return out?.status==="committed"||out?.status==="read"?out.result:out?.status==="conflict"?fail("CONFLICT"):fail("RECONCILIATION_REQUIRED");}catch{return fail("UNAVAILABLE");}
  }
  async function command(actor,op,cmd){
-  if(!Object.hasOwn(keys,op)||!isCommand(cmd)||!exact(cmd.input,keys[op]))return fail("INVALID_INPUT");
+  const fields=op==="quiz/checkpoint"&&draftCheckpointApproved===true?["attemptId","questionId","choice"]:Object.hasOwn(keys,op)?keys[op]:null;
+  if(!fields||!isCommand(cmd)||!exact(cmd.input,fields))return fail(op==="quiz/checkpoint"?"POLICY_PENDING":"INVALID_INPUT");
   return run(actor,op,c=>{
    if(!validContext(c))return {result:fail("UNAVAILABLE")};
    const admin=op==="admin/final-build/decide",p=principalScope(c.principal,admin?"admin":"student"),s=clone(c.ledger),i=cmd.input;
@@ -87,14 +88,19 @@ export function createLearningService({authority,boundary,isCommand,principalSco
      const selected=selectQuiz(activity.questions,pick);if(!selected.ok)return {result:fail("CONTENT_UNAVAILABLE")};
      a={id:version(),version:version(),activityId:activity.id,level:l,contentVersion:cat.version,questions:selected.questions,state:"started",startedAt:c.now};s.quizzes.push(a);result=ok(safeQuiz(a));
     }
-   }else if(op==="quiz/submit"){
+   }else if(op==="quiz/submit"||op==="quiz/checkpoint"){
     a=s.quizzes.find(x=>x.id===i.attemptId);if(!a||a.state!=="started"||a.version!==cmd.expectedVersion||a.level!==current(s))return {result:fail("CONFLICT")};
     cat=requirements(c.catalog,a.level);activity=cat?.activities.find(x=>x.id===a.activityId&&x.mode==="quiz");
     if(!activity||cat.version!==a.contentVersion)return {result:fail("CONTENT_UNAVAILABLE")};
+    if(op==="quiz/checkpoint"){
+     if(!token(i.questionId)||!a.questions.some(q=>q.id===i.questionId)||!Number.isInteger(i.choice)||i.choice<0||i.choice>3)return {result:fail("INVALID_INPUT")};
+     a.draftAnswers={...a.draftAnswers,[i.questionId]:i.choice};a.version=version();result=ok(safeQuiz(a));
+    }else{
     const grade=gradeQuiz(a.questions,i.answers);if(!grade.ok)return {result:fail("INVALID_INPUT")};
     grade.review=grade.review.map((q,i)=>({...withDiagram(q,a.questions[i]),...(Number.isSafeInteger(a.questions[i].learningSlide)&&a.questions[i].learningSlide>0?{learningSlide:a.questions[i].learningSlide}:{})}));
     Object.assign(a,{state:"submitted",result:grade,submittedAt:c.now,version:version()});if(grade.passed)mark(s,activity,a.level,cat,c.now,a.id);
     result=ok(safeQuiz(a));
+    }
    }else if(op==="final-build/begin"){
     l=i.level;cat=requirements(c.catalog,l);
     if(!level(l)||l!==current(s)||!cat||!done(s,cat,l))return {result:fail("LEVEL_LOCKED")};
