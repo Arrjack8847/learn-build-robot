@@ -11,6 +11,7 @@
 // Catalog and ledger are private immutable snapshots; never pass raw context to client.
 import {selectQuiz,quizQuestions,gradeQuiz,FINAL_BUILD_MS} from "./v2-learning-rules.mjs";
 import {randomUUID,randomInt} from "node:crypto";
+import {safeWixReference} from "./v2-wix-document-policy.mjs";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=code=>({ok:false,code});
 const ok=value=>({ok:true,value});
@@ -23,7 +24,7 @@ const keys={"learning/checkpoint":["resourceId","position"],"quiz/begin":["activ
 const withDiagram=(q,original)=>["large-to-small","small-to-large"].includes(original?.diagram)?{...q,diagram:original.diagram}:q;
 const safeQuestions=questions=>quizQuestions(questions).map((q,i)=>withDiagram(q,questions[i]));
 const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:safeQuestions(a.questions),...(a.draftAnswers?{answers:clone(a.draftAnswers)}:{})}:{result:clone(a.result)})});
-const safeReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
+const safeReference=v=>{if(v?.reference?.mode==="wix-link"){const reference=safeWixReference(v.reference);return reference&&typeof v.title==="string"?{title:v.title,reference}:{};}return v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};};
 const safeBuild=a=>({id:a.id,level:a.level,variantId:a.variantId,version:a.version,state:a.state,startedAt:a.startedAt,deadlineAt:a.deadlineAt,submittedAt:a.submittedAt??null,...(a.state==="started"?safeReference(a):{})});
 export function createLearningLedger(studentId,version){
  if(!token(studentId)||!token(version)||version==="absent")throw Error("INVALID_LEDGER");
@@ -126,7 +127,8 @@ export function createLearningService({authority,boundary,isCommand,principalSco
     const pool=cat.variants;if(!Array.isArray(pool)||!pool.length||pool.some(v=>!token(v.id)||v.registered!==true)||new Set(pool.map(v=>v.id)).size!==pool.length)return {result:fail("CONTENT_UNAVAILABLE")};
     const n=pick(pool.length);if(!integer(n)||n>=pool.length)return {result:fail("UNAVAILABLE")};
     for(const old of s.builds.filter(x=>x.level===l&&x.state==="started")){old.state="expired";old.version=version();}
-    a={id:version(),version:version(),level:l,contentVersion:cat.version,variantId:pool[n].id,...safeReference(pool[n]),grantId:c.grant.id,state:"started",startedAt:c.now,deadlineAt:c.now+FINAL_BUILD_MS};s.builds.push(a);result=ok(safeBuild(a));
+    const reference=safeReference(pool[n]);if(pool[n].reference?.mode==="wix-link"&&!reference.reference)return {result:fail("CONTENT_UNAVAILABLE")};
+    a={id:version(),version:version(),level:l,contentVersion:cat.version,variantId:pool[n].id,...reference,grantId:c.grant.id,state:"started",startedAt:c.now,deadlineAt:c.now+FINAL_BUILD_MS};s.builds.push(a);result=ok(safeBuild(a));
    }else{
     a=s.builds.find(x=>x.id===i.attemptId);if(!a||a.version!==cmd.expectedVersion)return {result:fail("CONFLICT")};
     if(op==="final-build/submit"){

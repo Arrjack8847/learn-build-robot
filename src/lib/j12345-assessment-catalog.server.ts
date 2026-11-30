@@ -4,6 +4,10 @@ import {getVerifiedFinalBuildPool,getVerifiedFinalBuildReference,getVerifiedFina
 import {LEVEL_ONE_CATEGORIES} from "@/data/levelOneCategories";
 import {getLevelOneProjects} from "@/data/levelOneProjects";
 import {pdfActivityManuals} from "@/data/pdfActivityManuals";
+import {levelFourWixPdfUrls} from "@/data/levelFourWixPdfUrls";
+import {levelFiveWixPdfUrls} from "@/data/levelFiveWixPdfUrls";
+import {levelSixWixPdfUrls} from "@/data/levelSixWixPdfUrls";
+import pdfInventory from "../../scripts/j5/pdf-migration-inventory.json";
 import {levelOneToThreeWixPdfUrls} from "@/data/levelOneToThreeWixPdfUrls";
 import {LEVEL_ONE_CLEANED_BUILDING_WIX_URLS} from "@/data/levelOneBuildingCleanStatus";
 import {ACCELERATION_MANUAL_URL} from "@/data/accelerationCarManual";
@@ -53,6 +57,9 @@ function resolveV2AssessmentCandidates(level:number,requirement:unknown):Candida
  }));
  return candidates;
 }
-export function resolveV2AssignedCurriculum(assignment:unknown,resolvePrivatePdf:(source:string,projectId:string,variantId:string)=>string|null){
- return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,resolvePrivatePdf,requireRegisteredInventory:true});
+// Existing associated URLs only. Unassigned exam/copyright records remain blocked.
+// No migration to local/private PDF storage is required for V2.
+const approvedWixLinks=new Set([...Object.values(levelOneToThreeWixPdfUrls),...Object.values(levelFourWixPdfUrls),...Object.values(levelFiveWixPdfUrls),...Object.values(levelSixWixPdfUrls),...Object.values(LEVEL_ONE_CLEANED_BUILDING_WIX_URLS),...pdfInventory.documents.filter(d=>d.projectIds.length>0).map(d=>d.legacyUrl)]);
+export function resolveV2AssignedCurriculum(assignment:unknown){
+ return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,documentMode:"wix-link",resolveWixPdf:source=>approvedWixLinks.has(source)?source:null,requireRegisteredInventory:true});
 }
