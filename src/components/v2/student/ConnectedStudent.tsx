@@ -9,6 +9,7 @@ import {createNotificationClient,type PreferenceView} from "./notification-clien
 import type {PreferenceActions} from "./NotificationPreferences";
 import type {AcademicBindings,AcademicActions} from "./AcademicWorkspace";
 import {ParentPinRecovery} from "./ParentPinRecovery";
+import {CanonicalParentVerification,CanonicalParentRecovery} from "./CanonicalParentEntry";
 import type {RecoveryView} from "./account-ui.mjs";
 import {createStudentClient,combineReads,type Operation} from "./student-api.mjs";
 import type {SafeGrant} from "../../../lib/v2/read-contracts.mjs";
@@ -195,7 +196,7 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
  // step. A status refresh is read-only and does not resend checkout or OTP.
  const bound:OnboardingAdapter|undefined=onboarding&&expectedAttemptId?{
   ...onboarding,
-  verifyEmail:async code=>{await onboarding.verifyEmail(code);await refresh();},
+  verifyEmail:async (email,code)=>{await onboarding.verifyEmail(email,code);await refresh();},
   consent:async input=>{if(input.attemptId!==expectedAttemptId)throw Error("FORBIDDEN");await onboarding.consent(input);await refresh();},
   resume:async()=>{await onboarding.resume();await refresh();},
   complete:async payload=>{await onboarding.complete(payload);await refresh();},
@@ -208,8 +209,10 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
 }
 
 // Entry phase is selected by the master-owned protected parent route, never by query parameters.
-export function ProtectedParentAccount({phase,attemptId,onboarding,recovery}:{phase:"verify"|"registration"|"recovery";attemptId:string;onboarding:OnboardingAdapter;recovery?:{view:RecoveryView|null;expectedProofId:string;recover?:(input:{proofId:string;pin:string})=>Promise<void>;checkStatus?:()=>Promise<void>}}){
+export function ProtectedParentAccount({phase,attemptId,onboarding,recovery,parentHttp}:{phase:"verify"|"registration"|"recovery";attemptId:string;onboarding:OnboardingAdapter;parentHttp?:{qaTransport?:typeof fetch};recovery?:{view:RecoveryView|null;expectedProofId:string;recover?:(input:{proofId:string;pin:string})=>Promise<void>;checkStatus?:()=>Promise<void>}}){
  if(!attemptId||attemptId==="absent"||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId)||!["verify","registration","recovery"].includes(phase))return <p role="status">Parent account authorization is unavailable.</p>;
+ if(parentHttp&&phase==="verify")return <CanonicalParentVerification attemptId={attemptId} onboarding={onboarding} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})}/>;
+ if(parentHttp&&phase==="recovery"&&recovery)return <CanonicalParentRecovery proofId={recovery.expectedProofId} {...(parentHttp.qaTransport?{qaTransport:parentHttp.qaTransport}:{})}/>;
  if(phase==="verify")return <Onboarding attempt={null} principalAttemptId={attemptId} adapter={onboarding} initialVerification/>;
  if(phase==="recovery")return recovery?<ParentPinRecovery {...recovery}/>:<p role="status">Verified parent recovery is unavailable.</p>;
  return <ConnectedRegistrationStatus expectedAttemptId={attemptId} onboarding={onboarding}/>;
