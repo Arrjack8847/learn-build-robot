@@ -10,8 +10,8 @@ import {createStudentDashboardReader} from './student-dashboard.mjs';
 import {createV2LocalDispatcher} from './local-dispatcher.mjs';
 import {createPrivateQaMount} from './private-qa-mount.mjs';
 import {startPrivateQaServer} from './private-qa-server.mjs';
-export async function startPrivateQaApplication({scope,port,tls,store,env,clock=Date.now,limits,providers,policies,admit,resolveAdminSnapshot,renderStudent,renderAdmin}){
- if(scope!=='isolated-local-test'||!Number.isInteger(port)||port<1024||port>65535||typeof admit!=='function'||typeof resolveAdminSnapshot!=='function'||typeof providers?.resolveParentProof!=='function'||typeof providers?.observePayment!=='function'||typeof policies?.initializeAcademic!=='function'||typeof policies?.resolvePeriod!=='function'||typeof renderStudent!=='function'||typeof renderAdmin!=='function')throw Error('REVIEWED_QA_APPLICATION_REQUIRED');
+export async function startPrivateQaApplication({scope,port,tls,store,env,clock=Date.now,limits,providers,policies,admit,resolveAdminSnapshot,renderStudent,renderAdmin,readAsset}){
+ if(scope!=='isolated-local-test'||!Number.isInteger(port)||port<1024||port>65535||typeof admit!=='function'||typeof resolveAdminSnapshot!=='function'||providers?.mode!=='fictional-only'||typeof providers?.resolveParentProof!=='function'||typeof providers?.observePayment!=='function'||typeof policies?.initializeAcademic!=='function'||typeof policies?.resolvePeriod!=='function'||typeof renderStudent!=='function'||typeof renderAdmin!=='function')throw Error('REVIEWED_QA_APPLICATION_REQUIRED');
  const origin='https://127.0.0.1:'+port;
  const auth=await createLocalAuthRuntime({origin,env,store,clock,limits,resolveParentProof:providers.resolveParentProof,observePayment:providers.observePayment,resolvePeriod:policies.resolvePeriod,initializeAcademic:policies.initializeAcademic,resolveAdmin:async()=>null});
  // Both admin paths share the exact same trusted synchronous identity resolver.
@@ -20,7 +20,7 @@ export async function startPrivateQaApplication({scope,port,tls,store,env,clock=
  const dashboard=createStudentDashboardReader({scope,store,auth,learning,readGrant:centre.readGrant,membershipStatus,clock});
  const approveRequest=async(request,op)=>admit(request,op.startsWith('admin/')||(op==='commands/status'&&new URL(request.url).searchParams.getAll('operation').some(x=>x.startsWith('admin/')))?'admin':'student');
  const dispatch=createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard:dashboard,clock});
- const handle=createPrivateQaMount({scope,origin,dispatch,admit,renderStudent:request=>renderStudent({request,origin}),renderAdmin:request=>renderAdmin({request,origin})});
+ const handle=createPrivateQaMount({scope,origin,dispatch,admit,renderStudent:request=>renderStudent({request,origin}),renderAdmin:request=>renderAdmin({request,origin}),readAsset});
  const listener=await startPrivateQaServer({scope,port,tls,handle});
  return {origin:listener.origin,close:listener.close};
 }

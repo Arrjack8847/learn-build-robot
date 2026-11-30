@@ -5,7 +5,7 @@ const deny = (status=403) => new Response('Private QA unavailable',{status,heade
 const loopback = value => {
  try { const u=new URL(value); return u.origin===value && u.protocol==='https:' && u.hostname==='127.0.0.1' && !!u.port && !u.username && !u.password; } catch { return false; }
 };
-export function createPrivateQaMount({scope,origin,dispatch,admit,renderStudent,renderAdmin}) {
+export function createPrivateQaMount({scope,origin,dispatch,admit,renderStudent,renderAdmin,readAsset}) {
  if(scope!=='isolated-local-test'||!loopback(origin)||![dispatch,admit,renderStudent,renderAdmin].every(f=>typeof f==='function'))throw Error('PRIVATE_QA_CONFIGURATION_REQUIRED');
  return async function handle(request) {
   try {
@@ -13,6 +13,13 @@ export function createPrivateQaMount({scope,origin,dispatch,admit,renderStudent,
    if(u.origin!==origin||u.username||u.password||u.hash||request.headers.get('host')!==u.host)return deny();
    const site=request.headers.get('sec-fetch-site');
    if(!['same-origin','none'].includes(site)|| (request.headers.has('origin')&&request.headers.get('origin')!==origin))return deny();
+   if(typeof readAsset==='function'&&(u.pathname.startsWith('/qa-assets/assets/')||u.pathname==='/home/be-stem-ready-logo.svg')){
+    if(request.method!=='GET'||u.search||site!=='same-origin'||(await admit(request,'student')!==true&&await admit(request,'admin')!==true))return deny();
+    const asset=await readAsset(u.pathname);
+    if(!(asset instanceof Response)||asset.status!==200)return deny(404);
+    const h=new Headers(asset.headers);for(const [k,v] of Object.entries(headers))h.set(k,v);
+    return new Response(asset.body,{status:200,headers:h});
+   }
    const role=roles.get(u.pathname);
    if(role) {
     if(request.method!=='GET'||u.search||await admit(request,role)!==true)return deny();
