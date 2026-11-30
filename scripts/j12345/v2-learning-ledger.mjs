@@ -134,7 +134,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
     }
    }else if(op==="final-build/begin"){
     l=i.level;cat=requirements(c.catalog,l);
-    if(!level(l)||l!==current(s)||!cat||!done(s,cat,l))return {result:fail("LEVEL_LOCKED")};
+    if(!level(l)||l!==current(s)||s.completedLevels.some(x=>x.level===l)||!cat||!done(s,cat,l))return {result:fail("LEVEL_LOCKED")};
     if(cmd.expectedVersion!==s.version||s.builds.some(x=>x.level===l&&((x.state==="started"&&c.now<=x.deadlineAt)||x.state==="awaiting-inspection")))return {result:fail("CONFLICT")};
     if(Math.min(c.grant.endsAt,c.membership.endAtExclusive)-c.now<FINAL_BUILD_MS)return {result:fail("POLICY_PENDING")};
     const pool=cat.variants;if(!Array.isArray(pool)||!pool.length||pool.some(v=>!token(v.id)||v.registered!==true)||new Set(pool.map(v=>v.id)).size!==pool.length)return {result:fail("CONTENT_UNAVAILABLE")};
