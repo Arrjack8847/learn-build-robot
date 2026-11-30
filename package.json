@@ -4,6 +4,8 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
+    "test": "node --test tests/v2-master-contracts.test.mjs tests/v2-master-read-contracts.test.mjs tests/v2-student-state.test.mjs tests/v2-learning-rules.test.mjs tests/v2-backend-migration.test.mjs tests/v2-master-auth-integration.test.mjs",
+    "check": "tsc --noEmit",
     "dev": "vite dev",
     "build": "npm run test:final-build && vite build",
     "build:dev": "vite build --mode development",
