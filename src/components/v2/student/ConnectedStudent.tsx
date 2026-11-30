@@ -9,11 +9,14 @@ type View={student:StudentView;grant:SafeGrant|null};
 type Screen={kind:"loading"|"failed"|"signed-out"}|{kind:"ready";view:View};
 // Master owns route activation and protected catalog navigation. This component
 // is deliberately unmounted until those gates are authorized; no query-string activation.
-export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void}){
- const [client]=useState(()=>createStudentClient(undefined,undefined,{
-  read:()=>window.sessionStorage.getItem("bsr.v2.pending-command"),
-  write:value=>{if(value===null)window.sessionStorage.removeItem("bsr.v2.pending-command");else window.sessionStorage.setItem("bsr.v2.pending-command",value);}
- }));
+export function ConnectedStudent({openProtectedLearning,openParentHelp,qaTransport}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void;qaTransport?:typeof fetch}){
+ // Only the separate private QA entry injects a scoped request wrapper.
+ const mode=qaTransport?"isolated-fixture":"verified",expectedSource=qaTransport?"fixture":"verified";
+ const journalKey=qaTransport?"bsr.v2.qa.pending-command":"bsr.v2.pending-command";
+ const [client]=useState(()=>createStudentClient(qaTransport,undefined,{
+  read:()=>window.sessionStorage.getItem(journalKey),
+  write:value=>{if(value===null)window.sessionStorage.removeItem(journalKey);else window.sessionStorage.setItem(journalKey,value);}
+ },mode));
  const [screen,setScreen]=useState<Screen>({kind:"loading"});
  const [notice,setNotice]=useState("");
  const epoch=useRef(0),controller=useRef<AbortController|null>(null),signingOut=useRef(false),actionLock=useRef(false);
@@ -25,13 +28,13 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
    const dashboard=await client.read("student/dashboard",c.signal);
    if(!current())return;
    if(!dashboard.ok){setNotice(accountError(dashboard.code));setScreen({kind:dashboard.code==="UNAUTHENTICATED"?"signed-out":"failed"});return;}
-   if(dashboard.source!=="verified"){setScreen({kind:"failed"});return;}
+   if(dashboard.source!==expectedSource){setScreen({kind:"failed"});return;}
    const [slots,grant]=await Promise.all([client.read("booking/slots",c.signal).catch(()=>null),client.read("learning/grant",c.signal).catch(()=>null)]);
    // Recheck authenticated dashboard identity/version after supplemental reads.
    const final=await client.read("student/dashboard",c.signal);
    if(!current())return;
-   if(!final.ok||final.source!=="verified"||final.value.studentId!==dashboard.value.studentId||final.version!==dashboard.version||final.value.grantStatus!==dashboard.value.grantStatus){setScreen({kind:"failed"});return;}
-   const student=mapDashboard(final,final.value.studentId),supplement=combineReads(dashboard,slots,grant);
+   if(!final.ok||final.source!==expectedSource||final.value.studentId!==dashboard.value.studentId||final.version!==dashboard.version||final.value.grantStatus!==dashboard.value.grantStatus){setScreen({kind:"failed"});return;}
+   const student=mapDashboard(final,final.value.studentId),supplement=combineReads(dashboard,slots,grant,mode);
    if(!student||!supplement){setScreen({kind:"failed"});return;}
    student.slots=supplement.slots;
    student.grant=supplement.grantStatus;
@@ -41,17 +44,17 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
    }else if(student.grant==="active"||student.grant==="authorized"){student.grant="expired";}
    setScreen({kind:"ready",view:{student,grant:student.grantProjection?supplement.grant:null}});
   }catch{if(current())setScreen({kind:"failed"});}
- },[client]);
+ },[client,mode,expectedSource]);
  useEffect(()=>{void refresh();const onFocus=()=>{if(document.visibilityState==="visible"){setScreen({kind:"loading"});void refresh();}};const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!actionLock.current)void refresh();},15000);window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);return()=>{epoch.current++;controller.current?.abort();window.clearInterval(timer);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus);};},[refresh]);
  async function signIn({nickname,pin}:{nickname:string;pin:string}){
   signingOut.current=false;
   const r=await client.signIn(nickname,pin);
-  if(!r.ok||r.source!=="verified"||r.value.status!=="signed-in")return false;
+  if(!r.ok||r.source!==expectedSource||r.value.status!=="signed-in")return false;
   await refresh();return true;
  }
  async function signOut(){
   signingOut.current=true;epoch.current++;controller.current?.abort();setScreen({kind:"loading"});
-  try{const r=await client.signOut();if(!r.ok||r.source!=="verified"||r.value.status!=="signed-out")throw Error("UNCONFIRMED");setNotice("");setScreen({kind:"signed-out"});}
+  try{const r=await client.signOut();if(!r.ok||r.source!==expectedSource||r.value.status!=="signed-out")throw Error("UNCONFIRMED");setNotice("");setScreen({kind:"signed-out"});}
   catch{setNotice("Sign-out unconfirmed. Your private dashboard is hidden.");setScreen({kind:"failed"});}
  }
  async function mutate(operation:Operation,id:string,version:string){
@@ -66,13 +69,13 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
   setNotice(client.journalState()!=="ready"?"The previous request is still unconfirmed. Contact the centre before retrying.":"Previous request confirmed. Your account has been refreshed.");
   await refresh();
  }
- if(screen.kind==="signed-out")return <main className="mx-auto max-w-lg p-4"><NicknameSignIn signIn={signIn} onParentHelp={openParentHelp}/></main>;
+ if(screen.kind==="signed-out")return <main className="mx-auto max-w-lg p-4"><NicknameSignIn signIn={signIn} {...(openParentHelp?{onParentHelp:openParentHelp}:{})}/></main>;
  if(screen.kind!=="ready")return <main className="mx-auto max-w-lg space-y-3 p-4"><p role="status">{screen.kind==="loading"?"Loading your student account…":notice||"Student service unavailable. No private data has been loaded."}</p>{screen.kind==="failed"&&<button type="button" className="rounded-xl border p-3 font-bold" onClick={()=>void(signingOut.current?signOut():refresh())}>{signingOut.current?"Retry sign out":"Retry connection"}</button>}</main>;
  const {student,grant}=screen.view;
  const recovery=client.journalState();
  const adapter:StudentAdapter={
-  writesBlocked:recovery!=="ready",parentHelp:openParentHelp,continueAvailable:!!openProtectedLearning,
-  openLevel:openProtectedLearning?async level=>{if(student.grant!=="active"||!grant||signingOut.current||client.journalState()!=="ready"||!student.levels.some(l=>l.level===level&&l.level<=student.currentLevel&&l.status!=="locked"))throw Error("FORBIDDEN");await openProtectedLearning(level);}:undefined,
+  writesBlocked:recovery!=="ready",mode,...(openParentHelp?{parentHelp:openParentHelp}:{}),continueAvailable:!!openProtectedLearning,
+  ...(openProtectedLearning?{openLevel:async (level:number)=>{if(student.grant!=="active"||!grant||signingOut.current||client.journalState()!=="ready"||!student.levels.some(l=>l.level===level&&l.level<=student.currentLevel&&l.status!=="locked"))throw Error("FORBIDDEN");await openProtectedLearning(level);}}:{}),
   startLearning:async()=>{if(!grant||student.grant!=="authorized")throw Error("LOCKED");await mutate("learning/start",grant.id,grant.version);},
   continueLearning:async()=>{if(!openProtectedLearning||student.grant!=="active"||!grant)throw Error("LOCKED");await openProtectedLearning(student.currentLevel);},
   book:async()=>{document.getElementById("v2-calendar")?.scrollIntoView({block:"start"});},

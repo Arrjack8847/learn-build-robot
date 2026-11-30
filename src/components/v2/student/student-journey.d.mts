@@ -1,4 +1,4 @@
-import type {ViewBoundary,Attempt} from "./student-state.mjs";
+import type {ViewBoundary,Attempt,StudentTransportMode} from "./student-state.mjs";
 export type Activity="robotics"|"drone";
 export type Slot={id:string;version:string;day:string;activity:Activity;startAt:number;remaining:number;capacity:number};
 export type CalendarView=ViewBoundary&{slots:Slot[]};
@@ -8,7 +8,7 @@ export type Details={name:string;dob:string;nickname:string;pin:string};
 export type SlotCommand={kind:"book"|"join-waitlist";slotId:string;version:string};
 export function previewAllowed(dev:unknown,mode:unknown):boolean;
 export function slotList(view:CalendarView|null,day:string,activity:Activity,principal:string):Slot[];
-export function slotCommand(view:CalendarView|null,slot:Slot|null,principal:string):SlotCommand|null;
-export function grantDisplay(view:ViewBoundary|null,grant:GrantProjection|null,principal:string,elapsed:number):{state:"locked"|"active"|"expired"|"other-device"|"pending";seconds:number};
+export function slotCommand(view:CalendarView|null,slot:Slot|null,principal:string,mode?:StudentTransportMode):SlotCommand|null;
+export function grantDisplay(view:ViewBoundary|null,grant:GrantProjection|null,principal:string,elapsed:number,mode?:StudentTransportMode):{state:"locked"|"active"|"expired"|"other-device"|"pending";seconds:number};
 export function completionPayload(attempt:Attempt|null,expected:string,input:Details):(Details&{attemptId:string})|null;
 export function visibleAwards(view:{studentId:string;awards:Award[]}|null,principal:string):Omit<Award,"studentId">[];

@@ -84,12 +84,14 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
  }
  return {read,signIn,signOut,command,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
 }
-export function combineReads(dashboard,slots,grant){
- if(!dashboard?.ok||dashboard.source!=="verified"||!token(dashboard.value?.studentId)||dashboard.value.serverNow!==dashboard.serverNow)return null;
+export function combineReads(dashboard,slots,grant,mode="verified"){
+ if(!["verified","isolated-fixture"].includes(mode))return null;
+ const expectedSource=mode==="isolated-fixture"?"fixture":"verified";
+ if(!dashboard?.ok||dashboard.source!==expectedSource||!token(dashboard.value?.studentId)||dashboard.value.serverNow!==dashboard.serverNow)return null;
  const v=dashboard.value;
- const slotRows=slots?.ok&&slots.source==="verified"&&Array.isArray(slots.value)?slots.value:[];
+ const slotRows=slots?.ok&&slots.source===expectedSource&&(mode==="verified"||slots.version===dashboard.version)&&Array.isArray(slots.value)?slots.value:[];
  const safeSlots=slotRows.filter(s=>token(s?.id)&&token(s.version)&&instant(s.startAt)&&instant(s.endAt)&&s.endAt-s.startAt===3600000&&["robotics","drone"].includes(s.activity)&&/^\d{4}-\d{2}-\d{2}$/.test(s.day)&&Number.isSafeInteger(s.capacity)&&s.capacity>=0&&Number.isSafeInteger(s.remaining)&&s.remaining>=0&&s.remaining<=s.capacity).map(({id,version,day,activity,startAt,capacity,remaining})=>({id,version,day,activity,startAt,capacity,remaining}));
- const g=grant?.ok&&grant.source==="verified"&&instant(grant.serverNow)&&grant.serverNow>=dashboard.serverNow?grant.value:null;
+ const g=grant?.ok&&grant.source===expectedSource&&(mode==="verified"||grant.version===dashboard.version)&&instant(grant.serverNow)&&grant.serverNow>=dashboard.serverNow?grant.value:null;
  const status=g?.status;
  // Inconsistent dashboard/grant snapshots fail closed until refresh.
  const aligned=status===v.grantStatus;
