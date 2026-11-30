@@ -52,7 +52,9 @@ function createBookingFixture({repository,resolvePrincipal,clock,newId}){
     if(ongoing.some(b=>b.slotId===slot.slotId))return failure("CONFLICT");
     // Overlap/consecutive rules require approval. Other non-adjacent sessions stay unlimited.
     if(ongoing.some(b=>b.startAt<=slot.endAt&&slot.startAt<=b.endAt))return failure("POLICY_PENDING");
-    if(s.bookings.filter(b=>b.slotId===slot.slotId&&["booked","attended","no-show"].includes(b.status)).length>=POLICY.capacity)return failure("CAPACITY");
+    const holds=(s.offers??[]).filter(o=>o.slotId===slot.slotId&&o.status==="offered"&&now<o.expiresAt);
+    if(holds.some(o=>o.studentId===principal.id))return failure("CONFLICT");
+    if(s.bookings.filter(b=>b.slotId===slot.slotId&&["booked","attended","no-show"].includes(b.status)).length+holds.length>=POLICY.capacity)return failure("CAPACITY");
     const b={...slot,id:newId(),studentId:principal.id,periodId:period.id,status:"booked",version:1};
     s.bookings.push(b);
     s.outbox.push({key:`booking:${b.id}`,studentId:b.studentId,kind:"booking-confirmed"});

@@ -43,7 +43,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    if(!coverage||!time(coverage.startAt)||!time(coverage.endAtExclusive)||coverage.startAt>=coverage.endAtExclusive)return read(fail("POLICY_PENDING"));
    if(s.periods.some(x=>x.studentId===a.studentId&&x.startAt<coverage.endAtExclusive&&coverage.startAt<x.endAtExclusive))return read(fail("CONFLICT"));
    const periodId=newId(),paymentId=newId();
-   s.periods.push({id:periodId,studentId:a.studentId,status:"paid",paidPriceMinor:a.amountMinor,currency:"MYR",...coverage});
+   s.periods.push({id:periodId,studentId:a.studentId,status:"paid",paidPriceMinor:a.amountMinor,currency:"MYR",startAt:coverage.startAt,endAtExclusive:coverage.endAtExclusive});
    s.payments.push({id:paymentId,attemptId:a.id,studentId:a.studentId,periodId,providerRef:o.providerRef,evidenceRef:o.evidenceRef,amountMinor:o.amountMinor,currency:o.currency});
    a.status="paid";s.outbox.push({key:`receipt:${paymentId}`,kind:"payment-receipt",recipientScope:"parent",parentId:a.parentId,paymentId});
    return write({ok:true,paymentId,periodId});
