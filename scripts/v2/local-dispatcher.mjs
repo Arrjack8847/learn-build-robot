@@ -15,7 +15,7 @@ async function body(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16384){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(part.value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{reader.releaseLock();}
 }
-export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,clock=Date.now}){
+export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard,clock=Date.now}){
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
@@ -23,9 +23,9 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
  if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
  return async function dispatch(request){
   let id=randomUUID();
-  const reply=(result,status)=>new Response(JSON.stringify({...result,requestId:id,serverNow:clock()}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+  const reply=(result,status,serverNow=clock())=>new Response(JSON.stringify({...result,requestId:id,serverNow}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
   const fail=(code,status)=>{const safe=Object.hasOwn(statuses,code)?code:'UNAVAILABLE';return reply({ok:false,code:safe},status??statuses[safe]);};
-  const ok=(value,version)=>token(version)?reply({ok:true,value,version,source:'fixture'},200):fail('UNAVAILABLE');
+  const ok=(value,version,at)=>token(version)?reply({ok:true,value,version,source:'fixture'},200,at):fail('UNAVAILABLE');
   const read=result=>result?.ok===true?ok(result.value,result.version):fail(result?.code);
   const receipt=async(op)=>{const result=await centre.commandStatus(request,op,id);return result?.status==='committed'&&token(result.version)&&token(result.auditRef)?ok({status:'committed',version:result.version,auditRef:result.auditRef},result.version):fail('RECONCILIATION_REQUIRED');};
   try{
@@ -38,6 +38,12 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
    if(url.search&&op!=='commands/status')return fail('INVALID_INPUT');
    if(method==='POST'&&['auth/sign-in','auth/sign-out'].includes(op))return await auth.handle(request);
    if(method==='GET'){
+    if(op==='student/dashboard'&&typeof readDashboard==='function'){
+     const r=await readDashboard(request);
+     if(r?.ok!==true)return fail(r?.code);
+     if(!Number.isSafeInteger(r.serverNow)||r.serverNow<0||r.value?.serverNow!==r.serverNow)return fail('UNAVAILABLE');
+     return ok(r.value,r.version,r.serverNow);
+    }
     if(op==='booking/slots'&&typeof centre.slots==='function')return read(await centre.slots(request));
     if(op==='learning/grant'&&typeof centre.readGrant==='function')return read(await centre.readGrant(request));
     if(fullAdmin&&op.startsWith('admin/module/')&&adminModules.has(op.slice('admin/module/'.length)))return read(await centre.readAdminModule(request,op.slice('admin/module/'.length)));
