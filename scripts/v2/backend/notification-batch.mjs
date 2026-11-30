@@ -19,7 +19,8 @@ export function createNotificationBatchRunner({scope,store,effects,clock=Date.no
    const planned=entries(initial.state,now).slice(0,maxBatch),results={accepted:0,pending:0,skipped:0};
    for(const item of planned){const fresh=await store.read(),at=clock();if(!stamp(at)||authorizeTick(actor,fresh.state,at)!==true)return {...fail('FORBIDDEN'),results};
     const live=entries(fresh.state,at).find(x=>x.key===item.key);if(!live||live.action!==item.action){results.skipped++;continue;}
-    const r=await (item.action==='reconcile'?effects.reconcileNotice(item.key):effects.deliverNotice(item.key));
+    const guard=(state,row,now)=>stamp(now)&&row.key===item.key&&authorizeTick(actor,structuredClone(state),now)===true&&selectDue(structuredClone({row,action:item.action,now,state}))===true;
+    const r=await (item.action==='reconcile'?effects.reconcileNotice(item.key,guard):effects.deliverNotice(item.key,guard));
     if(r?.ok===true&&r.value?.status==='accepted-by-provider')results.accepted++;else results.pending++;
    }
    return {ok:true,results};

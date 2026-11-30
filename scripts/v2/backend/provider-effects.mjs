@@ -59,11 +59,12 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
   const receipt=checkoutReceipt(raw,row,attemptId);if(!receipt)return pending();
   const result=await bind(row,receipt,match,authority);return result.ok?{ok:true,value:{checkoutUrl:receipt.checkoutUrl}}:result;
  }
- async function notify(key,reconcile){
+ async function notify(key,reconcile,authorizeOperation){
+  const admitted=(s,row,at)=>authorizeOperation===undefined||typeof authorizeOperation==='function'&&authorizeOperation(structuredClone(s),structuredClone(row),at)===true;
   if(typeof key!=='string'||key.length>256||!key||typeof notifications?.resolve!=='function')return fail('PROVIDER_UNVERIFIED');
-  const initial=await store.read(),rows=initial.state.outbox.filter(x=>x.key===key);if(rows.length!==1)return fail('UNAVAILABLE');
+  const initial=await store.read(),rows=initial.state.outbox.filter(x=>x.key===key);if(rows.length!==1)return fail('UNAVAILABLE');if(!admitted(initial.state,rows[0],clock()))return fail('FORBIDDEN');
   const target=notifications.resolve(structuredClone(rows[0]),structuredClone(initial.state),clock());if(!target||target.then||!token(target.bindingVersion))return fail('POLICY_PENDING');
-  const binding=hash([rows[0],target.bindingVersion]),effectKey='notice:'+key,match=s=>{const hits=s.outbox.filter(x=>x.key===key),now=clock();if(hits.length!==1||!stamp(now))return false;const fresh=notifications.resolve(structuredClone(hits[0]),structuredClone(s),now);return !!fresh&&!fresh.then&&hash([hits[0],fresh.bindingVersion])===binding&&JSON.stringify(fresh)===JSON.stringify(target)&&(reconcile||typeof notifications.isDue!=='function'||notifications.isDue(structuredClone(hits[0]),structuredClone(s),now)===true);};
+  const binding=hash([rows[0],target.bindingVersion]),effectKey='notice:'+key,match=s=>{const hits=s.outbox.filter(x=>x.key===key),now=clock();if(hits.length!==1||!stamp(now)||!admitted(s,hits[0],now))return false;const fresh=notifications.resolve(structuredClone(hits[0]),structuredClone(s),now);return !!fresh&&!fresh.then&&hash([hits[0],fresh.bindingVersion])===binding&&JSON.stringify(fresh)===JSON.stringify(target)&&(reconcile||typeof notifications.isDue!=='function'||notifications.isDue(structuredClone(hits[0]),structuredClone(s),now)===true);};
   const prior=locate(initial.state,effectKey);if(prior&&(prior.binding!==binding||prior.kind!=='notice'))return pending();
   if(prior?.state==='accepted')return {ok:true,value:{status:'accepted-by-provider'}};
   if((reconcile&&!prior)||(!reconcile&&prior))return pending();
@@ -76,7 +77,7 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
   const result=await bind(row,{providerRef:raw.providerRef},match);return result.ok?{ok:true,value:{status:'accepted-by-provider'}}:result;
  }
  const safe=fn=>async(...args)=>{try{return await fn(...args)}catch{return pending()}};
- return {supportsRegistrationFence:candidate=>candidate===store,openCheckout:safe((request,id,fence)=>checkoutOperation(request,id,false,fence)),reconcileCheckout:safe((request,id,fence)=>checkoutOperation(request,id,true,fence)),deliverNotice:safe(key=>notify(key,false)),reconcileNotice:safe(key=>notify(key,true))};
+ return {supportsRegistrationFence:candidate=>candidate===store,openCheckout:safe((request,id,fence)=>checkoutOperation(request,id,false,fence)),reconcileCheckout:safe((request,id,fence)=>checkoutOperation(request,id,true,fence)),deliverNotice:safe((key,guard)=>notify(key,false,guard)),reconcileNotice:safe((key,guard)=>notify(key,true,guard))};
 }
 // Optional canonical reconciliation fence. A hosted checkout is not payment proof.
 // The existing account service must independently validate authenticated settlement.
