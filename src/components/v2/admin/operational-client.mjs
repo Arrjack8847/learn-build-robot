@@ -71,6 +71,7 @@ export function createOperationalClient(transport,journal,mode='verified',clock=
  async function exportReport(selector,format,version){
   if(mode!=='verified'||busy||journal.state().state!=='clear')return fail('POLICY_PENDING');busy=true;
   try{const fresh=await read('reports');if(!fresh.ok)return fresh;if(fresh.value.version!==version||!fresh.value.reports.some(x=>x.selector===selector&&x.formats.includes(format)))return fail('CONFLICT');
+   if(journal.state().state!=='clear')return fail('POLICY_PENDING');
    const r=await transport.exportReport(selector,format,version),v=r?.value,mime=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
    if(r?.ok===false)return fail(denied.has(r.code)?r.code:'UNAVAILABLE');
    if(r?.ok!==true||r.source!==source||r.version!==version||!exact(v,['selector','format','filename','bytes','scope','reconciled','auditRef'])||v.selector!==selector||v.format!==format||v.scope!=='approved'||v.reconciled!==true||!token(v.auditRef)||v.filename!=='admin-aggregate.'+format||!(v.bytes instanceof Blob)||v.bytes.type!==mime||v.bytes.size===0)return fail('UNAVAILABLE');
