@@ -4,9 +4,11 @@ const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const text=x=>typeof x==="string"&&x.trim().length>0;
 const privatePdf=x=>typeof x==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(x);
 const crop=x=>x&&["x","y","width","height"].every(k=>Number.isFinite(x[k])&&x[k]>=0&&x[k]<=1)&&x.width>0&&x.height>0&&x.x+x.width<=1.000001&&x.y+x.height<=1.000001;
+// Exact owner-registered release inventory; changes require reviewed curriculum migration.
+export const REGISTERED_VARIANT_COUNTS=Object.freeze([60,60,42,50,45,41]);
 const variantKey=(l,p,v)=>"variant-"+createHash("sha256").update(JSON.stringify([l,p,v])).digest("hex");
 // No automatic curriculum approval, no guessed completion requirements, no public URL fallback.
-export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolveCandidates,resolvePrivatePdf}){
+export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolveCandidates,resolvePrivatePdf,requireRegisteredInventory=false}){
  if(assignment?.approved!==true||!token(assignment.version)||!Array.isArray(assignment.levels)||assignment.levels.length!==6)return null;
  const levels=[];
  for(let l=1;l<=6;l++){
@@ -27,7 +29,7 @@ export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolv
   }
   if(!["learning","building","quiz"].every(m=>activities.some(a=>a.mode===m)))return null;
   const pool=resolveCandidates(l,row.finalBuildRequirement);
-  if(!Array.isArray(pool)||!pool.length)return null;
+  if(!Array.isArray(pool)||!pool.length||(requireRegisteredInventory&&pool.length!==REGISTERED_VARIANT_COUNTS[l-1]))return null;
   const variants=[],keys=new Set();
   for(const v of pool){
    if(!token(v.projectId)||!text(v.variantId)||!text(v.title)||!Number.isInteger(v.page)||v.page<1||!crop(v.crop))return null;

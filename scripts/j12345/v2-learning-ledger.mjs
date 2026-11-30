@@ -51,9 +51,26 @@ function mark(s,a,l,c,now,evidence,position=0){
  if(!p){p={activityId:a.id,level:l,mode:a.mode,contentVersion:c.version,position:0,completed:false};s.progress.push(p);}
  p.position=Math.max(p.position,position);if(evidence&&!p.completed){p.completed=true;p.evidenceId=evidence;p.completedAt=now;}return p;
 }
+// Navigation hints are derived from the immutable assigned catalog and returned
+// only by the active-grant read. They never authorize a route or PDF.
+function navigation(s,cat,l,now,grantId){
+ const route=a=>typeof a?.projectId==="string"&&/^[a-z0-9_-]{1,128}$/.test(a.projectId)?a.mode==="quiz"?"/quiz/"+a.projectId:"/practical/"+a.projectId+"?mode="+a.mode:null;
+ const activities=(cat?.activities??[]).map(a=>{
+  const p=s.progress.find(x=>x.level===l&&x.contentVersion===cat.version&&x.activityId===a.id);
+  return {activityId:a.id,mode:a.mode,path:route(a),position:p?.position??0,completed:p?.completed===true};
+ });
+ const finalPath="/practical/level-"+l+"/final-build";
+ const complete=s.completedLevels.some(x=>x.level===l);
+ const ready=!!cat&&!complete&&done(s,cat,l);
+ const active=s.builds.some(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===grantId&&a.state==="started"&&now<=a.deadlineAt));
+ const pendingQuiz=s.quizzes.find(a=>a.level===l&&a.contentVersion===cat?.version&&a.state==="started");
+ const pendingPath=activities.find(a=>a.activityId===pendingQuiz?.activityId)?.path;
+ const next=activities.find(a=>!a.completed&&a.path)?.path;
+ return {activities,finalBuildPath:ready?finalPath:null,continuePath:complete?null:active?finalPath:pendingPath??next??(ready?finalPath:null)};
+}
 function projection(s,catalog){
  const unlocked=current(s);
- return {currentLevel:unlocked,levels:Array.from({length:6},(_,i)=>{const l=i+1,c=requirements(catalog,l),completed=s.completedLevels.find(x=>x.level===l);return {level:l,title:c?.title??"Level "+l,status:completed?"complete":l<=unlocked?"unlocked":"locked",completed:c?c.activities.filter(a=>s.progress.some(p=>p.level===l&&p.contentVersion===c.version&&p.activityId===a.id&&p.completed)).length:0,required:c?.activities.length??0};}),resume:s.progress.filter(p=>!p.completed).map(({activityId,level,position})=>({activityId,level,position})),quizHistory:s.quizzes.filter(a=>a.state==="submitted").map(a=>({activityId:a.activityId,level:a.level,score:a.result.correctCount,passed:a.result.passed,submittedAt:a.submittedAt})),buildHistory:s.builds.map(a=>({level:a.level,variantId:a.variantId,state:a.state,submittedAt:a.submittedAt??null})),completedRobots:s.builds.filter(a=>a.state==="passed").map(a=>({level:a.level,variantId:a.variantId})).filter((a,i,all)=>all.findIndex(b=>b.level===a.level&&b.variantId===a.variantId)===i),achievements:[]};
+ return {currentLevel:unlocked,levels:Array.from({length:6},(_,i)=>{const l=i+1,c=requirements(catalog,l),completed=s.completedLevels.find(x=>x.level===l);return {level:l,title:c?.title??"Level "+l,status:completed?"complete":l<=unlocked?"unlocked":"locked",completed:c?c.activities.filter(a=>s.progress.some(p=>p.level===l&&p.contentVersion===c.version&&p.activityId===a.id&&p.completed)).length:0,required:c?.activities.length??0};}),resume:s.progress.filter(p=>!p.completed).map(({activityId,level,position})=>({activityId,level,position})),quizHistory:s.quizzes.filter(a=>a.state==="submitted").map(a=>({attemptId:a.id,activityId:a.activityId,level:a.level,score:a.result.correctCount,passed:a.result.passed,submittedAt:a.submittedAt})),buildHistory:s.builds.map(a=>({level:a.level,variantId:a.variantId,state:a.state,submittedAt:a.submittedAt??null})),completedRobots:s.builds.filter(a=>a.state==="passed").map(a=>({level:a.level,variantId:a.variantId})).filter((a,i,all)=>all.findIndex(b=>b.level===a.level&&b.variantId===a.variantId)===i),achievements:[],progress:s.progress.map(({activityId,level,mode,contentVersion,position,completed})=>({activityId,level,mode,contentVersion,position,completed})),milestones:s.completedLevels.map(({level,contentVersion,completedAt})=>({level,contentVersion,completedAt}))};
 }
 export function createLearningService({authority,boundary,isCommand,principalScope,newId=randomUUID,pick=randomInt,draftCheckpointApproved=false}){
  if(typeof authority?.run!=="function"||typeof boundary!=="function"||typeof isCommand!=="function"||typeof principalScope!=="function")throw Error("AUTHORITY_REQUIRED");
@@ -140,7 +157,8 @@ export function createLearningService({authority,boundary,isCommand,principalSco
   },{evidenceId});
  }
  async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?ok(projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
- async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt).map(safeBuild)})};});}
+ async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?ok(safeQuiz(a)):fail("CONTENT_UNAVAILABLE")};});}
+ async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})};});}
  // Existing course route and PDF transport consume this decision, never a browser clock.
  async function authorizeCourse(actor,resource,resolveResource){
   return run(actor,"course/read",c=>{
@@ -153,5 +171,5 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
   });
  }
- return {command,recordVerifiedActivity,history,resume,authorizeCourse};
+ return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
 }
