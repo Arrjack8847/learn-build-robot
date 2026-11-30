@@ -4,13 +4,13 @@ import {createV2LocalDispatcher} from '../scripts/v2/local-dispatcher.mjs';
 const origin='https://isolated.example',requestId='request-1',version='version-1';
 const command={requestId,expectedVersion:version,input:{slotId:'slot-1'}};
 const committed={status:'committed',version,auditRef:'audit-1'};
-function fixture({admit=true,receipt=committed,scope='isolated-local-test',mapAdminAction}={}){
+function fixture({admit=true,receipt=committed,scope='isolated-local-test',mapAdminAction,readAcademic,adminReadModules}={}){
  const calls=[];const value={ok:true,version,value:{sample:true}};
  const auth={handle:async r=>{calls.push(['auth',r]);return new Response('auth');}};
  const centre={slots:async r=>{calls.push(['slots',r]);return value;},readGrant:async r=>{calls.push(['grant',r]);return value;},adminAssessments:async r=>{calls.push(['assessments',r]);return value;},command:async(r,op,c)=>{calls.push([op,r,c]);return value;},commandStatus:async(r,op,id)=>{calls.push(['status',r,op,id]);if(receipt instanceof Error)throw receipt;return receipt;}};
  centre.readAdminModule=async(r,module)=>{calls.push(['admin-module',r,module]);return value;};
  const learning={command:async(r,op,c)=>{calls.push([op,r,c]);return value;}};
- const dispatch=createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest:async()=>admit,mapAdminAction,clock:()=>123});
+ const dispatch=createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest:async()=>admit,mapAdminAction,readAcademic,adminReadModules,clock:()=>123});
  const request=(path,method='GET',payload,headers={})=>new Request(origin+'/api/v2/'+path,{method,headers:{'sec-fetch-site':'same-origin',...(method==='POST'?{origin,'content-type':'application/json'}:{}),...headers},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
  return {calls,dispatch,request};
 }
@@ -39,4 +39,26 @@ test('extended admin denies unsafe mapping and never turns an unknown receipt in
  const unknown=fixture({mapAdminAction:mapping,receipt:{status:'unconfirmed'}});assert.equal((await unknown.dispatch(unknown.request('admin/command','POST',reqBody))).status,503);assert.equal(unknown.calls[1][2],'admin/command');
  const bad=fixture({mapAdminAction:()=>({ok:true,operation:'internal/verified-activity',command})});assert.equal((await bad.dispatch(bad.request('admin/command','POST',reqBody))).status,503);assert.equal(bad.calls.length,0);
  const changed=fixture({mapAdminAction:()=>({...mapping(),command:{...command,expectedVersion:'other'}})});assert.equal((await changed.dispatch(changed.request('admin/command','POST',reqBody))).status,503);assert.equal(changed.calls.length,0);
+});
+
+test('explicit expanded admin scope routes every module through the same trusted reader',async()=>{
+ const modules=['overview','students','bookings','sessions','memberships','payments','violations','assessments','content','announcements','reports','settings'];
+ const f=fixture({mapAdminAction:()=>null,adminReadModules:modules});
+ for(const m of modules){const req=f.request('admin/module/'+m);const r=await f.dispatch(req);assert.equal(r.status,200);assert.deepEqual(f.calls.at(-1),['admin-module',req,m]);}
+ assert.equal((await f.dispatch(f.request('admin/module/unknown'))).status,404);
+ const denied=fixture({admit:false,mapAdminAction:()=>null,adminReadModules:modules});assert.equal((await denied.dispatch(denied.request('admin/module/students'))).status,403);assert.equal(denied.calls.length,0);
+ assert.throws(()=>fixture({adminReadModules:['students','students']}),/REVIEWED_ADMIN_BINDINGS_REQUIRED/);
+});
+test('four academic reads preserve exact request, snapshot version, server timestamp and fixture label',async()=>{
+ const seen=[];const f=fixture({readAcademic:async(req,op)=>{seen.push([req,op]);return {ok:true,version:'ledger-v1',serverNow:100,value:{studentId:'student-a'}};}});
+ for(const path of ['learning/history','learning/resume?level=2','learning/quiz-review?attemptId=q1','learning/course-access?path=%2Fprojects%2Frobot&documentId=pdf-0001']){
+  const req=f.request(path),r=await f.dispatch(req);assert.equal(r.status,200);const b=await r.json();assert.equal(b.version,'ledger-v1');assert.equal(b.serverNow,100);assert.equal(b.source,'fixture');assert.equal(r.headers.get('cache-control'),'private, no-store');assert.deepEqual(seen.at(-1),[req,path.split('?')[0]]);
+ }
+ assert.equal((await f.dispatch(f.request('booking/slots?level=2'))).status,400);assert.equal(seen.length,4);
+});
+test('academic reads deny absent admission and malformed snapshot without disclosure',async()=>{
+ let count=0;const readAcademic=async()=>{count++;return {ok:true,version:'absent',serverNow:124,value:{url:'private'}};};
+ const f=fixture({readAcademic,admit:false});assert.equal((await f.dispatch(f.request('learning/history'))).status,403);assert.equal(count,0);
+ const g=fixture({readAcademic});const response=await g.dispatch(g.request('learning/history'));assert.equal(response.status,503);assert.equal((await response.json()).value,undefined);
+ const h=fixture({readAcademic:async()=>({ok:false,code:'LEVEL_LOCKED'})});assert.equal((await h.dispatch(h.request('learning/resume?level=6'))).status,403);
 });

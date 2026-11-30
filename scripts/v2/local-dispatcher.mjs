@@ -6,7 +6,9 @@ const studentOps=new Set(['booking/create','booking/cancel','booking/waitlist/jo
 const academicOps=new Set(['learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit']);
 const assessment='admin/final-build/decide';
 const centreAdminOps=new Set(['admin/attendance/confirm','admin/grant/adjust','admin/grant/revoke']);
-const adminModules=new Set(['bookings','sessions','assessments']);
+const legacyAdminModules=['bookings','sessions','assessments'];
+const expandedAdminModules=['overview','students','bookings','sessions','memberships','payments','violations','assessments','content','announcements','reports','settings'];
+const academicReads=new Set(['learning/history','learning/resume','learning/quiz-review','learning/course-access']);
 const token=x=>isVersion(x)&&x!=='absent';
 const statuses={INVALID_INPUT:400,UNAUTHENTICATED:401,FORBIDDEN:403,CONFLICT:409,LEVEL_LOCKED:403,GRANT_EXPIRED:403,MEMBERSHIP_REQUIRED:403,CONTENT_UNAVAILABLE:503,POLICY_PENDING:409,PROVIDER_UNVERIFIED:503,UNAVAILABLE:503,RECONCILIATION_REQUIRED:503};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -15,11 +17,13 @@ async function body(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16384){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(part.value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{reader.releaseLock();}
 }
-export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard,clock=Date.now}){
+export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard,readAcademic,adminReadModules=legacyAdminModules,clock=Date.now}){
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
  const fullAdmin=typeof mapAdminAction==='function';
+ if(!Array.isArray(adminReadModules)||!adminReadModules.length||new Set(adminReadModules).size!==adminReadModules.length||adminReadModules.some(m=>!expandedAdminModules.includes(m)))throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
+ const adminModules=new Set(adminReadModules);
  if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
  return async function dispatch(request){
   let id=randomUUID();
@@ -35,9 +39,15 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
    // The caller supplies the existing trusted local admission boundary, including admin protection.
    // Browser fields never establish an admin principal; services must still reauthorize each action.
    if(await approveRequest(request,op)!==true)return fail('FORBIDDEN');
-   if(url.search&&op!=='commands/status')return fail('INVALID_INPUT');
+   if(url.search&&op!=='commands/status'&&!(method==='GET'&&academicReads.has(op)&&typeof readAcademic==='function'))return fail('INVALID_INPUT');
    if(method==='POST'&&['auth/sign-in','auth/sign-out'].includes(op))return await auth.handle(request);
    if(method==='GET'){
+    if(academicReads.has(op)&&typeof readAcademic==='function'){
+     const r=await readAcademic(request,op);
+     if(r?.ok!==true)return fail(r?.code);
+     if(!token(r.version)||!Number.isSafeInteger(r.serverNow)||r.serverNow<0||r.serverNow>clock()||request.signal.aborted)return fail('UNAVAILABLE');
+     return ok(r.value,r.version,r.serverNow);
+    }
     if(op==='student/dashboard'&&typeof readDashboard==='function'){
      const r=await readDashboard(request);
      if(r?.ok!==true)return fail(r?.code);
