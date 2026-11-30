@@ -9,7 +9,8 @@ import {centreAdminProjection,locateAdminReceiptOperation} from './admin-centre.
 import {operationsModules,createOperationsAdminReader} from './admin-operations.mjs';
 import {createAdminRefundApproval} from './admin-refund-approval.mjs';
 import {createAdminWorkflows} from './admin-workflows.mjs';
-import {createAdminReportReader} from './admin-report-authority.mjs';
+import {createAdminReportReader,aggregateReport} from './admin-report-authority.mjs';
+import {createReportExportAudit} from './admin-report-export.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -28,6 +29,20 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
  const refundApproval=createAdminRefundApproval({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
  const workflows=createAdminWorkflows({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,approveTransition:approveAdminTransition});
  const readAdminReport=createAdminReportReader({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,resolveApprovedReport});
+ const recordReportExport=createReportExportAudit({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,recomputeReport:({state,principal,selector,format,snapshotVersion,asOf,now})=>{
+  if(typeof resolveApprovedReport!=='function')return {ok:false};
+  const approved=resolveApprovedReport(structuredClone({selector,principal,state,version:snapshotVersion,now}));
+  if(!exact(approved,['definition','scope','evidence'])||!approved.definition?.formats?.includes(format))return {ok:false};
+  return aggregateReport({state,version:snapshotVersion,now:asOf,...approved});
+ }});
+ async function resolveReportDefinition(request,selector,definitionId,definitionVersion){
+  if(![selector,definitionId,definitionVersion].every(token)||typeof resolveOperationsAdminSnapshot!=='function'||typeof resolveApprovedReport!=='function')return null;
+  try{const snap=await store.read(),now=clock(),p=resolveOperationsAdminSnapshot(request,snap.state,now),permitted=q=>q?.role==='admin'&&token(q.actorId)&&token(q.version)&&Array.isArray(q.permissions)&&['read','aggregate','export'].every(k=>q.permissions.includes('admin:module:reports:'+k));if(!permitted(p))return null;
+   const live=await store.read(),at=clock(),fresh=resolveOperationsAdminSnapshot(request,live.state,at);if(snap.version!==live.version||!permitted(fresh)||p.actorId!==fresh.actorId||p.version!==fresh.version)return null;
+   const d=resolveApprovedReport(structuredClone({selector,principal:fresh,state:live.state,version:live.version,now:at}))?.definition;
+   return exact(d,['id','version','timezone','formats'])&&d.id===definitionId&&d.version===definitionVersion&&d.timezone==='Asia/Kuala_Lumpur'&&Array.isArray(d.formats)&&d.formats.length>0&&new Set(d.formats).size===d.formats.length&&d.formats.every(f=>['xlsx','pdf'].includes(f))?structuredClone(d):null;
+  }catch{return null;}
+ }
  const centrePrincipal=p=>p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null;
  const centreSnapshot=(request,s,now)=>typeof resolveCentreAdminSnapshot==='function'?centrePrincipal(resolveCentreAdminSnapshot(request,s,now)):null;
  const context=async(request,s,now,admin)=>{if(admin)return typeof resolveCentreAdminSnapshot==='function'?centreSnapshot(request,s,now):centrePrincipal(await resolveAdmin(request));return auth.resolveSnapshot(request,s,now)};
@@ -120,5 +135,5 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
    return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
   });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
- return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule,approveAdminRefund:refundApproval.approve,adminRefundStatus:refundApproval.status,adminWorkflowCommand:workflows.command,adminWorkflowStatus:workflows.status,adminWorkflowHistory:workflows.history,readAdminReport};
+ return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule,approveAdminRefund:refundApproval.approve,adminRefundStatus:refundApproval.status,adminWorkflowCommand:workflows.command,adminWorkflowStatus:workflows.status,adminWorkflowHistory:workflows.history,readAdminReport,recordReportExport,resolveReportDefinition};
 }
