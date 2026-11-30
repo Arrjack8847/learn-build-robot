@@ -58,8 +58,8 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
  async function notify(key,reconcile){
   if(typeof key!=='string'||key.length>256||!key||typeof notifications?.resolve!=='function')return fail('PROVIDER_UNVERIFIED');
   const initial=await store.read(),rows=initial.state.outbox.filter(x=>x.key===key);if(rows.length!==1)return fail('UNAVAILABLE');
-  const target=notifications.resolve(structuredClone(rows[0]));if(!target||target.then||!token(target.bindingVersion))return fail('POLICY_PENDING');
-  const binding=hash([rows[0],target.bindingVersion]),effectKey='notice:'+key,match=s=>s.outbox.filter(x=>x.key===key&&hash([x,target.bindingVersion])===binding).length===1&&s.outbox.filter(x=>x.key===key).length===1;
+  const target=notifications.resolve(structuredClone(rows[0]),structuredClone(initial.state),clock());if(!target||target.then||!token(target.bindingVersion))return fail('POLICY_PENDING');
+  const binding=hash([rows[0],target.bindingVersion]),effectKey='notice:'+key,match=s=>{const hits=s.outbox.filter(x=>x.key===key),now=clock();if(hits.length!==1||!stamp(now))return false;const fresh=notifications.resolve(structuredClone(hits[0]),structuredClone(s),now);return !!fresh&&!fresh.then&&hash([hits[0],fresh.bindingVersion])===binding&&JSON.stringify(fresh)===JSON.stringify(target)&&(reconcile||typeof notifications.isDue!=='function'||notifications.isDue(structuredClone(hits[0]),structuredClone(s),now)===true);};
   const prior=locate(initial.state,effectKey);if(prior&&(prior.binding!==binding||prior.kind!=='notice'))return pending();
   if(prior?.state==='accepted')return {ok:true,value:{status:'accepted-by-provider'}};
   if((reconcile&&!prior)||(!reconcile&&prior))return pending();

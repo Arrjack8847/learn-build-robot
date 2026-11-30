@@ -34,6 +34,8 @@ export function createPaymentInbox({scope,env,store,signatures,clock=Date.now,lo
   try{const snap=await store.read(),s=snap.state,a=s.attempts.filter(x=>x.id===attemptId),effects=(s.providerEffects??[]).filter(x=>x.key==='checkout:'+attemptId&&x.kind==='checkout'&&x.state==='accepted');if(a.length!==1||effects.length!==1)return null;
    const e=effects[0],events=(s.paymentInbox??[]).filter(x=>x.businessId===businessId&&x.environment==='sandbox'&&x.operationId===e.operationId&&x.checkoutProviderRef===e.receipt?.providerRef);
    if(!events.length||events.length>64||new Set(events.map(x=>x.eventKey)).size!==events.length||events.some(x=>!digest(x.eventKey)||!['pending','processed'].includes(x.state)))return null;
+   // Prefer unresolved deliveries, but never use delivery order as settlement authority.
+   events.sort((a,b)=>Number(a.state==='processed')-Number(b.state==='processed'));
    const o=await lookupSettlement({operationId:e.operationId,checkoutProviderRef:e.receipt.providerRef,businessId,eventKeys:events.map(x=>x.eventKey)});
    if(o?.authenticated!==true||o.businessId!==businessId||!events.some(x=>x.eventKey===o.evidenceRef)||!token(o.providerRef)||!time(o.paidAt)||o.paidAt>clock()||o.state!=='succeeded'||o.refundedMinor!==0)return null;
    const result={...o,attemptId,studentId:a[0].studentId,parentId:a[0].parentId};
