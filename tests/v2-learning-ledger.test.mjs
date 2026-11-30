@@ -79,3 +79,46 @@ test("assigned navigation and history are private, resume pending inspection and
  assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional inspection"},b.version,"admin")).ok,true);
  f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);const h=(await f.service().history("student")).value;assert.equal(h.currentLevel,2);assert.equal(h.milestones[0].level,1);assert.equal(h.progress.filter(p=>p.completed).length,3);assert.equal(h.quizHistory[0].attemptId,q.id);assert.equal((await f.service().quizReview("student",q.id)).value.result.passed,true);assert.equal(JSON.stringify(h).includes("/practical/"),false);
 });
+
+test("academic read envelopes preserve the version and clock of the same authorized snapshot",async()=>{
+ const f=fixture();const {q,answers}=await f.quiz();
+ await f.cmd("quiz/submit",{attemptId:q.id,answers},q.version);
+ for(const read of [()=>f.service().history("student"),()=>f.service().resume("student"),()=>f.service().quizReview("student",q.id),()=>f.service().authorizeCourse("student",1,l=>({level:l}))]){
+  const result=await read();assert.equal(result.ok,true);assert.equal(result.version,f.s.ledger.version);assert.equal(result.serverNow,f.s.now);
+  f.conflict();assert.equal((await read()).code,"CONFLICT");
+ }
+ f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);
+ assert.equal((await f.service().history("student")).version,f.s.ledger.version);
+});
+
+test("explicit resume level permits earlier completed level only with fresh grant and rejects locked or invalid level",async()=>{
+ const f=fixture();
+ assert.equal((await f.service().resume("student",2)).code,"LEVEL_LOCKED");
+ assert.equal((await f.service().resume("student","1")).code,"INVALID_INPUT");
+ for(const a of f.s.catalog.levels[0].activities)a.projectId="robot-one";
+ await f.prerequisites();const a=(await f.cmd("final-build/begin",{level:1})).value;
+ const submitted=(await f.cmd("final-build/submit",{attemptId:a.id},a.version)).value;
+ assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional inspection"},submitted.version,"admin")).ok,true);
+ const earlier=await f.service().resume("student",1);
+ assert.equal(earlier.value.studentId,"student-a");assert.equal(earlier.value.level,1);assert.equal(earlier.value.currentLevel,2);
+ assert.equal(earlier.value.navigation.activities.length,3);assert.equal(earlier.value.navigation.continuePath,null);
+ assert.equal(earlier.value.navigation.finalBuildPath,null);
+ assert.equal((await f.service().resume("student")).value.level,2);
+ assert.equal((await f.service().resume("student",3)).code,"LEVEL_LOCKED");
+ assert.equal((await f.service().resume("sibling",1)).ok,false);
+ f.s.grant.state="revoked";assert.equal((await f.service().resume("student",1)).ok,false);
+});
+
+test("Wix Final Build reference is disclosed only while current attempt and grant are active",async()=>{
+ const f=fixture(),url="https://fe3fa828-9f74-45e8-97f7-8d00cbb7fba0.usrfiles.com/ugd/robot_a.pdf";
+ Object.assign(f.s.catalog.levels[0].variants[0],{title:"Robot",reference:{mode:"wix-link",url,page:2,crop:{x:0,y:0,width:1,height:1},sourceLimited:true}});
+ await f.prerequisites();const v=f.s.ledger.version,input={level:1};
+ const begin=await f.cmd("final-build/begin",input,v,"student","wix-start");assert.equal(begin.value.reference.url,url);
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference.url,url);
+ assert.equal(JSON.stringify((await f.service().history("student")).value).includes(url),false);
+ const grant=f.s.grant.id;f.s.grant.id="new-grant";
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference,undefined);f.s.grant.id=grant;
+ assert.equal((await f.cmd("final-build/submit",{attemptId:begin.value.id},begin.value.version)).value.reference,undefined);
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference,undefined);
+ f.s.grant.state="revoked";assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).ok,false);
+});

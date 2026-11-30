@@ -4,10 +4,6 @@ import {getVerifiedFinalBuildPool,getVerifiedFinalBuildReference,getVerifiedFina
 import {LEVEL_ONE_CATEGORIES} from "@/data/levelOneCategories";
 import {getLevelOneProjects} from "@/data/levelOneProjects";
 import {pdfActivityManuals} from "@/data/pdfActivityManuals";
-import {levelFourWixPdfUrls} from "@/data/levelFourWixPdfUrls";
-import {levelFiveWixPdfUrls} from "@/data/levelFiveWixPdfUrls";
-import {levelSixWixPdfUrls} from "@/data/levelSixWixPdfUrls";
-import pdfInventory from "../../scripts/j5/pdf-migration-inventory.json";
 import {levelOneToThreeWixPdfUrls} from "@/data/levelOneToThreeWixPdfUrls";
 import {LEVEL_ONE_CLEANED_BUILDING_WIX_URLS} from "@/data/levelOneBuildingCleanStatus";
 import {ACCELERATION_MANUAL_URL} from "@/data/accelerationCarManual";
@@ -20,7 +16,7 @@ export function resolveAssessmentQuiz(id:string,level:number){
 const originalByUrl=new Map(Object.entries(levelOneToThreeWixPdfUrls).filter(([filename])=>!filename.includes("/")).map(([name,url])=>[url.split("?")[0],name]));
 const refs=new Map(prototypeCrops.references.map(c=>[c.filename,c]));
 export function resolveAssessmentCandidates(level:number,requirement:unknown):Candidate[]{
- if(level>=2&&level<=6)return getVerifiedFinalBuildPool(level).flatMap(p=>p.variants.flatMap(v=>{const r=getVerifiedFinalBuildReference(level,p.id,v),checks=getVerifiedFinalBuildQuestions(level,p.id,v);return r&&checks.length===5?[{projectId:p.id,variantId:v.id,title:p.name,sourceUrl:r.sourceUrl,imageUrl:r.imageUrl,page:r.page,crop:r.crop,checks,sourceLimited:r.referenceMode==="registered-pdf-fallback"}]:[];}));
+ if(level>=2&&level<=6)return getVerifiedFinalBuildPool(level).flatMap(p=>p.variants.flatMap(v=>{const r=getVerifiedFinalBuildReference(level,p.id,v),checks=getVerifiedFinalBuildQuestions(level,p.id,v);return r&&checks.length===5?[{projectId:p.id,variantId:v.id,title:p.name,sourceUrl:r.sourceUrl,imageUrl:r.imageUrl,page:r.page,crop:r.crop,checks,sourceLimited:r.referenceMode==="registered-pdf-fallback"||!!r.referenceNotice}]:[];}));
  if(level!==1||!requirement||typeof requirement!=="object")return [];
  // Four exact owner-approved self-assessment prompts must come from the pinned policy.
  // Do not silently convert the five provisional legacy checklist items into approved content.
@@ -39,7 +35,8 @@ export function resolveAssessmentCandidates(level:number,requirement:unknown):Ca
 }
 
 // V2 uses the identical source catalog, not a duplicate curriculum or client bank.
-import {bindExistingCurriculum} from "../../scripts/j12345/v2-curriculum-binding.mjs";
+import pdfInventory from "../../scripts/j5/pdf-migration-inventory.json";
+import {bindExistingCurriculum,createRegisteredWixResolver} from "../../scripts/j12345/v2-curriculum-binding.mjs";
 // V2 physical inspection uses the existing owner-authorized Level 1 crops.
 // The legacy four-question self-report policy is deliberately unchanged above.
 // No legacy self-assessment answers are synthesized or used to unlock levels.
@@ -57,9 +54,12 @@ function resolveV2AssessmentCandidates(level:number,requirement:unknown):Candida
  }));
  return candidates;
 }
-// Existing associated URLs only. Unassigned exam/copyright records remain blocked.
-// No migration to local/private PDF storage is required for V2.
-const approvedWixLinks=new Set([...Object.values(levelOneToThreeWixPdfUrls),...Object.values(levelFourWixPdfUrls),...Object.values(levelFiveWixPdfUrls),...Object.values(levelSixWixPdfUrls),...Object.values(LEVEL_ONE_CLEANED_BUILDING_WIX_URLS),...pdfInventory.documents.filter(d=>d.projectIds.length>0).map(d=>d.legacyUrl)]);
+// Use only exact associated owner-registered Wix references, including grouped variants.
+const resolveWixPdf=createRegisteredWixResolver(pdfInventory);
 export function resolveV2AssignedCurriculum(assignment:unknown){
- return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,documentMode:"wix-link",resolveWixPdf:source=>approvedWixLinks.has(source)?source:null,requireRegisteredInventory:true});
+ return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,documentMode:"wix-link",resolveWixPdf,requireRegisteredInventory:true});
+}
+// Read-only inventory validation for master integration; no assignment or policy is synthesized.
+export function inspectV2RegisteredVariantInventory(){
+ return Array.from({length:6},(_,i)=>resolveV2AssessmentCandidates(i+1,null).map(v=>({projectId:v.projectId,variantId:v.variantId,sourceUrl:v.sourceUrl,imageUrl:v.imageUrl,page:v.page,crop:v.crop,sourceLimited:v.sourceLimited===true,registered:resolveWixPdf(v.sourceUrl,v.projectId,v.variantId)===v.sourceUrl})));
 }

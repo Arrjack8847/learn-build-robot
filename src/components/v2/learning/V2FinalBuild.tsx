@@ -27,7 +27,7 @@ export function V2FinalBuild({snapshot,busy,error,onBegin,onSubmit}:Props){
  {ref.imageUrl&&<img className="mx-auto max-h-72 w-full object-contain" src={ref.imageUrl} alt={attempt.title??"Registered robot reference"} onLoad={()=>setReady(true)} onError={()=>setReady(false)}/>}
  {ref.sourceLimited&&<p>Official reference only; the source does not independently verify a finished model.</p>}
  <a className="block rounded-xl border border-sky-700 p-3 font-bold text-sky-900" href={ref.url+"#page="+ref.page} target="_blank" rel="noopener noreferrer" onClick={()=>setReady(true)}>Open original Wix reference · page {ref.page}</a>
- <p className="text-sm">Use the official reference. Opening a link is not proof of completion; instructor inspection is required.</p>
+ <p className="text-sm">Use the official reference. Opening a link is not proof of completion; instructor inspection is required. Wix links may remain accessible outside this application after they are disclosed.</p>
  </section>:<p role="alert">Protected reference unavailable. Contact staff.</p>}
  <button className={button} disabled={busy||scan||!ready||!validRef||remain===0} onClick={()=>onSubmit(attempt.id,attempt.version)}>Submit for physical inspection</button>
  </>:<p role="status">{attempt.state==="awaiting-inspection"?"Waiting for instructor inspection.":attempt.state==="passed"?"Instructor approved your build.":"Assessment unavailable."}</p>}

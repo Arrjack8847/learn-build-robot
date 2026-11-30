@@ -47,3 +47,31 @@ export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolv
  }
  return {version:assignment.version,levels};
 }
+// Source-to-private-ID mapping is server-only. This locates inventory records,
+// not verified storage: the existing PDF transport must still verify bytes and access.
+// A grouped Final Build project can contain a separately registered variant project.
+export function createRegisteredPdfResolver(inventory){
+ if(inventory?.schema!==1||!Array.isArray(inventory.documents))throw Error("INVALID_PDF_INVENTORY");
+ const normalize=value=>{
+  if(typeof value!=="string")return null;
+  // Exact registered HTTPS origin and media path; query parameters do not select another media object.
+  const match=/^(https:\/\/fe3fa828-9f74-45e8-97f7-8d00cbb7fba0\.usrfiles\.com\/ugd\/[a-zA-Z0-9_]+\.pdf)(?:\?[^#\s]*)?$/.exec(value);
+  return match?.[1]??null;
+ };
+ const docs=inventory.documents.map(d=>({id:d.id,source:normalize(d.legacyUrl),kind:d.kind,projects:Array.isArray(d.projectIds)?[...d.projectIds]:[]}));
+ if(docs.some(d=>!/^pdf-\d{4}$/.test(d.id))||new Set(docs.map(d=>d.id)).size!==docs.length)throw Error("INVALID_PDF_INVENTORY");
+ return (source,projectId,variantId)=>{
+  const url=normalize(source);if(!url||!token(projectId)||!text(variantId))return null;
+  const rows=docs.filter(d=>d.source===url);
+  if(rows.length!==1)return null;
+  const d=rows[0];
+  if(d.kind!=="course"||!d.projects.length||!d.projects.every(token)||(!d.projects.includes(projectId)&&!d.projects.includes(variantId)))return null;
+  return "/api/dev/j5/pdf/"+d.id;
+ };
+}
+
+// Strict identity association for the owner-approved Wix links. No media retrieval.
+export function createRegisteredWixResolver(inventory){
+ const locate=createRegisteredPdfResolver(inventory);
+ return (source,projectId,variantId)=>typeof source==="string"&&locate(source,projectId,variantId)&&!source.includes("?")?source:null;
+}

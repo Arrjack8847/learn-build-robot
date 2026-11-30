@@ -24,7 +24,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
   const [needsReconcile, setNeedsReconcile] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    setSnapshot(null); setSelection(null); setLoading(true);
+    setSnapshot(null); setSelection(null); setLoading(true); setMessage("");
     if (adapter.reconciliationState) {
       unresolved.current = adapter.reconciliationState() !== "clear";
       setNeedsReconcile(unresolved.current);
@@ -54,6 +54,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
       if (!result.ok) {
         setMessage(copy[result.code]);
         if (result.code === "UNAVAILABLE") { unresolved.current = true; setNeedsReconcile(true); }
+        setSnapshot(null); setSelection(null);
       } else if (result.value.requestId !== command.value.requestId || !result.value.auditRef) {
         unresolved.current = true; setNeedsReconcile(true); setMessage(copy.UNAVAILABLE);
       } else {
@@ -102,7 +103,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
         <label className="block text-sm font-semibold">Search this view<input className={input} value={query} onChange={e => setQuery(e.target.value)} /></label>
         {visible.length === 0 && <p>No matching records.</p>}
         {visible.map(row => <article className="rounded-xl border bg-white p-4" key={row.id}><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">{row.title}</h3><span className="rounded bg-slate-100 px-2 py-1 text-xs">{row.status}</span></div><p className="my-2 break-words text-sm text-slate-600">{row.detail}</p><div className="flex flex-wrap gap-2">{row.allowedActions.filter(action => actions[action]?.module === tab).map(action => <button key={action} className={button} disabled={busy || needsReconcile} onClick={() => begin(row, action)}>{actions[action].label}</button>)}</div></article>)}
-        {tab === "reports" && <div className="flex flex-wrap gap-2">{(["xlsx","pdf"] as const).map(format => <button key={format} className={button} disabled={snapshot.mode !== "authorized" || busy || needsReconcile} onClick={() => void download(format)}>Export {format === "xlsx" ? "Excel" : "PDF"}</button>)}</div>}
+        {tab === "reports" && <div className="space-y-2"><p role="status" className="text-sm">Aggregate Excel and PDF rendering is available for verified inputs. Export is disabled until the server authorizes the report definition, settlement evidence and scope.</p><div className="flex flex-wrap gap-2">{(["xlsx","pdf"] as const).map(format => <button key={format} className={button} disabled onClick={() => void download(format)}>Export {format === "xlsx" ? "Excel" : "PDF"}</button>)}</div></div>}
         {selection && <form className="space-y-3 rounded-xl border border-sky-300 bg-white p-4" onSubmit={e => { e.preventDefault(); void submit(); }}><h3 className="font-bold">{actions[selection.action].label} · {selection.row.title}</h3><p className="text-sm">Confirm the specific target and reason. Server authorization, version and audit verification remain mandatory.</p><label className="block text-sm font-semibold">Reason<textarea className={input} required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
         {["extend","shorten"].includes(selection.action) && <label className="block text-sm font-semibold">Minutes<input className={input} type="number" required min={1} step={1} value={minutes} onChange={e => setMinutes(e.target.value)} /></label>}
         {["publishContent","announce","publishSettings"].includes(selection.action) && <label className="block text-sm font-semibold">Proposed change<textarea className={input} required maxLength={4000} value={value} onChange={e => setValue(e.target.value)} /></label>}

@@ -1,0 +1,660 @@
+{
+  "schema": 1,
+  "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
+  "sourceRepository": "Arrjack8847/learn-build-robot",
+  "featureBranch": "feature/v2-learning",
+  "featureCommit": "6584ecba28a1fbe5b46ba03d4843c9abd2814da2",
+  "base": {
+    "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
+    "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
+    "manifestCommit": "6180d5aec83d0969b93fbdd9bcd7424251ed9380",
+    "manifestPath": "docs/student-first-v2/WIX-SOURCE-MANIFEST-20261130.json",
+    "manifestBlob": "6ab44fc18335e5b84bceba832fb0c3c91c0b126b",
+    "includedFiles": 1612,
+    "includedBytes": 72831852,
+    "lockfileBlob": "665af8d519d63386e9b89369bf29a30210277eff"
+  },
+  "selection": "Retain EVERY included entry from the pinned master manifest, replace/add only exact overlay entries below, keep ALL excluded entries excluded. No extra binary acquisition. This is an exact overlay recipe, not a final reviewed execution manifest; Agent 1 must stage, pin and regenerate actual merged tree/manifest before independent #258 review.",
+  "overlay": [
+    {
+      "path": "scripts/j12345/v2-certificate.mjs",
+      "sha": "976bbb944582b4b122b624d30d5ac3d56d4472af",
+      "bytes": 5227,
+      "mode": "100644",
+      "baseSha": "6c2fd839cbbe84e181e0bedc70c93fa3e960e00b"
+    },
+    {
+      "path": "scripts/j12345/v2-curriculum-binding.d.mts",
+      "sha": "797cf096f11c478a7e4d50cbf604c33ece97ee1c",
+      "bytes": 1354,
+      "mode": "100644",
+      "baseSha": "d268674e334d0d55d93ae03a6686536d792d3f7c"
+    },
+    {
+      "path": "scripts/j12345/v2-curriculum-binding.mjs",
+      "sha": "da94282171cccbe35ee9b8e102fed7969b622492",
+      "bytes": 5624,
+      "mode": "100644",
+      "baseSha": "0f0503da5059829766ed222abaf7318e1139172c"
+    },
+    {
+      "path": "scripts/j12345/v2-learning-bindings.mjs",
+      "sha": "6e04b517b1b6a3ac110be0e1e00d44ef241a1a79",
+      "bytes": 3285,
+      "mode": "100644",
+      "baseSha": "83fedb86842403de51f4f0bbf5b43a0996bfe269"
+    },
+    {
+      "path": "scripts/j12345/v2-learning-ledger.mjs",
+      "sha": "925338a806277010c509a3ef571bd600af2dd8d3",
+      "bytes": 19068,
+      "mode": "100644",
+      "baseSha": "3daddf163c3818a7191e3017cfac1eccdd6e574a"
+    },
+    {
+      "path": "scripts/j12345/v2-wix-document-policy.d.mts",
+      "sha": "619c1792c9ad998e9d70a69c6d20a3c16cf27130",
+      "bytes": 725,
+      "mode": "100644",
+      "baseSha": "2b53436397915f3d748b984b9b1e25dfacca637c"
+    },
+    {
+      "path": "scripts/j12345/v2-wix-document-policy.mjs",
+      "sha": "821c5232a0a840f81c1c99b1643c6fca60106716",
+      "bytes": 3388,
+      "mode": "100644",
+      "baseSha": "8b5f60ec6709ae72edc24da45145716f8997e8a9"
+    },
+    {
+      "path": "src/components/v2/learning/V2FinalBuild.tsx",
+      "sha": "3fd9fc0c12ca8f99ccc573e71b267e968f82a1c8",
+      "bytes": 4193,
+      "mode": "100644",
+      "baseSha": "1d31a1574b4601c110241fde17c2e11ceffdb4a8"
+    },
+    {
+      "path": "src/lib/j12345-assessment-catalog.server.ts",
+      "sha": "ee1eca6e61a0ec23dd59703afefcb34cd333856b",
+      "bytes": 5426,
+      "mode": "100644",
+      "baseSha": "577704fa271c17df6c29ed19d2fa2d1068585b8e"
+    },
+    {
+      "path": "src/lib/j5-course-catalog.server.ts",
+      "sha": "1d504ac696c90e44590bcd950ced16c2344c42f7",
+      "bytes": 1004,
+      "mode": "100644",
+      "baseSha": "4a0cc776c4f758828faff5e750315f441560ed77"
+    },
+    {
+      "path": "src/lib/j5-course-path.d.mts",
+      "sha": "570acc9ebefea84ad449b9340fcc5d1da79d9974",
+      "bytes": 488,
+      "mode": "100644",
+      "baseSha": "15f71406412f87925074dd50176da498d1e4ded6"
+    },
+    {
+      "path": "src/lib/j5-course-path.mjs",
+      "sha": "e6ac350725fa7933adc21fc2328da2bac2f4fe8c",
+      "bytes": 2923,
+      "mode": "100644",
+      "baseSha": "8d57c5a1e8dc4ec50be961cebc2bf432e8075c62"
+    },
+    {
+      "path": "tests/v2-certificate.test.mjs",
+      "sha": "f2803720834d5e32a2f291d32bb0fe74c99a9f76",
+      "bytes": 4378,
+      "mode": "100644",
+      "baseSha": "6330c9b99e8134d10d60dbb054da6fa27bf6129e"
+    },
+    {
+      "path": "tests/v2-learning-curriculum-integration.test.mjs",
+      "sha": "c2a5be97fc7fce47139421cbb4cac257f9680e21",
+      "bytes": 12114,
+      "mode": "100644",
+      "baseSha": "d3648686a5db978b07119dad99fc7cd99b9820db"
+    },
+    {
+      "path": "tests/v2-learning-ledger.test.mjs",
+      "sha": "5c3e89b510f2be522ad07c7a48cb45e6b5ee12b8",
+      "bytes": 21850,
+      "mode": "100644",
+      "baseSha": "85ce77f567cbe275692cfc977d861627b23b82ba"
+    },
+    {
+      "path": "tests/v2-wix-document-policy.test.mjs",
+      "sha": "c18d627a00b55e275f43a4702ffe726f8a821f08",
+      "bytes": 4865,
+      "mode": "100644",
+      "baseSha": "b6c5e4842cc3393685ec3bbc38945349fda78966"
+    },
+    {
+      "path": "docs/student-first-v2/AGENT-5-WIX-VARIANT-AUDIT-20261130.json",
+      "sha": "406d7e7e70a3ec42b90177fd81b70fcf6fecf51d",
+      "bytes": 37624,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "scripts/j12345/v2-wix-authorization-fence.mjs",
+      "sha": "b30ae659d32bac6884d8acde984346a14564903c",
+      "bytes": 601,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-wix-authorization-fence.test.mjs",
+      "sha": "e6710adfdb3e3d3ae4d5569e248787ad9c24b2e3",
+      "bytes": 1259,
+      "mode": "100644",
+      "baseSha": null
+    }
+  ],
+  "unchangedIdenticalFiles": [
+    {
+      "path": "scripts/j12345/v2-wix-document-catalog.mjs",
+      "sha": "5c0c5f2197f3fbc8379858d189e384b3d3c19371"
+    }
+  ],
+  "supersededFeatureOnlyFilesNotNeeded": [
+    "scripts/j12345/v2-wix-pdf-http.mjs",
+    "tests/v2-wix-pdf-http.test.mjs"
+  ],
+  "projected": {
+    "includedFiles": 1615,
+    "includedBytes": 72889827,
+    "marginUnder100MiB": 31967773,
+    "excludesThisOverlayManifestItself": true
+  },
+  "excludedHistoricalDocuments": {
+    "pptx": {
+      "files": 16,
+      "bytes": 212330964
+    },
+    "docx": {
+      "files": 54,
+      "bytes": 92748699
+    },
+    "doc": {
+      "files": 8,
+      "bytes": 8691712
+    },
+    "pdf": {
+      "files": 598,
+      "bytes": 2948594096
+    }
+  },
+  "retainedPublicRuntimeAssets": [
+    {
+      "path": "public/Level 2/Programming/Action-Oriented/Axe robot/Axe robot_program.sb2",
+      "sha": "54182daedb00fd4187c810fe4c40a7031ce090dd",
+      "bytes": 58905,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Action-Oriented/Batting robot/Batting robot - program.sb2",
+      "sha": "2f941d2b4bfd0d978c40a4c5db306ef2d3c7bd38",
+      "bytes": 58939,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Action-Oriented/Fan robot/Fan robot_program.sb2",
+      "sha": "b6fa0aaf2c253db3cc1e24dd31911c7b45666980",
+      "bytes": 58751,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Action-Oriented/Push ups/Push ups_program.sb2",
+      "sha": "65ab2cd0f856327c1df46788adf85a00cf787f10",
+      "bytes": 58911,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Action-Oriented/Throwing robot/Throwing robot_program.sb2",
+      "sha": "d55d49db6576c0a82c3f27bfbfc4da3f55fe1abb",
+      "bytes": 58883,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Mechanisms & Simulators/Spinning bike/Spinning bike_program.sb2",
+      "sha": "2070df248504fa742ff641e06ae0f436fc6f8db8",
+      "bytes": 58857,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Mechanisms & Simulators/Swing/Swing-program.sb2",
+      "sha": "438b1b880228635f7e8d996dc212097b7942ad96",
+      "bytes": 58889,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Mechanisms & Simulators/Treadmill/Treadmill-program.sb2",
+      "sha": "a327ec0261e63faae027d80968a18621fedad345",
+      "bytes": 58910,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Programming & Precise Control/Battery robot/Battery robot_program.sb2",
+      "sha": "d4c78b73e48d5331682e39aa8fb90288a53d8870",
+      "bytes": 58962,
+      "mode": "100644"
+    },
+    {
+      "path": "public/Level 2/Programming/Vehicles & Complex Movers/Helicopter/Helicopter_program.sb2",
+      "sha": "7b9f5320dabca652d136a3f569fc776032621eed",
+      "bytes": 58861,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/WEBP_README.md",
+      "sha": "82fce0c6ceabda322b1c176516290385b78190fb",
+      "bytes": 1005,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/blue-wave-header.jpeg",
+      "sha": "4edbb0d1b9f1b1fc732d1ce3f9ac9f9c67549a53",
+      "bytes": 127882,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/cheerful-light-bulb-books-gear.jpeg",
+      "sha": "9e95c41b48ed5593b2d9f498a11427093d9318a0",
+      "bytes": 786444,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/colorful-gears-wrench-leaves.jpeg",
+      "sha": "9a42b83768bd197db000c273cae950f2efff66a1",
+      "bytes": 209376,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/friendly-eco-tech-robot.png",
+      "sha": "56fa7c57112623cb465c72772dbb397e804cc507",
+      "bytes": 224451,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/glossy-blue-coding-laptop.jpeg",
+      "sha": "0beb82c976358277a1bfca31499b53f508b3f7b2",
+      "bytes": 266837,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/glossy-earth-sprouting-plant.jpeg",
+      "sha": "1d93cb2eb3b47b9dd0f55667b3b555c5b34a3b64",
+      "bytes": 226757,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-1-bulb.jpg",
+      "sha": "56fa7c57112623cb465c72772dbb397e804cc507",
+      "bytes": 224451,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-2-gears.jpeg",
+      "sha": "b48f92e4f3b68dc6baf75ddd5303afc4e4a9904c",
+      "bytes": 253683,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-3-rocket-repaired.svg",
+      "sha": "bd007378c50231c3fd979952584191f4c6467024",
+      "bytes": 3382,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-3-rocket.png",
+      "sha": "9e95c41b48ed5593b2d9f498a11427093d9318a0",
+      "bytes": 786444,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-4-laptop.jpeg",
+      "sha": "9a42b83768bd197db000c273cae950f2efff66a1",
+      "bytes": 209376,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-5-globe.jpeg",
+      "sha": "0beb82c976358277a1bfca31499b53f508b3f7b2",
+      "bytes": 266837,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-6-robot.jpeg",
+      "sha": "1d93cb2eb3b47b9dd0f55667b3b555c5b34a3b64",
+      "bytes": 226757,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-landscape-background.png",
+      "sha": "b7bfe7ab55a3ede3b5b69c1a192cbf2cb1d3b306",
+      "bytes": 786444,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/level-landscape-repaired.svg",
+      "sha": "05ffe51a521f7d0c53577ab4a0f7058419c8c4e0",
+      "bytes": 2017,
+      "mode": "100644"
+    },
+    {
+      "path": "public/assets/level-artwork/magenta-rocket-clouds.jpeg",
+      "sha": "b48f92e4f3b68dc6baf75ddd5303afc4e4a9904c",
+      "bytes": 253683,
+      "mode": "100644"
+    },
+    {
+      "path": "public/home/be-stem-ready-logo.svg",
+      "sha": "3473423e4378d536ec7e88617b7254bbe683a8e4",
+      "bytes": 13242,
+      "mode": "100644"
+    },
+    {
+      "path": "public/intro/Animated_logo_intro_sequence_1080p_202608281622.mp4",
+      "sha": "38e4543991dd5cd5351542b6fe67cb1f1cb8685c",
+      "bytes": 909977,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/axle-connector.stl",
+      "sha": "b8995249e589939c50e8310679357977117cee1d",
+      "bytes": 158784,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/axle-middle.stl",
+      "sha": "100c52b12a7306b0a9511c36142ea8856b228ce5",
+      "bytes": 16084,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/beam-l-small.stl",
+      "sha": "9ca7f6d1f8c17c8cc4ceef1760825b5e70d1d029",
+      "bytes": 293084,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/beam11.stl",
+      "sha": "37af87c4765e4e44f14f94c97785f4ae1c19f9bf",
+      "bytes": 449884,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/beam15.stl",
+      "sha": "709f7f8ac0889f485829843975a4aefe61f4efaf",
+      "bytes": 609884,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/bridge-48989.stl",
+      "sha": "90ccf7dff69566f44d97009754a1bff3ea898987",
+      "bytes": 2475784,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/connector-long.stl",
+      "sha": "93a29d7e3f7724f3470750dc33689dd74ae43ec0",
+      "bytes": 311684,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/hollow-15100.stl",
+      "sha": "6c881ddb092b683a65abdf0251f724b40f287d8b",
+      "bytes": 256584,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/pin-long-pin.stl",
+      "sha": "1ca1b12c4114a37acde4892c7d13a93e93f7569c",
+      "bytes": 307284,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/pin-long-step5.stl",
+      "sha": "93a29d7e3f7724f3470750dc33689dd74ae43ec0",
+      "bytes": 311684,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/pin-pin-step5.stl",
+      "sha": "e1c6f91fd24b5db8a4dcd3f701e963101791881e",
+      "bytes": 315084,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/pin-pin.stl",
+      "sha": "e1c6f91fd24b5db8a4dcd3f701e963101791881e",
+      "bytes": 315084,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/models/pin-short-step5.stl",
+      "sha": "596c0efd0d0b1c9e8e34044e902a748b78055443",
+      "bytes": 255584,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/1.png",
+      "sha": "01356153bbd50679938d08e472920b0cb359da77",
+      "bytes": 440905,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/10.png",
+      "sha": "02355cb1d517af0bd30dc089bb69f2f60a171795",
+      "bytes": 652492,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/11.png",
+      "sha": "e2a345da1d9eadb613b28b878b2dbf9420bca555",
+      "bytes": 718977,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/12.png",
+      "sha": "4ec14444bba03c370e01a6a8694b04b09d3b5819",
+      "bytes": 728186,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/13.png",
+      "sha": "3efbce106ceb5f3078ed8d6b34dde6c95503f543",
+      "bytes": 783754,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/14.png",
+      "sha": "fc80710b7987b69dcdd4e5f9ea80e49bc558763a",
+      "bytes": 850667,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/15.png",
+      "sha": "7be9daa161c9b9a4f786e5e20168d2a69addfc40",
+      "bytes": 536851,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/16.png",
+      "sha": "235e5163fbe40eddc6e0fc58156d39e75e2756d5",
+      "bytes": 545312,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/17.png",
+      "sha": "17cb7c401ccd3701df82fcc613c93e721df3fe32",
+      "bytes": 663791,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/18.png",
+      "sha": "8fb0fd7d5ed62d50f14b575678962f10e4884e74",
+      "bytes": 691260,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/19.png",
+      "sha": "30ad3c5b24a81da2bee90170cd9c73b19d8b87c0",
+      "bytes": 610303,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/2.png",
+      "sha": "5a5a1a44894a42b58b5f5ae4aeab3c795880245e",
+      "bytes": 566308,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/20.png",
+      "sha": "601d11ffce6fc375c9b662348732115a82f642cd",
+      "bytes": 598111,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/21.png",
+      "sha": "030458cef36692447ce901ede2a4adf8b98949ff",
+      "bytes": 499077,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/22.png",
+      "sha": "870b80e484004c1b17500b1c8ab0527eb914f22e",
+      "bytes": 499234,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/23.png",
+      "sha": "de61cefeb139ac6dc914aedfae3fae9ca71be9bb",
+      "bytes": 508461,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/24.png",
+      "sha": "cdb4381c31f61253f94a0324264a9091f874c554",
+      "bytes": 680930,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/25.png",
+      "sha": "0b61c9919a0361a4b1089b20d16250ea705b2afd",
+      "bytes": 758301,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/26.png",
+      "sha": "7e1f477ecfae58f0bfcc8573422753b7ea099a91",
+      "bytes": 886650,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/27.png",
+      "sha": "ba2b98d40ab0a08d6d1dfb690127453548aad1be",
+      "bytes": 778937,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/28.png",
+      "sha": "3a0e72bd88be00ea2762d1d84c6113616f6c5028",
+      "bytes": 937139,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/29.png",
+      "sha": "41f91975b25565fe6e892243fd1455f1df93af95",
+      "bytes": 661250,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/3.png",
+      "sha": "631431a718ae55117fd865d7f79311e6abd512b4",
+      "bytes": 430447,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/30.png",
+      "sha": "408375ec1912dd46348a598cd5ed46775aec4a88",
+      "bytes": 722051,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/31.png",
+      "sha": "53437b565478983c53abd5399d30eaeab992f753",
+      "bytes": 701399,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/4.png",
+      "sha": "10be5af66db73a986e99f11df3faa36adb459f85",
+      "bytes": 408499,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/5.png",
+      "sha": "e14e5ab1dfa7cee69d368cbbe4dbe59fb99ae3c7",
+      "bytes": 706835,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/6.png",
+      "sha": "1549500dcde4d7ac1d0bb2d805aa876e3590a54f",
+      "bytes": 602114,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/7.png",
+      "sha": "511b0e8bc22f645409eab8c4dcf70f612f2489c7",
+      "bytes": 585763,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/8.png",
+      "sha": "96306a4d376164493900a89082928b60b45e54bf",
+      "bytes": 725016,
+      "mode": "100644"
+    },
+    {
+      "path": "public/marksmanship/steps/9.png",
+      "sha": "bcdf2f03a1810a0bed2a86fa776451824536fb36",
+      "bytes": 590818,
+      "mode": "100644"
+    },
+    {
+      "path": "public/robots.txt",
+      "sha": "6018e701fc7dd0317cda9eceea390524322e8a05",
+      "bytes": 160,
+      "mode": "100644"
+    }
+  ],
+  "retainedNonDocumentAssets": "Retain original base non-document assets and metadata including 3D for marksman, Scratch programs, curriculum-source non-documents, all level artwork and public marksmanship step images/STLs. Do not prune any additional dependency on this overlay review.",
+  "legacyCompatibility": "Retain existing private-byte PDF transport modules and all 14 legacy PDF regression cases as historical/test-only source; do not mount or fetch private bytes for V2. V2 createV2LearningBindings uses the single master Wix policy/catalog, no old transport import. The feature-only redirect module is superseded and not required for master. No local PDF/office binaries or provider migration needed for Wix-link runtime.",
+  "audit": {
+    "path": "docs/student-first-v2/AGENT-5-WIX-VARIANT-AUDIT-20261130.json",
+    "sha": "406d7e7e70a3ec42b90177fd81b70fcf6fecf51d",
+    "registeredVariants": 298,
+    "distinctWixPdfUrls": 295,
+    "hostedImageMappings": 231,
+    "sourceOnlyReferences": 67,
+    "associatedDocumentInventory": 590,
+    "unassignedBlocked": 8
+  },
+  "operations": [
+    "learning/history",
+    "learning/resume",
+    "learning/quiz-review",
+    "learning/course-access"
+  ],
+  "remaining": "Actual merged TypeScript catalog runtime, private authenticated mount, fresh document read route, browser CSP for Wix image origin, full TypeScript/build/regression and dependency closure must be verified by master after #258 independent review. Do not serve legacy public catalog bundles as protected content; bearerless Wix URLs remain independently shareable. No PDF fetch, deployment or Terminal dispatch.",
+  "authorizationFenceVerification": {
+    "node": "22.16.0",
+    "pass": 10,
+    "fail": 0,
+    "skip": 0,
+    "tapSha256": "5b6053f53a552b91c19e910c0b658614b020b12ea67e36bc24cdc9308767f9ff",
+    "scope": "Native exact shared fence and feature-only redirect fixture tests; redirect remains excluded from master overlay; four new distinct cases, six existing rerun; no live provider or full runtime verification."
+  }
+}

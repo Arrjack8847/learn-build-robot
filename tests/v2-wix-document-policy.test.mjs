@@ -24,9 +24,16 @@ test('Wix-only binding preserves exact six-level inventory and 298 unique varian
  assert.equal(bindExistingCurriculum({...assignment,approved:false},deps),null);
 });
 test('Wix link disclosure requires exact assigned document and fresh course authorization',async()=>{
- let active=true,now=1000,calls=0;const read=createWixLinkReader({scope:'isolated-local-test',lookupDocument:id=>id==='pdf-0001'?{id,url,coursePaths:['/projects/robot-1']}:null,learning:{authorizeCourse:async(actor,path,resolver)=>{calls++;return active&&actor==='student'&&resolver(path)?{ok:true,value:{validUntil:2000,serverNow:1000}}:{ok:false,code:'FORBIDDEN'};}},resolveCourseResource:path=>path==='/projects/robot-1'?{level:1}:null,clock:()=>now});
+ let active=true,now=1000,calls=0;const read=createWixLinkReader({scope:'isolated-local-test',lookupDocument:id=>id==='pdf-0001'?{id,url,coursePaths:['/projects/robot-1']}:null,learning:{authorizeCourse:async(actor,path,resolver)=>{calls++;return active&&actor==='student'&&resolver(path)?{ok:true,version:'fence-v1',serverNow:1000,value:{validUntil:2000,serverNow:1000}}:{ok:false,code:'FORBIDDEN'};}},resolveCourseResource:path=>path==='/projects/robot-1'?{level:1}:null,clock:()=>now});
  assert.equal((await read('student','pdf-0001','/projects/robot-2')).ok,false);assert.equal(calls,0);
  assert.equal((await read('sibling','pdf-0001','/projects/robot-1')).code,'FORBIDDEN');
- assert.equal((await read('student','pdf-0001','/projects/robot-1')).value.url,url);
+ assert.deepEqual(await read('student','pdf-0001','/projects/robot-1'),{ok:true,version:'fence-v1',serverNow:1000,value:{url,validUntil:2000,serverNow:1000}});
  now=2000;assert.equal((await read('student','pdf-0001','/projects/robot-1')).code,'GRANT_EXPIRED');active=false;assert.equal((await read('student','pdf-0001','/projects/robot-1')).code,'FORBIDDEN');
+});
+
+test('Wix disclosure fails closed when fenced version or snapshot clock is missing or inconsistent',async()=>{
+ for(const envelope of [{ok:true,value:{validUntil:2000,serverNow:1000}},{ok:true,version:'fence-v1',serverNow:999,value:{validUntil:2000,serverNow:1000}},{ok:true,version:'absent',serverNow:1000,value:{validUntil:2000,serverNow:1000}}]){
+  const read=createWixLinkReader({scope:'isolated-local-test',lookupDocument:id=>({id,url,coursePaths:['/projects/robot-1']}),learning:{authorizeCourse:()=>envelope},resolveCourseResource:()=>({level:1}),clock:()=>1000});
+  assert.equal((await read('student','pdf-0001','/projects/robot-1')).ok,false);
+ }
 });
