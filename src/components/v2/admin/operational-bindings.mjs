@@ -29,21 +29,22 @@ export function createAdminOperationalBindings({workflows,refund,readReport,reso
   const s=service(op);if(typeof s.status!=='function')return {status:'unconfirmed'};
   try{const receipt=await s.status(request,requestId);return committed(receipt)?receipt:{status:'unconfirmed'};}catch{return {status:'unconfirmed'};}
  }
- async function exportAggregate(request,selector,format){
-  if(!token(selector)||!['xlsx','pdf'].includes(format))return fail('INVALID_INPUT');
+ async function exportAggregate(request,selector,format,expectedVersion){
+  if(!token(selector)||!token(expectedVersion)||!['xlsx','pdf'].includes(format))return fail('INVALID_INPUT');
   if(typeof readReport!=='function'||typeof resolveReportDefinition!=='function'||typeof recordReportExport!=='function')return fail('POLICY_PENDING');
   try{
    const result=await readReport(request,selector);
    if(result?.ok===false)return rejections.has(result.code)?fail(result.code):fail('UNAVAILABLE');
    const batch=result?.value;
    if(result?.ok!==true||!token(result.version)||batch?.snapshotVersion!==result.version)return fail('UNAVAILABLE');
+   if(result.version!==expectedVersion)return fail('CONFLICT');
    // Definition comes from the same approved server policy, not request JSON.
    const definition=await resolveReportDefinition(request,selector,batch.definitionId,batch.definitionVersion);
    const artifact=renderOwnerAggregateReport(definition,batch,format);
    if(!artifact.ok)return artifact;
-   // Master must implement this with fresh permission, exact scope/version and durable audit.
+   // Agent 3 recomputes the exact batch under fresh permission and CAS audit.
    // No bytes may leave until that gate confirms the exact snapshot and format.
-   const audit=await recordReportExport(request,{selector,format,definitionId:batch.definitionId,definitionVersion:batch.definitionVersion,scopeRef:batch.scopeRef,snapshotVersion:batch.snapshotVersion,startAt:batch.startAt,endAtExclusive:batch.endAtExclusive,asOf:batch.asOf});
+   const audit=await recordReportExport(request,{selector,format,batch});
    if(!exact(audit,['ok','snapshotVersion','auditRef'])||audit.ok!==true||audit.snapshotVersion!==result.version||!token(audit.auditRef))return fail('UNAVAILABLE');
    return {ok:true,version:result.version,value:{...artifact.value,auditRef:audit.auditRef}};
   }catch{return fail('UNAVAILABLE');}
