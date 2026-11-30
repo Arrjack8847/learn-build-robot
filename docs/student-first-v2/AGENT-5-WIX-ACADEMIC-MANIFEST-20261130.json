@@ -3,7 +3,7 @@
   "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
   "sourceRepository": "Arrjack8847/learn-build-robot",
   "featureBranch": "feature/v2-learning",
-  "featureCommit": "da4bd5d00cf6825e5f728ab23032bf4b055afbe5",
+  "featureCommit": "42d60fe014260294943a05c0a6084d535465f08b",
   "base": {
     "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
     "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
@@ -46,8 +46,8 @@
     },
     {
       "path": "scripts/j12345/v2-learning-ledger.mjs",
-      "sha": "db6c20cc6fdba3c3c2efa1d01edbda825d69eef2",
-      "bytes": 19638,
+      "sha": "529829469b43dd7d0e586a035c185e740575b94c",
+      "bytes": 19678,
       "mode": "100644",
       "baseSha": "3daddf163c3818a7191e3017cfac1eccdd6e574a"
     },
@@ -218,6 +218,13 @@
       "bytes": 4028,
       "mode": "100644",
       "baseSha": null
+    },
+    {
+      "path": "tests/v2-learning-six-level-native.test.mjs",
+      "sha": "c44dc1661ccde758a1c158f21cf21d8511dad94a",
+      "bytes": 9518,
+      "mode": "100644",
+      "baseSha": null
     }
   ],
   "unchangedIdenticalFiles": [],
@@ -226,9 +233,9 @@
     "tests/v2-wix-pdf-http.test.mjs"
   ],
   "projected": {
-    "includedFiles": 1624,
-    "includedBytes": 72919981,
-    "marginUnder100MiB": 31937619,
+    "includedFiles": 1625,
+    "includedBytes": 72929539,
+    "marginUnder100MiB": 31928061,
     "excludesThisOverlayManifestItself": true
   },
   "excludedHistoricalDocuments": {
@@ -713,7 +720,7 @@
     "learning/quiz-review",
     "learning/course-access"
   ],
-  "remaining": "Follow-up overlay only. Master/Agent2 mount ProtectedCourseReferences from an authenticated fenced course-access response with real classified location and assigned catalog, pass the existing fresh requestDocument callback, never render level-only fixture envelope or public fallback. Current renderer lists registered project reference labels; it does not implement full legacy lesson viewer or claim completion. Actual merged catalog runtime, native full ledger regression, strict application TS/build, browser and Wix HEAD availability remain pending. Keep all accepted source resources, 44 STL and 298 variants; no PDF bytes, deployment or Terminal dispatch.",
+  "remaining": "Master follow-up only: stage latest ledger fix and native SQLite fixture test plus prior protected course/runtime/HEAD gates after independent admission. Actual six-level application catalog runtime, live HEAD availability, full TS/build, Agent2 renderer mount and Agent4 physical assessment integration pending. Preserve all assets and prior evidence; no frozen master change, Terminal dispatch, PDF bytes, deployment or unapproved reward/certificate issuance.",
   "authorizationFenceVerification": {
     "node": "22.16.0",
     "pass": 10,
@@ -756,5 +763,18 @@
     "liveHead": "DNS failure, HTTP 000, no body",
     "realCatalogRuntime": "not run; full checkout DNS failure",
     "frozenMaster": "710ca7a13ec411ea7208fef9a79c0bfe783d75e9 unchanged by Agent 5"
+  },
+  "sixLevelNativeVerification": {
+    "node": "22.16.0",
+    "sqlite": "actual native in-memory DatabaseSync, BEGIN IMMEDIATE, version CAS; fictional authority and curriculum, not production store",
+    "before": "3 pass/1 fail: completed Level 6 can restart Final Build",
+    "beforeTapSha256": "da0c97914c717abbccf6bc91475946788d575bc9cca34a696ef7bcb188352c3d",
+    "after": "4 pass/0 fail/0 skip",
+    "afterTapSha256": "50a4e73208c6a623aba311be42ffa4abccea04a5b79e895af03500701a907a2d",
+    "testedLedger": "529829469b43dd7d0e586a035c185e740575b94c",
+    "test": "c44dc1661ccde758a1c158f21cf21d8511dad94a",
+    "strictDeclarationTsc": "5.8.3 exit 0 (existing exact v2-assigned-course.d.mts; not new case)",
+    "actualCatalogRuntime": "NOT RUN, complete exact source checkout unavailable; no claim of real catalog execution",
+    "liveWixHead": "DNS failure curl exit 6, HTTP 000; no PDF body"
   }
 }
