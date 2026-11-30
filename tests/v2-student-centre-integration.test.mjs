@@ -96,14 +96,17 @@ test("registered student reaches real academic ledger through actual booking and
  assert.equal((await learning.history(actor)).value.currentLevel,1);
  assert.equal((await learning.history(sibling.request())).ok,false);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
+ const beforeCheckIn=await a.client.read("learning/grant");assert.equal(beforeCheckIn.source,"fixture");assert.equal(beforeCheckIn.value.grant,null);
  const selected=await slot(a.client,robotics);
  assert.equal((await a.client.command("booking/create",selected.id,selected.version)).status,"committed");
  let state=await f.store.read(),booking=state.state.bookings[0];f.setNow(booking.startAt);
  const grant=await f.centre.command(f.admin,"admin/attendance/confirm",{requestId:randomUUID(),expectedVersion:state.version,input:{bookingId:booking.id}});assert.equal(grant.ok,true);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
- const pendingGrant=await a.client.read("learning/grant");assert.equal(pendingGrant.ok,true);assert.equal(pendingGrant.value.status,"policy-pending");assert.equal(pendingGrant.value.grant,null);
+ const pendingGrant=await a.client.read("learning/grant");assert.equal(pendingGrant.ok,true);assert.deepEqual(pendingGrant.value,{status:"policy-pending",grant:null});
+ // Start uses the staff-issued QA receipt, not a browser-supplied pre-start locator.
  assert.equal((await a.client.command("learning/start",grant.value.id,grant.version)).status,"committed");
- const activeGrant=await a.client.read("learning/grant");assert.equal(activeGrant.ok,true);assert.equal(activeGrant.value.status,"active");assert.equal(activeGrant.value.grant.id,grant.value.id);
+ const activeGrant=await a.client.read("learning/grant");assert.equal(activeGrant.ok,true);assert.equal(activeGrant.source,"fixture");assert.equal(activeGrant.value.status,"active");assert.equal(activeGrant.value.grant.id,grant.value.id);assert.equal(activeGrant.value.grant.endsAt-activeGrant.value.grant.startsAt,3600000);assert.deepEqual(Object.keys(activeGrant.value.grant).sort(),["endsAt","id","startsAt","version"]);
+ assert.equal((await sibling.client.read("learning/grant")).value.grant,null);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,true);
  for(let l=2;l<=6;l++)assert.equal((await learning.authorizeCourse(actor,l,resolveLevel)).code,"LEVEL_LOCKED");
  assert.equal((await learning.authorizeCourse(sibling.request(),1,resolveLevel)).ok,false);
@@ -121,5 +124,6 @@ test("registered student reaches real academic ledger through actual booking and
  state=await f.store.read();assert.equal(state.state.learningLedgers[0].progress.filter(p=>p.completed).length,1);assert.equal(state.state.learningLedgers[0].completedLevels.length,0);
  const revoked=await f.centre.command(f.admin,"admin/grant/revoke",{requestId:randomUUID(),expectedVersion:state.version,input:{grantId:grant.value.id,reason:"Fictional session ended"}});assert.equal(revoked.ok,true);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);assert.equal((await learning.resume(actor)).ok,false);
+ assert.equal((await a.client.read("learning/grant")).value.grant,null);
  assert.equal((await learning.history(actor)).value.quizHistory[0].score,5);
 });
