@@ -11,26 +11,27 @@ import {createStudentClient} from "../src/components/v2/student/student-api.mjs"
 import {createLearningLedger,createLearningService} from "../scripts/j12345/v2-learning-ledger.mjs";
 import {learningBoundary,isCommand,principalScope} from "../src/lib/v2/contracts.mjs";
 import {grantView} from "../src/lib/v2/read-contracts.mjs";
-import {mapAdminAction} from "../scripts/v2/backend/admin-centre.mjs";
 import {createV2LocalDispatcher} from "../scripts/v2/local-dispatcher.mjs";
+import {mapAdminAction} from "../scripts/v2/backend/admin-centre.mjs";
 // The real master dispatcher now replaces the test-only route switch.
 // Admission and provider evidence remain isolated fictional QA fixtures.
 const origin="https://isolated.example",robotics="2026-11-30_10_robotics",drone="2026-11-30_10_drone";
-const catalog={levels:Array.from({length:6},(_,i)=>({level:i+1,title:"Fictional Level "+(i+1),version:"fixture-catalog-v1",approved:true,activities:[{id:"learn"+i,mode:"learning",maxPosition:10},{id:"build"+i,mode:"building",maxPosition:10},{id:"quiz"+i,mode:"quiz",questions:Array.from({length:5},(_,j)=>({id:"q"+j,prompt:"Fictional question "+j,choices:["a","b","c","d"],correctIndex:0,explanation:"Fixture review"}))}],variants:[{id:"robot"+i,registered:true}]}))};
 const studentOps=new Set(["booking/create","booking/cancel","booking/waitlist/join","booking/waitlist/accept","learning/start"]);
+// Immutable fictional assignment for isolated QA; no real curriculum is replaced.
+const fixtureCatalog=()=>({levels:Array.from({length:6},(_,i)=>({level:i+1,title:"Fictional Level "+(i+1),version:"fixture-catalog-v1",approved:true,activities:[{id:"learn"+i,mode:"learning",maxPosition:10},{id:"build"+i,mode:"building",maxPosition:10},{id:"quiz"+i,mode:"quiz",questions:Array.from({length:5},(_,j)=>({id:"q"+j,prompt:"Fictional question "+j,choices:["a","b","c","d"],correctIndex:0,explanation:"Fixture review"}))}],variants:[{id:"robot"+i,registered:true}]}))});
 async function setup(t){
  const dir=mkdtempSync(join(tmpdir(),"bsr-student-centre-")),file=join(dir,"authority.sqlite");
  const store=openDevAuthority({file,scope:"isolated-local-test"}),other=openDevAuthority({file,scope:"isolated-local-test"});
  t.after(()=>{store.close();other.close();rmSync(dir,{recursive:true,force:true});});
- let now=Date.parse("2026-11-30T08:00:00+08:00");const clock=()=>now,proofs=new Map(),payments=new Map(),observations=new Map(),admin=new Request(origin+"/admin"),staffRequests=new WeakSet([admin]);
- const staff=req=>staffRequests.has(req)?{role:"admin",actorId:"admin",version:"admin-v1",permissions:["centre:operate"],canReadAssessments:true,canApproveFinalBuild:true}:null;
- const auth=await createLocalAuthRuntime({origin,env:{VERCEL_ENV:"preview",V2_LOCAL_AUTHORITY:"isolated-local-test",STUDENT_AUTH_SECRET:randomBytes(32).toString("hex")},store,clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},resolveParentProof:async id=>proofs.get(id),observePayment:async id=>payments.get(id),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),resolveAdmin:async()=>null,initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog})});
- const config={auth,clock,scope:"isolated-local-test",timerPolicy:"student-start",allowAdjustment:()=>true,projectGrant:grantView,resolveCentreAdminSnapshot:staff,resolveAdminSnapshot:staff,resolveVerifiedActivityEvidence:(_req,id)=>observations.get(id)};
+ let now=Date.parse("2026-11-30T08:00:00+08:00");const clock=()=>now,proofs=new Map(),payments=new Map(),admin=new Request(origin+"/admin"),adminRequests=new WeakSet([admin]),observations=new Map();
+ const adminPrincipal=req=>adminRequests.has(req)?{role:"admin",actorId:"admin",version:"admin-v1",permissions:["centre:operate"],canApproveFinalBuild:true,canReadAssessments:true}:null;
+ const auth=await createLocalAuthRuntime({origin,env:{VERCEL_ENV:"preview",V2_LOCAL_AUTHORITY:"isolated-local-test",STUDENT_AUTH_SECRET:randomBytes(32).toString("hex")},store,clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},resolveParentProof:async id=>proofs.get(id),observePayment:async id=>payments.get(id),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),resolveAdmin:async()=>null,initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:fixtureCatalog()})});
+ const config={auth,clock,scope:"isolated-local-test",timerPolicy:"student-start",allowAdjustment:()=>true,projectGrant:grantView,resolveAdmin:async req=>adminPrincipal(req),resolveCentreAdminSnapshot:adminPrincipal,resolveAdminSnapshot:adminPrincipal,resolveVerifiedActivityEvidence:(_request,id)=>observations.get(id)};
  const centre=createLocalCentreRuntime({store,...config}),second=createLocalCentreRuntime({store:other,...config});
  function session(backend){
   let cookie="",drop=false;const calls=[],journal={value:null,read(){return this.value},write(v){this.value=v}};
   const learning=createLearningService({authority:backend.authority,boundary:learningBoundary,isCommand,principalScope});
-  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre:backend,learning,clock,approveRequest:async()=>true});
+  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre:backend,learning,clock,mapAdminAction,approveRequest:async(req,op)=>!op.startsWith("admin/")||adminRequests.has(req)});
   const fetcher=async(path,init)=>{
    calls.push([path,init.method]);const headers=new Headers(init.headers);headers.set("origin",origin);headers.set("sec-fetch-site","same-origin");if(cookie)headers.set("cookie",cookie);
    const req=new Request(origin+path,{...init,headers}),op=new URL(req.url).pathname.slice("/api/v2/".length);
@@ -40,7 +41,7 @@ async function setup(t){
    return response;
   };
   const create=()=>createStudentClient(fetcher,randomUUID,journal,"isolated-fixture");
-  const apiCommand=async(op,input,expectedVersion)=>(await fetcher("/api/v2/"+op,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:randomUUID(),expectedVersion,input})})).json();
+  const apiCommand=async(op,input,expectedVersion,requestId=randomUUID())=>(await fetcher("/api/v2/"+op,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,expectedVersion,input})})).json();
   return {client:create(),reload:create,dropNext:()=>{drop=true},calls,journal,apiCommand,request:()=>new Request(origin+"/student",{headers:{cookie}})};
  }
  async function register(n,backend=centre){
@@ -48,18 +49,31 @@ async function setup(t){
   assert.equal((await auth.accounts.begin(a,a)).ok,true);
   const details={attemptId:a,fullName:"Fictional Student",dob:"2014-01-01",nickname:"Robot"+n,pin:"123456"};
   assert.equal((await auth.accounts.complete(a,details)).ok,false);
+  const unpaid=await store.read();assert.equal(unpaid.state.students.some(x=>x.id===s),false);assert.equal((unpaid.state.learningLedgers??[]).some(x=>x.studentId===s),false);
   payments.set(a,{environment:"sandbox",kind:"manual-membership",authenticated:true,state:"succeeded",refundedMinor:0,currency:"MYR",providerRef:"pay-"+n,evidenceRef:"evidence-"+n,paidAt:now,attemptId:a,studentId:s,parentId:"parent",amountMinor:36000});
-  assert.equal((await auth.accounts.reconcile(a)).ok,true);assert.equal((await auth.accounts.complete(a,details)).ok,true);
+  assert.equal((await auth.accounts.reconcile(a)).ok,true);assert.equal((await auth.accounts.complete(a,details)).ok,true);assert.equal((await auth.accounts.complete(a,details)).ok,true);
+  const enrolled=(await store.read()).state;const ledgers=enrolled.learningLedgers.filter(x=>x.studentId===s),assignments=enrolled.catalogAssignments.filter(x=>x.studentId===s);assert.equal(ledgers.length,1);assert.equal(assignments.length,1);for(const k of ["progress","quizzes","builds","completedLevels","commands","audit"])assert.deepEqual(ledgers[0][k],[]);assert.equal(assignments[0].catalog.levels.length,6);
   const f=session(backend),login=await f.client.signIn("Robot"+n,"123456");assert.equal(login.ok,true);assert.equal(login.source,"fixture");return f;
  }
+ const service=backend=>createLearningService({authority:backend.authority,boundary:learningBoundary,isCommand,principalScope});
+ const adminDispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre,learning:service(centre),clock,mapAdminAction,approveRequest:async req=>adminRequests.has(req)});
  async function adminHttp(path,command){
-  const request=new Request(origin+"/api/v2/"+path,{method:command?"POST":"GET",headers:{"sec-fetch-site":"same-origin",...(command?{origin,"content-type":"application/json"}:{})},...(command?{body:JSON.stringify(command)}:{})});
-  staffRequests.add(request);
-  const learning=createLearningService({authority:centre.authority,boundary:learningBoundary,isCommand,principalScope});
-  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre,learning,mapAdminAction,clock,approveRequest:r=>staffRequests.has(r)});
-  const response=await dispatch(request);return {status:response.status,body:await response.json()};
+  const req=new Request(origin+"/api/v2/"+path,{method:command?"POST":"GET",headers:{origin,"sec-fetch-site":"same-origin",...(command?{"Content-Type":"application/json"}:{})},...(command?{body:JSON.stringify(command)}:{})});
+  adminRequests.add(req);
+  return (await adminDispatch(req)).json();
  }
- return {store,centre,second,register,admin,adminHttp,observe:e=>{assert.ok(!observations.has(e.id));observations.set(e.id,Object.freeze({...e}));},setNow:value=>{now=value}};
+ // Independent fictional server observation, deliberately NOT derived from a
+ // browser checkpoint or completion flag. Bind to current real account, grant,
+ // attendance and assigned catalog. The actual authority validates and commits it.
+ async function observe(actor,mode){
+  const snap=await store.read(),ctx=auth.resolveSnapshot(actor,snap.state,now),id=ctx?.principal.studentId;assert.ok(id);
+  const g=snap.state.grants.find(x=>x.studentId===id&&x.state==="active"&&x.deviceBinding===ctx.deviceId&&x.startsAt<=now&&now<x.endsAt);assert.ok(g);
+  const assigned=snap.state.catalogAssignments.find(x=>x.studentId===id).catalog.levels[0],activity=assigned.activities.find(x=>x.mode===mode);assert.ok(activity);
+  const evidence={id:randomUUID(),studentId:id,level:1,activityId:activity.id,mode,contentVersion:assigned.version,grantId:g.id,attendanceId:g.attendanceId,policyVersion:"fictional-observation-v1",verified:true};
+  observations.set(evidence.id,Object.freeze(evidence));return evidence.id;
+ }
+ async function reopenHistory(actor){const reopened=openDevAuthority({file,scope:"isolated-local-test"});try{const runtime=createLocalCentreRuntime({store:reopened,...config});return await service(runtime).history(actor);}finally{reopened.close();}}
+ return {store,centre,second,register,admin,adminHttp,observe,reopenHistory,setNow:value=>{now=value},clock};
 }
 async function slot(client,id){const r=await client.read("booking/slots");assert.equal(r.ok,true);assert.equal(r.source,"fixture");const s=r.value.find(x=>x.id===id);assert.ok(s);return s;}
 test("isolated receipt mode cannot be enabled with the ordinary browser fetch",()=>{assert.throws(()=>createStudentClient(undefined,undefined,undefined,"isolated-fixture"),/INVALID_SCOPE/);});
@@ -90,29 +104,29 @@ test("actual concurrent final robotics seat and separate drone capacity; waitlis
  const other=await slot(students[0].client,drone);assert.equal(other.remaining,5);
  const s=(await f.store.read()).state;assert.equal(s.bookings.filter(x=>x.activity==="robotics").length,5);assert.equal(s.waitlist.length,1);assert.equal(s.v2Receipts.length,6);
 });
-test("registered student reaches Level 2 only through trusted fictional observation and authorized assessment",async t=>{
+async function reachQuiz(t){
  const f=await setup(t),a=await f.register(1),sibling=await f.register(2);
- // Registration itself initializes the empty server-owned ledger and fictional catalog.
- // No direct insertion of students, ledger, progress, membership, booking or grant.
+ // Enrollment is automatic and atomic with actual account completion.
+ // No student, membership, booking, grant, ledger, or progress row is seeded.
  const initial=await f.store.read(),studentId="student-1";
  assert.equal(initial.state.students.some(s=>s.id===studentId),true);
  assert.equal(initial.state.periods.some(p=>p.studentId===studentId&&p.paidPriceMinor===36000),true);
-  assert.equal(initial.state.learningLedgers.length,2);
- assert.equal(initial.state.catalogAssignments.length,2);
- for(const l of initial.state.learningLedgers){assert.equal(l.progress.length,0);assert.equal(l.completedLevels.length,0);assert.equal(l.builds.length,0);}
- assert.deepEqual(initial.state.catalogAssignments.find(a=>a.studentId===studentId).catalog,catalog);
+ assert.equal(initial.state.learningLedgers.length,2);assert.equal(initial.state.catalogAssignments.length,2);
+ assert.equal(initial.state.learningLedgers.every(x=>x.progress.length===0&&x.completedLevels.length===0),true);
  const learning=createLearningService({authority:f.centre.authority,boundary:learningBoundary,isCommand,principalScope});
  const actor=a.request(),resolveLevel=l=>Number.isInteger(l)&&l>=1&&l<=6?{level:l}:null;
  const command=(op,input,expectedVersion)=>a.apiCommand(op,input,expectedVersion);
  assert.equal((await learning.history(actor)).value.currentLevel,1);
- assert.equal((await learning.history(sibling.request())).value.currentLevel,1);
- assert.equal((await learning.history(sibling.request())).value.levels[0].completed,0);
+ const siblingInitial=await learning.history(sibling.request());assert.equal(siblingInitial.ok,true);assert.equal(siblingInitial.value.currentLevel,1);assert.deepEqual(siblingInitial.value.quizHistory,[]);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
  const beforeCheckIn=await a.client.read("learning/grant");assert.equal(beforeCheckIn.source,"fixture");assert.equal(beforeCheckIn.value.grant,null);
  const selected=await slot(a.client,robotics);
  assert.equal((await a.client.command("booking/create",selected.id,selected.version)).status,"committed");
  let state=await f.store.read(),booking=state.state.bookings[0];f.setNow(booking.startAt);
- const grant=await f.centre.command(f.admin,"admin/attendance/confirm",{requestId:randomUUID(),expectedVersion:state.version,input:{bookingId:booking.id}});assert.equal(grant.ok,true);
+ const checkInId=randomUUID(),checkIn={requestId:checkInId,expectedVersion:state.version,input:{action:"checkIn",targetId:booking.id,reason:"Fictional in-person attendance verified"}};
+ const check=await f.adminHttp("admin/command",checkIn);assert.equal(check.ok,true);assert.equal(check.source,"fixture");assert.equal(check.requestId,checkInId);assert.equal(check.value.status,"committed");assert.equal((await f.adminHttp("commands/status?operation=admin%2Fcommand&requestId="+checkInId)).value.auditRef,check.value.auditRef);
+ const attended=await f.store.read(),issued=attended.state.grants.find(x=>x.studentId===studentId);assert.ok(issued);assert.equal(attended.state.audit.find(x=>x.id===check.value.auditRef).reason,checkIn.input.reason);
+ const grant={value:{id:issued.id},version:attended.version};
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
  const pendingGrant=await a.client.read("learning/grant");assert.equal(pendingGrant.ok,true);assert.deepEqual(pendingGrant.value,{status:"policy-pending",grant:null});
  // Start uses the staff-issued QA receipt, not a browser-supplied pre-start locator.
@@ -128,44 +142,62 @@ test("registered student reaches Level 2 only through trusted fictional observat
  const quiz=await command("quiz/begin",{activityId:"quiz0"},build.version);assert.equal(quiz.ok,true);assert.equal(quiz.value.questions.length,5);assert.equal(quiz.value.questions.some(q=>Object.hasOwn(q,"correctIndex")),false);
  const answers=Object.fromEntries(quiz.value.questions.map(q=>[q.id,0]));
  const result=await command("quiz/submit",{attemptId:quiz.value.id,answers},quiz.value.version);assert.equal(result.ok,true);assert.equal(result.value.result.correctCount,5);
- // Checkpoints and quiz success do not establish trusted activity completion.
+ // A checkpoint is not proof of completion. Missing server observations still deny access.
  assert.equal((await learning.recordVerifiedActivity(actor,"unissued-evidence",result.version)).ok,false);
  assert.equal((await command("final-build/begin",{level:1},result.version)).code,"LEVEL_LOCKED");
  const history=await learning.history(actor);assert.equal(history.value.currentLevel,1);assert.equal(history.value.levels[0].completed,1);assert.equal(history.value.quizHistory[0].score,5);assert.equal(history.value.buildHistory.length,0);assert.equal(history.value.resume.length,2);
- state=await f.store.read();assert.equal(state.state.learningLedgers[0].progress.filter(p=>p.completed).length,1);assert.equal(state.state.learningLedgers[0].completedLevels.length,0);
- // Only a fictional server-owned observer may create QA evidence, not an HTTP command.
- const att=state.state.attendance.find(x=>x.id===state.state.grants.find(g=>g.id===grant.value.id).attendanceId);
- assert.ok(att);
- const evidence=(id,mode,activityId)=>({id,studentId,level:1,activityId,mode,contentVersion:"fixture-catalog-v1",grantId:grant.value.id,attendanceId:att.id,policyVersion:"fictional-observation-v1",verified:true});
- f.observe(evidence("observed-learn","learning","learn0"));
- const observedLearn=await learning.recordVerifiedActivity(actor,"observed-learn",result.version);
- assert.equal(observedLearn.ok,true);
- assert.equal((await command("final-build/begin",{level:1},observedLearn.value.version)).code,"LEVEL_LOCKED");
- f.observe(evidence("observed-build","building","build0"));
- const observedBuild=await learning.recordVerifiedActivity(actor,"observed-build",observedLearn.value.version);
- assert.equal(observedBuild.ok,true);
- const buildAttempt=await command("final-build/begin",{level:1},observedBuild.value.version);
- assert.equal(buildAttempt.ok,true);assert.equal(buildAttempt.value.deadlineAt-buildAttempt.value.startedAt,900000);
- const submitted=await command("final-build/submit",{attemptId:buildAttempt.value.id},buildAttempt.value.version);
- assert.equal(submitted.ok,true);
- assert.equal((await learning.history(actor)).value.currentLevel,1);
- assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).code,"LEVEL_LOCKED");
- const assessment=await f.adminHttp("admin/module/assessments");assert.equal(assessment.status,200);assert.equal(assessment.body.source,"fixture");
- const row=assessment.body.value.rows.find(x=>x.id===submitted.value.id);assert.ok(row);assert.equal(row.version,submitted.value.version);
- const decision={requestId:randomUUID(),expectedVersion:row.version,input:{action:"pass",targetId:row.id,reason:"Fictional inspected build"}};
- const assessed=await f.adminHttp("admin/command",decision);assert.equal(assessed.status,200);assert.equal(assessed.body.value.status,"committed");
- const receipt=await f.adminHttp("commands/status?operation=admin/command&requestId="+decision.requestId);
- assert.equal(receipt.status,200);assert.deepEqual(receipt.body.value,assessed.body.value);
- assert.equal((await learning.history(actor)).value.currentLevel,2);
- assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).ok,true);
- assert.equal((await learning.history(sibling.request())).value.currentLevel,1);
- assert.equal((await learning.authorizeCourse(actor,3,resolveLevel)).code,"LEVEL_LOCKED");
- state=await f.store.read();assert.equal(state.state.verifiedActivityEvidence.length,2);
- assert.equal(state.state.learningLedgers.find(x=>x.studentId===studentId).completedLevels.length,1);
- const persisted=await f.second.authority.run(actor,"history",c=>({result:{ok:true,value:c.ledger.completedLevels.map(x=>x.level)}}));
- assert.deepEqual(persisted.result.value,[1]);
- const revoked=await f.centre.command(f.admin,"admin/grant/revoke",{requestId:randomUUID(),expectedVersion:state.version,input:{grantId:grant.value.id,reason:"Fictional session ended"}});assert.equal(revoked.ok,true);
+ state=await f.store.read();const own=state.state.learningLedgers.find(x=>x.studentId===studentId);assert.equal(own.progress.filter(p=>p.completed).length,1);assert.equal(own.completedLevels.length,0);
+ return {f,a,sibling,studentId,learning,actor,resolveLevel,command,grant,version:result.version};
+}
+async function endSession({f,a,learning,actor,resolveLevel,grant}){
+ const state=await f.store.read();const revoked=await f.adminHttp("admin/command",{requestId:randomUUID(),expectedVersion:state.version,input:{action:"terminate",targetId:grant.value.id,reason:"Fictional session ended"}});assert.equal(revoked.ok,true);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);assert.equal((await learning.resume(actor)).ok,false);
  assert.equal((await a.client.read("learning/grant")).value.grant,null);
  assert.equal((await learning.history(actor)).value.quizHistory[0].score,5);
+}
+test("registered student reaches real academic ledger through actual booking and attendance; incomplete evidence cannot unlock Final Build",async t=>{await endSession(await reachQuiz(t));});
+test("continuous registration to Level 2 uses automatic enrollment, trusted completion, failed inspection and authorized pass",async t=>{
+ const journey=await reachQuiz(t),{f,a,sibling,studentId,learning,actor,resolveLevel,command,grant}=journey;
+ let version=journey.version;
+ const learnId=await f.observe(actor,"learning");
+ assert.equal((await a.apiCommand("internal/verified-activity",{evidenceId:learnId},version)).ok,false);
+ assert.equal((await learning.recordVerifiedActivity(sibling.request(),learnId,version)).ok,false);
+ const learned=await learning.recordVerifiedActivity(actor,learnId,version);assert.equal(learned.ok,true);version=learned.value.version;
+ assert.equal((await learning.recordVerifiedActivity(actor,learnId,version)).ok,true);
+ assert.equal((await command("final-build/begin",{level:1},version)).code,"LEVEL_LOCKED");
+ const buildId=await f.observe(actor,"building"),built=await learning.recordVerifiedActivity(actor,buildId,version);assert.equal(built.ok,true);version=built.value.version;
+ const afterEvidence=await f.store.read();assert.equal(afterEvidence.state.verifiedActivityEvidence.length,2);
+ assert.deepEqual(new Set(afterEvidence.state.verifiedActivityEvidence.map(e=>e.id)),new Set([learnId,buildId]));
+ assert.equal(afterEvidence.state.learningLedgers.find(x=>x.studentId===studentId).progress.filter(x=>x.completed).length,3);
+ assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).code,"LEVEL_LOCKED");
+ async function submitBuild(ledgerVersion){
+  const begun=await command("final-build/begin",{level:1},ledgerVersion);assert.equal(begun.ok,true);assert.equal(begun.source,"fixture");assert.equal(begun.value.deadlineAt-begun.value.startedAt,900000);
+  f.setNow(f.clock()+60000);
+  const submitted=await command("final-build/submit",{attemptId:begun.value.id},begun.value.version);assert.equal(submitted.ok,true);assert.equal(submitted.value.state,"awaiting-inspection");
+  assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).code,"LEVEL_LOCKED");
+  return submitted;
+ }
+ async function assess(submitted,decision){
+  const assessment=await f.adminHttp("admin/module/assessments");assert.equal(assessment.ok,true);assert.equal(assessment.source,"fixture");
+  const row=assessment.value.rows.find(x=>x.id===submitted.value.id);assert.ok(row);assert.equal(row.version,submitted.value.version);assert.deepEqual(row.allowedActions,["pass","fail"]);
+  const requestId=randomUUID(),input={action:decision,targetId:row.id,reason:"Fictional physical inspection: "+decision};
+  assert.equal((await a.apiCommand("admin/command",input,row.version,requestId)).ok,false);
+  const adminCommand={requestId,expectedVersion:row.version,input};
+  const receipt=await f.adminHttp("admin/command",adminCommand);assert.equal(receipt.ok,true);assert.equal(receipt.requestId,requestId);assert.equal(receipt.source,"fixture");assert.equal(receipt.value.status,"committed");
+  const replay=await f.adminHttp("admin/command",adminCommand);assert.deepEqual(replay.value,receipt.value);
+  const status=await f.adminHttp("commands/status?operation=admin%2Fcommand&requestId="+requestId);assert.deepEqual(status.value,receipt.value);
+  const snap=await f.store.read(),audit=snap.state.audit.filter(x=>x.id===receipt.value.auditRef);assert.equal(audit.length,1);assert.equal(audit[0].actorId,"admin");assert.equal(audit[0].targetId,row.id);
+  assert.equal((await f.centre.commandStatus(actor,"admin/command",requestId)).status,"unconfirmed");
+  return receipt;
+ }
+ const failedAttempt=await submitBuild(version);await assess(failedAttempt,"fail");
+ const afterFail=await learning.history(actor);assert.equal(afterFail.value.currentLevel,1);assert.equal(afterFail.value.buildHistory[0].state,"failed");assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).code,"LEVEL_LOCKED");
+ const ready=await learning.resume(actor);assert.equal(ready.ok,true);
+ const passedAttempt=await submitBuild(ready.value.version);await assess(passedAttempt,"pass");
+ const final=await learning.history(actor);assert.equal(final.value.currentLevel,2);assert.equal(final.value.levels[0].status,"complete");assert.equal(final.value.levels[1].status,"unlocked");assert.equal(final.value.completedRobots.length,1);assert.equal(final.value.buildHistory.length,2);assert.equal(final.value.quizHistory[0].score,5);
+ assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).ok,true);for(let l=3;l<=6;l++)assert.equal((await learning.authorizeCourse(actor,l,resolveLevel)).code,"LEVEL_LOCKED");
+ const siblingHistory=await learning.history(sibling.request());assert.equal(siblingHistory.value.currentLevel,1);assert.deepEqual(siblingHistory.value.buildHistory,[]);
+ const persisted=await f.reopenHistory(actor);assert.deepEqual(persisted.value,final.value);
+ await endSession(journey);
+ assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).ok,false);assert.equal((await learning.history(actor)).value.currentLevel,2);
 });
