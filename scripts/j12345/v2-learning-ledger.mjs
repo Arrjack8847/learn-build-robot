@@ -153,8 +153,12 @@ export function createLearningService({authority,boundary,isCommand,principalSco
     }result=ok(safeBuild(a));
    }
    s.version=version();result.version=s.version;
+   // Student command receipt and audit are committed in the same ledger CAS.
+   // Admin inspection keeps the centre authority's existing outer audit receipt.
+   const auditRef=admin?null:version();
+   if(!admin){if(s.audit.some(a=>a.auditRef===auditRef))return {result:fail("UNAVAILABLE")};result.auditRef=auditRef;}
    s.commands.push({scope,role:p.role,op,requestId:cmd.requestId,fingerprint,result:clone(result)});
-   s.audit.push({scope,role:p.role,op,requestId:cmd.requestId,at:c.now});
+   s.audit.push({scope,role:p.role,op,requestId:cmd.requestId,at:c.now,...(admin?{}:{auditRef,version:s.version})});
    return {result,ledger:s};
   },op==="admin/final-build/decide"?{attemptId:cmd.input.attemptId}:null);
  }
@@ -189,5 +193,20 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    return {result:readOk(c,{validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now,...(course?{course}:{})})};
   });
  }
- return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
+ // Read-only recovery uses the existing same-student history fence, not command replay.
+ // Missing, legacy, ambiguous or unfenced evidence is never proof of non-commit.
+ async function commandStatus(actor,operation,requestId){
+  const unconfirmed={status:"unconfirmed"};
+  if(!token(requestId)||requestId==="absent"||!(Object.hasOwn(keys,operation)&&operation!=="admin/final-build/decide"||operation==="quiz/checkpoint"))return unconfirmed;
+  const result=await run(actor,"history",c=>{
+   const p=principalScope(c.principal,"student"),s=c.ledger;
+   if(!validContext(c)||p?.studentId!==s.studentId)return {result:fail("FORBIDDEN")};
+   const matches=x=>x.scope===p.studentId&&x.role==="student"&&x.op===operation&&x.requestId===requestId;
+   const receipts=s.commands.filter(matches),audits=s.audit.filter(matches),r=receipts[0]?.result,a=audits[0];
+   if(receipts.length!==1||audits.length!==1||r?.ok!==true||!token(r.version)||r.version==="absent"||!token(r.auditRef)||r.auditRef==="absent"||a.auditRef!==r.auditRef||a.version!==r.version||!integer(a.at)||a.at>c.now||s.audit.filter(x=>x.auditRef===r.auditRef).length!==1)return {result:ok(unconfirmed)};
+   return {result:ok({status:"committed",version:r.version,auditRef:r.auditRef})};
+  });
+  return result?.ok===true&&result.value?.status==="committed"?result.value:unconfirmed;
+ }
+ return {command,commandStatus,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
 }
