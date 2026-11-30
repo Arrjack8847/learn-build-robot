@@ -56,6 +56,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
   if(actionLock.current||signingOut.current||client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
   actionLock.current=true;setNotice("");
   try{const result=await client.command(operation,id,version);if(result.status!=="committed"){setNotice(result.status==="conflict"?"Availability changed. Refresh before trying again.":"Request not confirmed. Check status before any further changes.");throw Error(result.status);}await refresh();}
+  catch(error){if(client.journalState()!=="ready")setNotice("Request recovery required. Changes remain locked until the server confirms status.");throw error;}
   finally{actionLock.current=false;}
  }
  async function reconcile(){

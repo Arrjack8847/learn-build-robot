@@ -35,6 +35,8 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   }catch{journalFault=true;return false;}
  }
  function settle(requestId){
+  // A late receipt for an older command cannot clear a newer recovery record.
+  if(!pending.has(requestId)||journalState()!=="pending")return false;
   if(!persist(null))return false;
   pending.delete(requestId);
   return true;
