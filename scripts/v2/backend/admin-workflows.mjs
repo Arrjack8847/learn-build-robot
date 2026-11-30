@@ -56,7 +56,7 @@ export function createAdminWorkflows({store,clock=Date.now,resolveAdminSnapshot,
    if(a==='publish'&&m==='memberships'){
     const ps=s.periods.filter(q=>q.id===d.payload.periodId);if(ps.length!==1||ps[0].status!=='paid'||!stamp(ps[0].startAt)||d.payload.endAtExclusive<=ps[0].startAt||s.periods.some(q=>q.id!==ps[0].id&&q.studentId===ps[0].studentId&&q.startAt<d.payload.endAtExclusive&&ps[0].startAt<q.endAtExclusive))return fail('CONFLICT');
     // Do not change paid price or permit an active/authorized grant to outlive the changed period.
-    if(s.grants.some(g=>g.periodId===ps[0].id&&['active','authorized'].includes(g.state)))return fail('POLICY_PENDING');
+    if(s.grants.some(g=>g.periodId===ps[0].id&&['active','authorized'].includes(g.state))||(s.bookings??[]).some(b=>b.periodId===ps[0].id&&b.status==='booked'&&b.endAt>d.payload.endAtExclusive))return fail('POLICY_PENDING');
     ps[0].endAtExclusive=d.payload.endAtExclusive;
    }
    if(a==='publish'&&m==='violations'){
@@ -76,5 +76,13 @@ export function createAdminWorkflows({store,clock=Date.now,resolveAdminSnapshot,
   if(!token(id))return {status:'unconfirmed'};
   try{const snap=await store.read(),p=principal(request,snap.state,clock());if(p?.role!=='admin'||!token(p.actorId))return {status:'unconfirmed'};const q=hits(snap.state,p,id);if(q.length!==1||!verified(snap.state,p,q[0])||!permit(p,q[0].module,q[0].transition))return {status:'unconfirmed'};const live=await store.read();return live.version===snap.version&&same(p,principal(request,live.state,clock()),q[0].module,q[0].transition)?{status:'committed',version:q[0].reply.version,auditRef:q[0].auditRef}:{status:'unconfirmed'};}catch{return {status:'unconfirmed'};}
  }
- return {command,status};
+ async function history(request,module){
+  if(!modules.includes(module))return fail('INVALID_INPUT');
+  try{const snap=await store.read(),p=principal(request,snap.state,clock());if(!permit(p,module,'history')||(['memberships','violations'].includes(module)&&!permit(p,module,'individual')))return fail('FORBIDDEN');
+   const live=await store.read(),now=clock(),fresh=principal(request,live.state,now);if(!same(p,fresh,module,'history')||(['memberships','violations'].includes(module)&&!permit(fresh,module,'individual')))return fail('FORBIDDEN');if(snap.version!==live.version)return fail('CONFLICT');
+   const rows=(live.state.adminRevisions??[]).filter(d=>d.module===module);if(rows.length>100||new Set(rows.map(d=>d.id)).size!==rows.length||rows.some(d=>!token(d.id)||!token(d.targetId)||!stamp(d.at)||!['draft','reviewed','published'].includes(d.status)))return fail('UNAVAILABLE');
+   return {ok:true,version:live.version,value:{module,rows:rows.map(d=>({id:d.id,targetId:d.targetId,status:d.status,at:d.at,previousId:d.previousId})),cursor:null}};
+  }catch{return fail('UNAVAILABLE');}
+ }
+ return {command,status,history};
 }
