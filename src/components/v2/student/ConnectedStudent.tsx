@@ -91,7 +91,9 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic}
   const supplement=combineReads(before,null,grantReply);
   if(!supplement?.grant||supplement.grantStatus!=="active"||after.serverNow>=supplement.grant.endsAt)throw Error("GRANT_EXPIRED");
   view.grant=supplement.grantStatus;
-  return {history:null,resume:projectAcademicResume(reply,before.source,view,requestedLevel,supplement.grant.endsAt)};
+  const n=projectAcademicResume(reply,before.source,view,requestedLevel,supplement.grant.endsAt);
+  if(!n||n.endsAt<=after.serverNow)throw Error("GRANT_EXPIRED");
+  return {history:null,resume:{...n,references:n.references.filter(ref=>ref.deadlineAt>after.serverNow)}};
  }
  const academicActions:AcademicActions|undefined=academic?{
   history:async signal=>{const h=(await academicSnapshot(signal)).history;if(!h)throw Error("UNAVAILABLE");return h;},
@@ -149,7 +151,7 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
 
 // Entry phase is selected by the master-owned protected parent route, never by query parameters.
 export function ProtectedParentAccount({phase,attemptId,onboarding,recovery}:{phase:"verify"|"registration"|"recovery";attemptId:string;onboarding:OnboardingAdapter;recovery?:{view:RecoveryView|null;expectedProofId:string;recover?:(input:{proofId:string;pin:string})=>Promise<void>;checkStatus?:()=>Promise<void>}}){
- if(!attemptId||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId))return <p role="status">Parent account authorization is unavailable.</p>;
+ if(!attemptId||attemptId==="absent"||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId)||!["verify","registration","recovery"].includes(phase))return <p role="status">Parent account authorization is unavailable.</p>;
  if(phase==="verify")return <Onboarding attempt={null} principalAttemptId={attemptId} adapter={onboarding}/>;
  if(phase==="recovery")return recovery?<ParentPinRecovery {...recovery}/>:<p role="status">Verified parent recovery is unavailable.</p>;
  return <ConnectedRegistrationStatus expectedAttemptId={attemptId} onboarding={onboarding}/>;

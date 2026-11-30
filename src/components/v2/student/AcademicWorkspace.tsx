@@ -19,14 +19,14 @@ type Level={level:number;title:string;status:string};
 const btn="min-h-11 rounded-xl border border-sky-200 px-3 py-2 font-bold text-sky-800 disabled:opacity-40";
 export function AcademicWorkspace({levels,currentLevel,active,actions}:{levels:Level[];currentLevel:number;active:boolean;actions:AcademicActions}){
  const [selected,setSelected]=useState(currentLevel),[resume,setResume]=useState<AcademicResume|null>(null),[history,setHistory]=useState<AcademicHistory|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const request=useRef<AbortController|null>(null),serial=useRef(0);
+ const request=useRef<AbortController|null>(null),serial=useRef(0),running=useRef(false);
  useEffect(()=>()=>{serial.current++;request.current?.abort();},[]);
- useEffect(()=>{if(!active){serial.current++;request.current?.abort();setResume(null);setBusy(false);}},[active]);
+ useEffect(()=>{if(!active){serial.current++;request.current?.abort();setResume(null);running.current=false;setBusy(false);}},[active]);
  const validLevel=levels.some(l=>l.level===selected&&l.level<=currentLevel&&l.status!=="locked");
  async function run(fn:(signal:AbortSignal)=>Promise<void>){
-  if(request.current&&!request.current.signal.aborted&&busy)return;
+  if(running.current)return;running.current=true;
   const n=++serial.current;request.current?.abort();const c=new AbortController();request.current=c;setBusy(true);setMessage("");
-  try{await fn(c.signal);}catch(e){if(n===serial.current&&!c.signal.aborted)setMessage(accountError(e instanceof Error?e.message:undefined));}finally{if(n===serial.current&&!c.signal.aborted)setBusy(false);}
+  try{await fn(c.signal);}catch(e){if(n===serial.current&&!c.signal.aborted)setMessage(accountError(e instanceof Error?e.message:undefined));}finally{if(n===serial.current){running.current=false;if(!c.signal.aborted)setBusy(false);}}
  }
  function load(level:number){setSelected(level);setResume(null);void run(async signal=>{const r=await actions.resume(level,signal);if(!signal.aborted)setResume(r);});}
  const nav=active&&validLevel&&resume?.level===selected?resume:null;
