@@ -61,7 +61,7 @@ export function createRegisteredPdfResolver(inventory){
   const rows=docs.filter(d=>d.source===url);
   if(rows.length!==1)return null;
   const d=rows[0];
-  if(d.kind!=="project"||!d.projects.length||!d.projects.every(token)||(!d.projects.includes(projectId)&&!d.projects.includes(variantId)))return null;
+  if(d.kind!=="course"||!d.projects.length||!d.projects.every(token)||(!d.projects.includes(projectId)&&!d.projects.includes(variantId)))return null;
   return "/api/dev/j5/pdf/"+d.id;
  };
 }
