@@ -14,6 +14,8 @@ import {randomUUID,randomInt} from "node:crypto";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=code=>({ok:false,code});
 const ok=value=>({ok:true,value});
+// Carry the version and clock from the same fenced snapshot, not a later read.
+const readOk=(context,value)=>({...ok(value),version:context.ledger.version,serverNow:context.now});
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const level=x=>Number.isInteger(x)&&x>=1&&x<=6;
@@ -156,9 +158,9 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    mark(s,a,l,cat,c.now,e.id);s.version=version();s.audit.push({op:"internal/verified-activity",evidenceId:e.id,at:c.now});return {result:ok({completed:true,version:s.version}),ledger:s};
   },{evidenceId});
  }
- async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?ok(projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
- async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?ok(safeQuiz(a)):fail("CONTENT_UNAVAILABLE")};});}
- async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})};});}
+ async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?readOk(c,projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
+ async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?readOk(c,safeQuiz(a)):fail("CONTENT_UNAVAILABLE")};});}
+ async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:readOk(c,{version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})};});}
  // Existing course route and PDF transport consume this decision, never a browser clock.
  async function authorizeCourse(actor,resource,resolveResource){
   return run(actor,"course/read",c=>{
@@ -168,7 +170,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(!route||!level(route.level)||route.level>current(c.ledger))return {result:fail("LEVEL_LOCKED")};
    const cat=requirements(c.catalog,route.level);
    if(!cat)return {result:fail("CONTENT_UNAVAILABLE")};
-   return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
+   return {result:readOk(c,{validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
   });
  }
  return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
