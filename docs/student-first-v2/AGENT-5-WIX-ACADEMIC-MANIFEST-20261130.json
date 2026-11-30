@@ -3,7 +3,7 @@
   "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
   "sourceRepository": "Arrjack8847/learn-build-robot",
   "featureBranch": "feature/v2-learning",
-  "featureCommit": "6584ecba28a1fbe5b46ba03d4843c9abd2814da2",
+  "featureCommit": "ee7941a7922e6f77f3124da48292578f596f8861",
   "base": {
     "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
     "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
@@ -67,8 +67,8 @@
     },
     {
       "path": "src/components/v2/learning/V2FinalBuild.tsx",
-      "sha": "3fd9fc0c12ca8f99ccc573e71b267e968f82a1c8",
-      "bytes": 4193,
+      "sha": "f06f7e83ecd387917a8db11d63da3887927adcf5",
+      "bytes": 5490,
       "mode": "100644",
       "baseSha": "1d31a1574b4601c110241fde17c2e11ceffdb4a8"
     },
@@ -148,6 +148,41 @@
       "bytes": 1259,
       "mode": "100644",
       "baseSha": null
+    },
+    {
+      "path": "scripts/j12345/v2-wix-head-availability.mjs",
+      "sha": "a56266589e170704f0e89aa60269ffb070b7a2d7",
+      "bytes": 3271,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-wix-head-availability.test.mjs",
+      "sha": "889ff3d2b8dc9e6f2999577ec68cbdaaebde2e2f",
+      "bytes": 2909,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "scripts/j12345/v2-runtime-catalog-check.mjs",
+      "sha": "bed4e3bd44b8ce6fb415125742d4c208dc8093cf",
+      "bytes": 3408,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-learning-real-catalog.test.mjs",
+      "sha": "357014cdf5715b7ae4d79ae7de761b951dd0d929",
+      "bytes": 995,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-runtime-catalog-check.test.mjs",
+      "sha": "a870bd74c301ae8c4f987515290ac430dfab7c2c",
+      "bytes": 2057,
+      "mode": "100644",
+      "baseSha": null
     }
   ],
   "unchangedIdenticalFiles": [
@@ -161,9 +196,9 @@
     "tests/v2-wix-pdf-http.test.mjs"
   ],
   "projected": {
-    "includedFiles": 1615,
-    "includedBytes": 72889827,
-    "marginUnder100MiB": 31967773,
+    "includedFiles": 1620,
+    "includedBytes": 72903764,
+    "marginUnder100MiB": 31953836,
     "excludesThisOverlayManifestItself": true
   },
   "excludedHistoricalDocuments": {
@@ -648,7 +683,7 @@
     "learning/quiz-review",
     "learning/course-access"
   ],
-  "remaining": "Actual merged TypeScript catalog runtime, private authenticated mount, fresh document read route, browser CSP for Wix image origin, full TypeScript/build/regression and dependency closure must be verified by master after #258 independent review. Do not serve legacy public catalog bundles as protected content; bearerless Wix URLs remain independently shareable. No PDF fetch, deployment or Terminal dispatch.",
+  "remaining": "Master must run actual real-catalog gate from merged source, full TypeScript/build and protected route/browser integration; detailed quiz review UI callback not present in Agent 2 checkpoint; verify current attempt/level/grant/registry before each Wix reference action. Live availability checker requires separate authorized network execution using HEAD only. No PDF fetch, production deployment or Terminal dispatch.",
   "authorizationFenceVerification": {
     "node": "22.16.0",
     "pass": 10,
@@ -656,5 +691,26 @@
     "skip": 0,
     "tapSha256": "5b6053f53a552b91c19e910c0b658614b020b12ea67e36bc24cdc9308767f9ff",
     "scope": "Native exact shared fence and feature-only redirect fixture tests; redirect remains excluded from master overlay; four new distinct cases, six existing rerun; no live provider or full runtime verification."
+  },
+  "finalApplicationVerification": {
+    "node": "22.16.0",
+    "headChecker": {
+      "pass": 4,
+      "fail": 0,
+      "skip": 0,
+      "tapSha256": "b3a2053cbfa1beac241b74a98600c7d5e2d36ff5f94519bf097dd1e88a77b424",
+      "liveSample": "DNS_FAILURE_UNCONFIRMED",
+      "mode": "explicit operator-only HEAD; never GET or follow redirects; no PDF bytes"
+    },
+    "catalogChecker": {
+      "pass": 2,
+      "fail": 0,
+      "skip": 0,
+      "tapSha256": "1df2a41aae4c86c7a4ae06de99b8997ec11999da9567c861ca20664ce667562f",
+      "realCatalogGate": "NOT_RUN_FULL_CHECKOUT_DNS_FAILURE",
+      "note": "source-only native TS transform is experimental; separate full tsc/build required"
+    },
+    "finalBuild": "requires fresh callback; actual TSX/browser verification pending",
+    "retainAll44STL": true
   }
 }
