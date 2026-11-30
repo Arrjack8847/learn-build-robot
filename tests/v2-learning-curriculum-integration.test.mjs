@@ -74,3 +74,13 @@ test("canonical academic read adapter forwards original Request and rejects ambi
  assert.equal((await read(new Request(base+"learning/history"),"learning/resume")).code,"INVALID_INPUT");
  assert.equal(calls.length,n);
 });
+
+test("Wix document disclosure extends only canonical course-access with exact document and project selectors",async()=>{
+ const {createAcademicReadBinding}=await import("../scripts/j12345/v2-learning-bindings.mjs");
+ const calls=[],deny=()=>{throw Error("unexpected service")},result={ok:true,version:"v1",serverNow:10,value:{url:"https://fe3fa828-9f74-45e8-97f7-8d00cbb7fba0.usrfiles.com/ugd/robot_a.pdf",validUntil:100,serverNow:10}};
+ const read=createAcademicReadBinding({learning:{history:deny,resume:deny,quizReview:deny},authorizeCourse:deny,wixLink:(...args)=>{calls.push(args);return result;}});
+ const op="learning/course-access",base="https://fixture.invalid/api/v2/"+op,req=new Request(base+"?documentId=pdf-0001&path=%2Fprojects%2Frobot-one");
+ assert.equal(await read(req,op),result);assert.deepEqual(calls[0],[req,"pdf-0001","/projects/robot-one"]);
+ for(const q of ["?documentId=pdf-0001&path=%2Fprojects%2Frobot-one&studentId=other","?documentId=pdf-0001&documentId=pdf-0002&path=%2Fprojects%2Frobot-one","?documentId=pdf-0001&path=%2Fpractical%2Frobot-one","?documentId=bad&path=%2Fprojects%2Frobot-one"])assert.equal((await read(new Request(base+q),op)).code,"INVALID_INPUT");
+ assert.equal(calls.length,1);
+});
