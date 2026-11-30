@@ -5,7 +5,7 @@ const now=1000000,principal={role:"student",studentId:"fixture-a"},membership={i
 const input={principal,membership,grant,deviceId:"device-a",now,level:1,unlockedLevel:1};
 const access=authorizeLearning(input),bank=Array.from({length:8},(_,i)=>({id:"q"+i,prompt:"Question "+i,choices:["a","b","c","d"],correctIndex:0,explanation:"Explanation",privateRef:"internal"}));
 const variants=[{id:"robot-1",level:1,registered:true},{id:"robot-2",level:1,registered:true}];
-const begin=()=>beginFinalBuild({access,variants,level:1,now,attemptId:"attempt-a"},n=>n-1).attempt;
+const begin=()=>beginFinalBuild({access,variants,level:1,now,attemptId:"attempt-a",prerequisitesVerified:true},n=>n-1).attempt;
 const submit=(attempt=begin(),at=now+100)=>submitFinalBuild({access,attempt,now:at,expectedVersion:1});
 const admin={role:"admin",actorId:"staff-fixture",canApproveFinalBuild:true};
 const approve=(attempt=submit().attempt,decision="pass",p=admin)=>approveFinalBuild({principal:p,attempt,expectedVersion:2,decision,now:now+200});
@@ -37,8 +37,10 @@ test("checkpoint is scoped to student, resource and version and never regresses"
  assert.equal(checkpoint(access,record,{...change,position:11}).ok,false);
 });
 test("Final Build selects only registered variant and uses authoritative 15 minute deadline",()=>{
+ assert.equal(beginFinalBuild({access,variants,level:1,now,attemptId:"a"}).code,"PREREQUISITES_REQUIRED");
+ assert.equal(beginFinalBuild({access,variants,level:2,now,attemptId:"a",prerequisitesVerified:true}).code,"FORBIDDEN");
  const a=begin();assert.equal(a.variantId,"robot-2");assert.equal(a.deadlineAt,now+FINAL_BUILD_MS);
- assert.equal(beginFinalBuild({access,variants:[{...variants[0],registered:false}],level:1,now,attemptId:"a"}).ok,false);
+ assert.equal(beginFinalBuild({access,variants:[{...variants[0],registered:false}],level:1,now,attemptId:"a",prerequisitesVerified:true}).ok,false);
  assert.equal(submit(a,now+FINAL_BUILD_MS+1).code,"TIME_EXPIRED");
  assert.equal(submit({...a,deadlineAt:a.deadlineAt+1}).code,"TIME_EXPIRED");
  assert.equal(submit(a,now+FINAL_BUILD_MS).attempt.state,"awaiting-inspection");
