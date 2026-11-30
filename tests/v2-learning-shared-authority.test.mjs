@@ -7,6 +7,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {openDevAuthority} from "../scripts/v2/backend/dev-authority.mjs";
 import {createAssessmentAuthority} from "../scripts/v2/backend/assessment-authority.mjs";
+import {createLocalCentreRuntime} from "../scripts/v2/backend/centre-runtime.mjs";
+import {createV2LocalDispatcher} from "../scripts/v2/local-dispatcher.mjs";
 import {learningBoundary,isCommand,principalScope} from "../src/lib/v2/contracts.mjs";
 import {createLearningLedger,createLearningService} from "../scripts/j12345/v2-learning-ledger.mjs";
 const catalog={levels:Array.from({length:6},(_,i)=>({level:i+1,title:"Level "+(i+1),version:"content-v1",approved:true,activities:[{id:"learn"+i,mode:"learning",maxPosition:10},{id:"build"+i,mode:"building",maxPosition:10},{id:"quiz"+i,mode:"quiz",questions:Array.from({length:5},(_,j)=>({id:"q"+j,prompt:"Question "+j,choices:["a","b","c","d"],correctIndex:0,explanation:"Review"}))}],variants:[{id:"robot"+i,registered:true}]}))};
@@ -41,7 +43,20 @@ async function fixture(t,{canonicalAdmin=false}={}){
  const version=async()=> (await db.read()).state.learningLedgers[0].version;
  const cmd=async(op,input,expectedVersion,actor="student",requestId="req"+(++seq))=>svc().command(actor,op,{requestId,expectedVersion:expectedVersion??await version(),input});
  const evidence=async(mode)=>{const evidenceId="evidence-"+mode;await write(db,s=>{s.fixtureEvidence={id:evidenceId,studentId:"student-a",activityId:mode==="learning"?"learn0":"build0",level:1,contentVersion:"content-v1",mode,verified:true};});return svc().recordVerifiedActivity("student",evidenceId,await version());};
- return {svc,cmd,evidence,version,adminRead:actor=>adminAuthority().read(actor),adminStatus:(actor,requestId)=>adminAuthority().commandStatus(actor,requestId),reopen:()=>{db.close();db=open();},unknown:()=>{unknown=true;},after:f=>{afterRead=f;},revoke:()=>write(other,s=>{s.grants[0].state="revoked";s.grants[0].version="g2";}),expire:()=>{now=8000000;}};
+ // Test-only actor binding: no browser header, cookie or body can select staff.
+ const adminHttp=async(actor,path,command)=>{
+  const origin="https://isolated.example",actors=new WeakMap();
+  const req=new Request(origin+"/api/v2/"+path,{method:command?"POST":"GET",headers:{"sec-fetch-site":"same-origin",...(command?{origin,"content-type":"application/json"}:{})},...(command?{body:JSON.stringify(command)}:{})});
+  if(actor!==null)actors.set(req,actor);
+  const auth={handle:async()=>{throw Error("Unexpected auth route");}};
+  const centre=createLocalCentreRuntime({store:db,auth,scope:"isolated-local-test",clock:()=>now,resolveAdminSnapshot:r=>actors.get(r)==="staff"?{role:"admin",actorId:"staff",version:"admin-v1",canReadAssessments:true,canApproveFinalBuild:true}:null});
+  const learning=createLearningService({authority:centre.authority,boundary:learningBoundary,isCommand,principalScope,newId:()=>"id"+(++seq),pick:()=>0});
+  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre,learning,clock:()=>now,approveRequest:async r=>actors.has(r)});
+  const response=await dispatch(req);
+  assert.equal(response.headers.get("cache-control"),"private, no-store");
+  return {status:response.status,body:await response.json()};
+ };
+ return {svc,cmd,evidence,version,adminHttp,adminRead:actor=>adminAuthority().read(actor),adminStatus:(actor,requestId)=>adminAuthority().commandStatus(actor,requestId),reopen:()=>{db.close();db=open();},unknown:()=>{unknown=true;},after:f=>{afterRead=f;},revoke:()=>write(other,s=>{s.grants[0].state="revoked";s.grants[0].version="g2";}),expire:()=>{now=8000000;}};
 }
 test("shared SQLite authority persists checkpoint, answer, result, inspection and level unlock across reopen",async t=>{
  const f=await fixture(t);assert.equal((await f.cmd("learning/checkpoint",{resourceId:"learn0",position:7})).ok,true);
@@ -82,4 +97,38 @@ test("actual backend assessment authority commits learning ledger approval and r
  assert.equal((await f.adminStatus("student","decision-pass")).status,"unconfirmed");
  assert.deepEqual(await f.cmd("admin/final-build/decide",approve,next.version,"staff","decision-pass"),result);
  assert.equal((await f.svc().history("student")).value.currentLevel,2);assert.equal((await f.svc().history("sibling")).value.currentLevel,1);
+});
+
+test("canonical dispatcher assessment alias uses shared SQLite and scoped durable receipt after reopen",async t=>{
+ const f=await fixture(t,{canonicalAdmin:true});
+ // Fictional evidence from the existing academic fixture, not a registration-to-unlock acceptance.
+ assert.equal((await f.evidence("learning")).ok,true);
+ assert.equal((await f.evidence("building")).ok,true);
+ const q=(await f.cmd("quiz/begin",{activityId:"quiz0"})).value;
+ assert.equal((await f.cmd("quiz/submit",{attemptId:q.id,answers:Object.fromEntries(q.questions.map(x=>[x.id,0]))},q.version)).value.result.passed,true);
+ const attempt=(await f.cmd("final-build/begin",{level:1})).value;
+ const submitted=(await f.cmd("final-build/submit",{attemptId:attempt.id},attempt.version)).value;
+ const path="admin/module/assessments";
+ assert.equal((await f.adminHttp(null,path)).status,403);
+ assert.equal((await f.adminHttp("student",path)).status,403);
+ const list=await f.adminHttp("staff",path);
+ assert.equal(list.status,200);assert.equal(list.body.source,"fixture");
+ const row=list.body.value.rows.find(x=>x.id===submitted.id);
+ assert.equal(row.version,submitted.version);assert.deepEqual(row.allowedActions,["pass","fail"]);
+ const cmd={requestId:"http-decision",expectedVersion:row.version,input:{action:"pass",targetId:row.id,reason:"Fictional inspection"}};
+ assert.equal((await f.adminHttp("student","admin/command",cmd)).status,403);
+ assert.equal((await f.svc().history("student")).value.currentLevel,1);
+ const applied=await f.adminHttp("staff","admin/command",cmd);
+ assert.equal(applied.status,200);assert.equal(applied.body.source,"fixture");assert.equal(applied.body.requestId,cmd.requestId);
+ assert.equal(applied.body.value.status,"committed");assert.equal(typeof applied.body.value.auditRef,"string");
+ f.reopen();
+ const statusPath="commands/status?operation=admin/command&requestId="+cmd.requestId;
+ const receipt=await f.adminHttp("staff",statusPath);
+ assert.equal(receipt.status,200);assert.deepEqual(receipt.body.value,applied.body.value);
+ assert.equal((await f.adminHttp("student",statusPath)).status,503);
+ assert.equal((await f.adminHttp(null,statusPath)).status,403);
+ const replay=await f.adminHttp("staff","admin/command",cmd);
+ assert.equal(replay.status,200);assert.deepEqual(replay.body.value,applied.body.value);
+ assert.equal((await f.svc().history("student")).value.currentLevel,2);
+ assert.equal((await f.svc().history("sibling")).value.currentLevel,1);
 });
