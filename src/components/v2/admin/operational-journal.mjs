@@ -1,6 +1,6 @@
 // Shared same-tab journal format. Legacy admin/command and new operations must block each other.
 import {adminJournalKey} from './admin-scope.mjs';
-const operations=new Set(['admin/command','admin/workflow','admin/refund/approve']);
+const operations=new Set(['admin/command','admin/workflow','admin/refund/approve','admin/refund/reconcile']);
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 export function createOperationalAdminJournal(storage,mode='verified'){
  const key=adminJournalKey(mode);let fault=false;
