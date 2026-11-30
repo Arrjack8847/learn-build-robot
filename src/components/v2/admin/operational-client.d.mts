@@ -2,7 +2,7 @@ import type {OperationalAdminJournal,OperationalJournalState} from './operationa
 import type {Operation,AdminOperationalCommand} from './operational-bindings.mjs';
 import type {OwnerReportFormat} from './owner-report.mjs';
 export type OperationalModule='memberships'|'violations'|'content'|'announcements'|'settings'|'payments'|'reports';
-export type Offer={id:string;module:OperationalModule;action:'draft'|'review'|'publish'|'rollback'|'refund';targetId:string;label:string;version:string;fixedPayload:Record<string,unknown>|null};
+export type Offer={id:string;module:OperationalModule;action:'draft'|'review'|'publish'|'rollback'|'refund'|'reconcileRefund';targetId:string;label:string;version:string;fixedPayload:Record<string,unknown>|null};
 export type ReportOffer={selector:string;label:string;formats:OwnerReportFormat[]};
 export type HistoryRow={id:string;targetId:string;status:'draft'|'reviewed'|'published';at:number;previousId:string|null};
 export type OperationalView={module:OperationalModule;version:string;offers:Offer[];reports:ReportOffer[];history:HistoryRow[]};
