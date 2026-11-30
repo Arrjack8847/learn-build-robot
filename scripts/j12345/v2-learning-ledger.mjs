@@ -92,7 +92,17 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(!p||(!admin&&(p.studentId!==s.studentId||!access(c)))||(admin&&c.canApproveFinalBuild!==true))return {result:fail("FORBIDDEN")};
    const fingerprint=stable([cmd.expectedVersion,i]),scope=admin?p.actorId:p.studentId;
    const prior=s.commands.find(x=>x.scope===scope&&x.role===p.role&&x.op===op&&x.requestId===cmd.requestId);
-   if(prior)return {result:prior.fingerprint===fingerprint?clone(prior.result):fail("CONFLICT")};
+   if(prior){
+    if(prior.fingerprint!==fingerprint)return {result:fail("CONFLICT")};
+    // A historical receipt must never disclose a Wix reference from an ended build
+    // or another grant. Preserve the receipt version; omit the stale reference.
+    const replay=clone(prior.result);
+    if(op==="final-build/begin"&&replay.value?.reference?.mode==="wix-link"){
+     const live=s.builds.find(x=>x.id===replay.value.id);
+     if(!live||live.state!=="started"||live.grantId!==c.grant.id||c.now>live.deadlineAt){delete replay.value.reference;delete replay.value.title;}
+    }
+    return {result:replay};
+   }
    let result,a,l,cat,activity;
    if(op==="learning/checkpoint"||op==="quiz/begin"){
     const resource=op==="quiz/begin"?i.activityId:i.resourceId;
