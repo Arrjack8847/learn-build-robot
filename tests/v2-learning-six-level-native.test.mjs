@@ -10,7 +10,7 @@ function fixture(t){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec('CREATE TABLE ledger (id TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL)');
  const initial=createLearningLedger('student-a','v0');db.prepare('INSERT INTO ledger VALUES(?,?,?)').run(initial.studentId,initial.version,JSON.stringify(initial));
- let now=1000000,endsAt=90000000,memberEnd=90000000,revoked=false,evidence=null,seq=0,denyAdmin=false,conflict=false;
+ let now=1000000,endsAt=90000000,memberEnd=90000000,revoked=false,evidence=null,seq=0,denyAdmin=false,conflict=false,lost=false;
  const catalog={levels:Array.from({length:6},(_,i)=>{const level=i+1,projectId='robot-'+level;return {level,approved:true,title:'Level '+level,version:'catalog-'+level,activities:[{id:'learn-'+level,mode:'learning',projectId,maxPosition:10},{id:'build-'+level,mode:'building',projectId,maxPosition:10},{id:'quiz-'+level,mode:'quiz',projectId,questions:Array.from({length:8},(_,j)=>({id:'q'+j,prompt:'Question '+j,choices:['a','b','c','d'],correctIndex:0,explanation:'Review'}))}],variants:[{id:'variant-'+level,registered:true,title:'Robot '+level,reference:{mode:'wix-link',url:'https://fe3fa828-9f74-45e8-97f7-8d00cbb7fba0.usrfiles.com/ugd/robot_'+level+'.pdf',page:1,crop:{x:0,y:0,width:1,height:1},sourceLimited:true}}]};})};
  const read=()=>JSON.parse(db.prepare('SELECT body FROM ledger WHERE id=?').get('student-a').body);
  const authority={async run(actor,op,fn,selector){
@@ -21,7 +21,7 @@ function fixture(t){
    const out=fn(ctx);
    if(conflict){conflict=false;db.exec('ROLLBACK');return {status:'conflict'};}
    if(out.ledger){const changed=db.prepare('UPDATE ledger SET body=?,version=? WHERE id=? AND version=?').run(JSON.stringify(out.ledger),out.ledger.version,row.studentId,row.version);assert.equal(changed.changes,1);}
-   db.exec('COMMIT');return {status:out.ledger?'committed':'read',result:out.result};
+   db.exec('COMMIT');if(lost&&out.ledger){lost=false;return {status:'unconfirmed'};}return {status:out.ledger?'committed':'read',result:out.result};
   }catch(error){db.exec('ROLLBACK');throw error;}
  }};
  const boundary=({principal,membership,grant,deviceId,now})=>principal.role==='student'&&principal.studentId===membership.studentId&&grant.studentId===principal.studentId&&grant.membershipPeriodId===membership.id&&membership.status==='active'&&membership.startAt<=now&&now<membership.endAtExclusive&&grant.state==='active'&&grant.startsAt<=now&&now<grant.endsAt&&grant.deviceId===deviceId?'active':'unavailable';
@@ -33,7 +33,7 @@ function fixture(t){
  const build=async level=>{const r=await cmd('final-build/begin',{level});assert.equal(r.ok,true);assert.equal(r.value.deadlineAt-r.value.startedAt,900000);return r.value;};
  const submit=a=>cmd('final-build/submit',{attemptId:a.id},a.version);
  const decide=(a,decision='pass',actor='admin')=>cmd('admin/final-build/decide',{attemptId:a.id,decision,reason:'Fictional physical inspection'},a.version,actor);
- return {catalog,read,service,cmd,mark,quiz,prepare,build,submit,decide,at:v=>{now=v;},expireGrant:()=>{endsAt=now;},expireMembership:()=>{memberEnd=now;},revoke:()=>{revoked=true;},denyAdmin:()=>{denyAdmin=true;},conflict:()=>{conflict=true;}};
+ return {catalog,read,service,cmd,mark,quiz,prepare,build,submit,decide,at:v=>{now=v;},expireGrant:()=>{endsAt=now;},expireMembership:()=>{memberEnd=now;},revoke:()=>{revoked=true;},denyAdmin:()=>{denyAdmin=true;},conflict:()=>{conflict=true;},loseReply:()=>{lost=true;},editLedger:edit=>{const row=read();edit(row);db.prepare('UPDATE ledger SET body=? WHERE id=?').run(JSON.stringify(row),row.studentId);}};
 }
 test('six sequential levels persist through native SQLite; completed Level 6 cannot begin another Final Build',async t=>{
  const f=fixture(t);
@@ -77,4 +77,38 @@ test('trusted learning evidence, assigned mode and certificate policy gates rema
  assert.equal((await f.cmd('learning/checkpoint',{resourceId:'learn-1',position:10})).ok,true);assert.equal(f.read().progress[0].completed,false);
  assert.equal((await f.mark(1,'learning')).ok,true);assert.equal(f.read().progress[0].completed,true);
  assert.equal(credentialPlan({achievement:{id:'award-a',studentId:'student-a',verified:true}}).code,'POLICY_PENDING');assert.equal(rewardPlan({event:{id:'ev',studentId:'student-a',verified:true}}).code,'POLICY_PENDING');
+});
+
+test('lost committed quiz response is recovered by read-only receipt after expiry without replay or answer disclosure',async t=>{
+ const f=fixture(t),begin=await f.cmd('quiz/begin',{activityId:'quiz-1'}),q=begin.value;
+ const answers=Object.fromEntries(q.questions.map(x=>[x.id,0]));f.loseReply();
+ assert.equal((await f.cmd('quiz/submit',{attemptId:q.id,answers},q.version,'student','lost-grade')).code,'RECONCILIATION_REQUIRED');
+ const before=f.read(),receipt=before.commands.find(x=>x.requestId==='lost-grade');f.expireGrant();
+ const status=await f.service().commandStatus('student','quiz/submit','lost-grade');
+ assert.deepEqual(status,{status:'committed',version:receipt.result.version,auditRef:receipt.result.auditRef});
+ assert.deepEqual(Object.keys(status).sort(),['auditRef','status','version']);assert.deepEqual(f.read(),before);
+ assert.equal((await f.service().quizReview('student',q.id)).value.result.correctCount,5);
+ assert.deepEqual(await f.service().commandStatus('sibling','quiz/submit','lost-grade'),{status:'unconfirmed'});
+ assert.deepEqual(await f.service().commandStatus('admin','quiz/submit','lost-grade'),{status:'unconfirmed'});
+ assert.deepEqual(await f.service().commandStatus('student','quiz/begin','lost-grade'),{status:'unconfirmed'});
+});
+test('lost Final Build receipt is minimal and status cannot redisclose its Wix reference after grant revocation',async t=>{
+ const f=fixture(t);await f.prepare(1);f.loseReply();assert.equal((await f.cmd('final-build/begin',{level:1},f.read().version,'student','lost-build')).code,'RECONCILIATION_REQUIRED');
+ const before=f.read();assert.equal(before.builds.length,1);assert.match(before.commands.at(-1).result.value.reference.url,/\.pdf$/);f.revoke();
+ const status=await f.service().commandStatus('student','final-build/begin','lost-build');assert.equal(status.status,'committed');assert.deepEqual(Object.keys(status).sort(),['auditRef','status','version']);assert.deepEqual(f.read(),before);
+ assert.equal((await f.service().resume('student')).ok,false);assert.equal(JSON.stringify(status).includes('.pdf'),false);
+});
+test('missing or inconsistent audit and duplicate receipts never clear uncertain academic operations',async t=>{
+ const f=fixture(t),r=await f.cmd('learning/checkpoint',{resourceId:'learn-1',position:3},f.read().version,'student','checkpoint');assert.equal(r.ok,true);
+ const read=()=>f.service().commandStatus('student','learning/checkpoint','checkpoint');const original=f.read();
+ assert.deepEqual(await read(),{status:'committed',version:r.version,auditRef:r.auditRef});
+ for(const corrupt of [s=>{s.audit=[];},s=>{s.audit[0].version='wrong';},s=>{s.audit[0].auditRef='wrong';},s=>{s.commands.push(s.commands[0]);},s=>{s.audit.push(s.audit[0]);},s=>{delete s.commands[0].result.auditRef;delete s.audit[0].auditRef;},s=>{s.audit[0].at=99999999;}]){
+  f.editLedger(s=>{Object.assign(s,structuredClone(original));corrupt(s);});const before=f.read();assert.deepEqual(await read(),{status:'unconfirmed'});assert.deepEqual(f.read(),before);
+ }
+ f.editLedger(s=>Object.assign(s,structuredClone(original)));f.conflict();assert.deepEqual(await read(),{status:'unconfirmed'});
+ assert.deepEqual(await f.service().commandStatus('student','admin/final-build/decide','checkpoint'),{status:'unconfirmed'});
+});
+test('rolled-back command leaves no receipt and a later valid status read cannot create one',async t=>{
+ const f=fixture(t);f.conflict();const before=f.read();assert.equal((await f.cmd('learning/checkpoint',{resourceId:'learn-1',position:1},before.version,'student','rolled-back')).code,'CONFLICT');
+ assert.deepEqual(await f.service().commandStatus('student','learning/checkpoint','rolled-back'),{status:'unconfirmed'});assert.deepEqual(f.read(),before);
 });
