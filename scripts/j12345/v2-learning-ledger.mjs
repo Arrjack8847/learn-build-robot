@@ -12,6 +12,7 @@
 import {selectQuiz,quizQuestions,gradeQuiz,FINAL_BUILD_MS} from "./v2-learning-rules.mjs";
 import {randomUUID,randomInt} from "node:crypto";
 import {safeWixReference} from "./v2-wix-document-policy.mjs";
+import {projectAssignedCourse} from "./v2-assigned-course.mjs";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=code=>({ok:false,code});
 const ok=value=>({ok:true,value});
@@ -75,7 +76,7 @@ function projection(s,catalog){
  const unlocked=current(s);
  return {currentLevel:unlocked,levels:Array.from({length:6},(_,i)=>{const l=i+1,c=requirements(catalog,l),completed=s.completedLevels.find(x=>x.level===l);return {level:l,title:c?.title??"Level "+l,status:completed?"complete":l<=unlocked?"unlocked":"locked",completed:c?c.activities.filter(a=>s.progress.some(p=>p.level===l&&p.contentVersion===c.version&&p.activityId===a.id&&p.completed)).length:0,required:c?.activities.length??0};}),resume:s.progress.filter(p=>!p.completed).map(({activityId,level,position})=>({activityId,level,position})),quizHistory:s.quizzes.filter(a=>a.state==="submitted").map(a=>({attemptId:a.id,activityId:a.activityId,level:a.level,score:a.result.correctCount,passed:a.result.passed,submittedAt:a.submittedAt})),buildHistory:s.builds.map(a=>({level:a.level,variantId:a.variantId,state:a.state,submittedAt:a.submittedAt??null})),completedRobots:s.builds.filter(a=>a.state==="passed").map(a=>({level:a.level,variantId:a.variantId})).filter((a,i,all)=>all.findIndex(b=>b.level===a.level&&b.variantId===a.variantId)===i),achievements:[],progress:s.progress.map(({activityId,level,mode,contentVersion,position,completed})=>({activityId,level,mode,contentVersion,position,completed})),milestones:s.completedLevels.map(({level,contentVersion,completedAt})=>({level,contentVersion,completedAt}))};
 }
-export function createLearningService({authority,boundary,isCommand,principalScope,newId=randomUUID,pick=randomInt,draftCheckpointApproved=false}){
+export function createLearningService({authority,boundary,isCommand,principalScope,newId=randomUUID,pick=randomInt,draftCheckpointApproved=false,listDocuments=()=>[]}){
  if(typeof authority?.run!=="function"||typeof boundary!=="function"||typeof isCommand!=="function"||typeof principalScope!=="function")throw Error("AUTHORITY_REQUIRED");
  const access=c=>boundary({principal:c.principal,membership:c.membership,grant:c.grant,deviceId:c.deviceId,now:c.now})==="active"&&token(c.grant.attendanceId)&&c.attendanceVerified===true&&token(c.membership.version);
  const validContext=c=>integer(c?.now)&&token(c?.ledger?.studentId)&&token(c.ledger.version)&&c.ledger.version!=="absent";
@@ -181,7 +182,11 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(!route||!level(route.level)||route.level>current(c.ledger))return {result:fail("LEVEL_LOCKED")};
    const cat=requirements(c.catalog,route.level);
    if(!cat)return {result:fail("CONTENT_UNAVAILABLE")};
-   return {result:readOk(c,{validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
+   // Real classified routes must match the immutable assigned activities. Level-only
+   // fixture resolutions retain their old envelope, but cannot render course content.
+   const course=route.location===undefined?null:projectAssignedCourse({route,catalog:cat,canEnterFinalBuild:navigation(c.ledger,cat,route.level,c.now,c.grant.id).finalBuildPath!==null,listDocuments});
+   if(route.location!==undefined&&!course)return {result:fail("CONTENT_UNAVAILABLE")};
+   return {result:readOk(c,{validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now,...(course?{course}:{})})};
   });
  }
  return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
