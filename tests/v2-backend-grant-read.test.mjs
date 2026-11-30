@@ -18,3 +18,17 @@ test('pre-start pending grant is not supplied an invented clock or device',async
 test('suspension and missing attendance block eligible grant projection',async()=>{const f=fixture();f.state.strikes=[{studentId:'s1',periodId:'p1'},{studentId:'s1',periodId:'p1'}];await f.reader()(request);assert.equal(f.seen[0].membership,null);assert.equal(f.seen[0].grant,null);f.state.strikes=[];f.state.bookings[0].periodId='foreign-period';assert.deepEqual(await f.reader()(request),{ok:false,code:'FORBIDDEN'});});
 test('duplicate current grant and duplicate active period fail closed',async()=>{const f=fixture();f.state.grants.push({...f.state.grants[0],id:'g2'});assert.deepEqual(await f.reader()(request),{ok:false,code:'CONFLICT'});f.state.grants.pop();f.state.periods.push({...f.state.periods[0],id:'p2'});assert.deepEqual(await f.reader()(request),{ok:false,code:'CONFLICT'});});
 test('changed state version and revoked session between reads fail closed',async()=>{const f=fixture(),read=f.store.read;f.store.read=async()=>{if(f.reads===1)f.version='state-v2';return read()};assert.deepEqual(await f.reader()(request),{ok:false,code:'CONFLICT'});f.reads=0;f.store.read=async()=>{if(f.reads===1)f.ctx=null;return read()};assert.deepEqual(await f.reader()(request),{ok:false,code:'UNAUTHENTICATED'});assert.equal(f.seen.length,0);});
+
+test('actual SQLite authority retains grant projection across reopen and rejects a concurrent revocation snapshot',async()=>{
+ const {openDevAuthority}=await import('../scripts/v2/backend/dev-authority.mjs'),{mkdtempSync,rmSync}=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'bes-grant-read-')),file=join(dir,'authority.sqlite'),f=fixture();let a,b;
+ try{
+  a=openDevAuthority({file,scope:'isolated-local-test'});const initial=await a.read();assert.equal((await a.compareAndSet(initial.version,{...initial.state,...f.state},'persisted-v1')).status,'committed');a.close();a=null;
+  a=openDevAuthority({file,scope:'isolated-local-test'});b=openDevAuthority({file,scope:'isolated-local-test'});
+  const bind=store=>createGrantReader({store,auth:f.auth,clock:()=>now,projectGrant:c=>{f.seen.push(c);return {status:'projection-fixture',grant:null}}});
+  const restored=await bind(a)(request);assert.equal(restored.version,'persisted-v1');assert.equal(f.seen[0].grant.id,'g1');
+  let reads=0;const interleaved={read:async()=>{if(++reads===2){const before=await b.read();before.state.grants[0].state='revoked';before.state.grants[0].deviceBinding=null;assert.equal((await b.compareAndSet(before.version,before.state,'persisted-v2')).status,'committed');}return a.read()}};
+  assert.deepEqual(await bind(interleaved)(request),{ok:false,code:'CONFLICT'});assert.equal(f.seen.length,1);
+  assert.equal((await bind(a)(request)).version,'persisted-v2');assert.equal(f.seen[1].grant,null);
+ }finally{a?.close();b?.close();rmSync(dir,{recursive:true,force:true});}
+});
