@@ -115,7 +115,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
 export function AdminFixtureWorkspace() { return <AdminWorkspace adapter={fixtureAdapter} />; }
 
 // Master must supply a protected, CSRF-capable same-origin transport and register the route.
-export function AdminConnectedWorkspace({ request }: { request: AdminRequest }) {
-  const adapter = useMemo(() => createAdminApiAdapter(request, createBrowserAdminJournal()), [request]);
+export function AdminConnectedWorkspace({ request, mountedModules }: { request: AdminRequest; mountedModules?: readonly Module[] }) {
+  const adapter = useMemo(() => createAdminApiAdapter(request, createBrowserAdminJournal(), mountedModules), [request, mountedModules]);
   return <AdminWorkspace adapter={adapter} />;
 }
