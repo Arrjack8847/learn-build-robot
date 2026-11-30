@@ -1,0 +1,11 @@
+import type {Slot,OfferView,GrantStatus,Id,Instant,Version,Principal,MutationResult} from './contracts.mjs';
+export type BookableSlot=Slot&{remaining:number;version:Version};
+export type TimedOffer=OfferView&{activity:Slot['activity'];startAt:Instant;endAt:Instant};
+export type SafeGrant={id:Id;version:Version;startsAt:Instant;endsAt:Instant};
+export type GrantProjection={status:GrantStatus;grant:SafeGrant|null};
+export type RegistrationStatus={id:Id;version:Version;state:'open'|'complete'|'expired'|'review';consent:'verified'|'pending';payment:'unpaid'|'pending'|'verified';expiresAt:Instant};
+export function slotView(row:unknown):BookableSlot;
+export function offerView(principal:unknown,row:unknown,slot:unknown,now:Instant):TimedOffer;
+export function grantView(context:Parameters<typeof import('./contracts.mjs').learningBoundary>[0]):GrantProjection;
+export function registrationView(principal:unknown,row:unknown,now:Instant):RegistrationStatus;
+export function commandStatus(principal:Principal|null,record:unknown,operation:string,requestId:Id):Extract<MutationResult,{status:'committed'|'unconfirmed'}>;
