@@ -5,9 +5,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { beginWixLogin, getWixMemberToken, logoutWix, wixConfigured } from "@/lib/wix-auth";
 
-export const Route = createFileRoute("/auth/")({validateSearch:(search:Record<string,unknown>)=>({legacy:search["legacy"]==="1"?"1":undefined,v2:search.v2==="fixture"?"fixture":undefined}),component:Entry});
+export const Route = createFileRoute("/auth/")({validateSearch:(search:Record<string,unknown>)=>({legacy:search["legacy"]==="1"?"1":undefined,v2:search["v2"]==="fixture"?"fixture":undefined}),component:Entry});
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-function Entry(){const search=Route.useSearch();return previewAllowed(import.meta.env.DEV,search.v2)?<AuthFixture/>:!__J12345_STUDENT_PREVIEW__&&search.legacy==="1"?<StudentAccount/>:<StudentSignIn/>;}
+function Entry(){const search=Route.useSearch();return import.meta.env.DEV&&previewAllowed(true,search.v2)?<AuthFixture/>:!__J12345_STUDENT_PREVIEW__&&search.legacy==="1"?<StudentAccount/>:<StudentSignIn/>;}
 
 function StudentAccount() {
   const [status,setStatus]=useState<"loading"|"guest"|"member">("loading");
