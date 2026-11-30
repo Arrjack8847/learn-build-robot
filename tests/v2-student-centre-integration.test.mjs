@@ -10,6 +10,7 @@ import {createLocalCentreRuntime} from "../scripts/v2/backend/centre-runtime.mjs
 import {createStudentClient} from "../src/components/v2/student/student-api.mjs";
 import {createLearningLedger,createLearningService} from "../scripts/j12345/v2-learning-ledger.mjs";
 import {learningBoundary,isCommand,principalScope} from "../src/lib/v2/contracts.mjs";
+import {grantView} from "../src/lib/v2/read-contracts.mjs";
 // Test-only transport composition, not a mounted dispatcher. Actual centre
 // operations and committed receipts come from Agent 3's shared SQLite authority.
 const origin="https://isolated.example",robotics="2026-11-30_10_robotics",drone="2026-11-30_10_drone";
@@ -20,7 +21,7 @@ async function setup(t){
  t.after(()=>{store.close();other.close();rmSync(dir,{recursive:true,force:true});});
  let now=Date.parse("2026-11-30T08:00:00+08:00");const clock=()=>now,proofs=new Map(),payments=new Map(),admin=new Request(origin+"/admin");
  const auth=await createLocalAuthRuntime({origin,env:{VERCEL_ENV:"preview",V2_LOCAL_AUTHORITY:"isolated-local-test",STUDENT_AUTH_SECRET:randomBytes(32).toString("hex")},store,clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},resolveParentProof:async id=>proofs.get(id),observePayment:async id=>payments.get(id),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),resolveAdmin:async()=>null});
- const config={auth,clock,scope:"isolated-local-test",timerPolicy:"student-start",allowAdjustment:()=>true,resolveAdmin:async req=>req===admin?{role:"admin",actorId:"admin",version:"admin-v1",permissions:["centre:operate"]}:null};
+ const config={auth,clock,projectGrant:grantView,scope:"isolated-local-test",timerPolicy:"student-start",allowAdjustment:()=>true,resolveAdmin:async req=>req===admin?{role:"admin",actorId:"admin",version:"admin-v1",permissions:["centre:operate"]}:null};
  const centre=createLocalCentreRuntime({store,...config}),second=createLocalCentreRuntime({store:other,...config});
  const json=(body,requestId=randomUUID())=>new Response(JSON.stringify({...body,requestId,serverNow:now}),{status:body.ok?200:body.code==="CONFLICT"?409:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  function session(backend){
@@ -30,6 +31,7 @@ async function setup(t){
    const req=new Request(origin+path,{...init,headers}),url=new URL(req.url),op=url.pathname.slice("/api/v2/".length);
    if(op.startsWith("auth/")){const r=await auth.handle(req);const set=r.headers.get("set-cookie");if(set)cookie=set.includes("Max-Age=0")?"":set.split(";")[0];return r;}
    if(op==="booking/slots"&&req.method==="GET"){const r=await backend.slots(req);return json(r.ok?{...r,source:"fixture"}:r);}
+   if(op==="learning/grant"&&req.method==="GET"){const r=await backend.readGrant(req);return json(r.ok?{...r,source:"fixture"}:r);}
    if(op==="commands/status"&&req.method==="GET"){const value=await backend.commandStatus(req,url.searchParams.get("operation"),url.searchParams.get("requestId"));return json({ok:true,source:"fixture",version:(await store.read()).version,value});}
    if(studentOps.has(op)&&req.method==="POST"){const cmd=await req.json(),r=await backend.command(req,op,cmd);
     if(drop){drop=false;throw Error("simulated lost response");}
@@ -96,12 +98,17 @@ test("registered student reaches real academic ledger through actual booking and
  assert.equal((await learning.history(actor)).value.currentLevel,1);
  assert.equal((await learning.history(sibling.request())).ok,false);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
+ const beforeCheckIn=await a.client.read("learning/grant");assert.equal(beforeCheckIn.source,"fixture");assert.equal(beforeCheckIn.value.grant,null);
  const selected=await slot(a.client,robotics);
  assert.equal((await a.client.command("booking/create",selected.id,selected.version)).status,"committed");
  let state=await f.store.read(),booking=state.state.bookings[0];f.setNow(booking.startAt);
  const grant=await f.centre.command(f.admin,"admin/attendance/confirm",{requestId:randomUUID(),expectedVersion:state.version,input:{bookingId:booking.id}});assert.equal(grant.ok,true);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);
+ const beforeStart=await a.client.read("learning/grant");assert.deepEqual(beforeStart.value,{status:"policy-pending",grant:null});
+ // Start uses the staff-issued QA receipt, NOT an invented pre-start browser projection.
  assert.equal((await a.client.command("learning/start",grant.value.id,grant.version)).status,"committed");
+ const active=await a.client.read("learning/grant");assert.equal(active.source,"fixture");assert.equal(active.value.status,"active");assert.equal(active.value.grant.id,grant.value.id);assert.equal(active.value.grant.endsAt-active.value.grant.startsAt,3600000);assert.deepEqual(Object.keys(active.value.grant).sort(),["endsAt","id","startsAt","version"]);
+ assert.equal((await sibling.client.read("learning/grant")).value.grant,null);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,true);
  for(let l=2;l<=6;l++)assert.equal((await learning.authorizeCourse(actor,l,resolveLevel)).code,"LEVEL_LOCKED");
  assert.equal((await learning.authorizeCourse(sibling.request(),1,resolveLevel)).ok,false);
@@ -119,5 +126,6 @@ test("registered student reaches real academic ledger through actual booking and
  state=await f.store.read();assert.equal(state.state.learningLedgers[0].progress.filter(p=>p.completed).length,1);assert.equal(state.state.learningLedgers[0].completedLevels.length,0);
  const revoked=await f.centre.command(f.admin,"admin/grant/revoke",{requestId:randomUUID(),expectedVersion:state.version,input:{grantId:grant.value.id,reason:"Fictional session ended"}});assert.equal(revoked.ok,true);
  assert.equal((await learning.authorizeCourse(actor,1,resolveLevel)).ok,false);assert.equal((await learning.resume(actor)).ok,false);
+ assert.equal((await a.client.read("learning/grant")).value.grant,null);
  assert.equal((await learning.history(actor)).value.quizHistory[0].score,5);
 });
