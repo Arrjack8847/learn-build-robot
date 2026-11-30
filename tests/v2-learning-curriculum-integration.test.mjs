@@ -56,3 +56,21 @@ test("all 238 advanced registered references map to one pinned private inventory
  const duplicate=inventory.documents.find(d=>d.id==="pdf-0045");assert.equal(createRegisteredPdfResolver({...inventory,documents:[...inventory.documents,{...duplicate,id:"pdf-9999"}]})(grouped.url,grouped.p,grouped.id),null);
  assert.equal(createRegisteredPdfResolver({...inventory,documents:[{...duplicate,kind:"exam"}]})(grouped.url,grouped.p,grouped.id),null);
 });
+
+
+test("canonical academic read adapter forwards original Request and rejects ambiguous inputs without calling authority",async()=>{
+ const {createAcademicReadBinding}=await import("../scripts/j12345/v2-learning-bindings.mjs");
+ const calls=[],result={ok:true,value:{private:true},version:"snapshot-v1",serverNow:42};
+ const spy=name=>(...args)=>{calls.push([name,...args]);return result;};
+ const read=createAcademicReadBinding({learning:{history:spy("history"),resume:spy("resume"),quizReview:spy("review")},authorizeCourse:spy("course")});
+ const base="https://fixture.invalid/api/v2/";
+ for(const [op,q,expected] of [["learning/history","","history"],["learning/resume","?level=1","resume"],["learning/quiz-review","?attemptId=attempt-a","review"],["learning/course-access","?path="+encodeURIComponent("/practical/robot-one?mode=learning"),"course"]]){
+  const req=new Request(base+op+q);assert.equal(await read(req,op),result);assert.equal(calls.at(-1)[0],expected);assert.equal(calls.at(-1)[1],req);
+ }
+ assert.equal(calls[1][2],1);assert.equal(calls[2][2],"attempt-a");assert.equal(calls[3][2],"/practical/robot-one?mode=learning");
+ const n=calls.length;
+ for(const [op,q] of [["learning/history","?studentId=sibling"],["learning/resume","?level=1&level=2"],["learning/resume","?level=0"],["learning/quiz-review","?attemptId=a&attemptId=b"],["learning/course-access","?path="+encodeURIComponent("//other.invalid/a")],["learning/course-access","?path="+encodeURIComponent("https://other.invalid/a")]])assert.equal((await read(new Request(base+op+q),op)).code,"INVALID_INPUT");
+ assert.equal((await read(new Request(base+"learning/history",{method:"POST"}),"learning/history")).code,"INVALID_INPUT");
+ assert.equal((await read(new Request(base+"learning/history"),"learning/resume")).code,"INVALID_INPUT");
+ assert.equal(calls.length,n);
+});
