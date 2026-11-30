@@ -29,8 +29,8 @@ export function createWixLinkReader({scope,lookupDocument,learning,resolveCourse
    if(d?.id!==documentId||!isWixPdfUrl(d.url)||!Array.isArray(d.coursePaths)||!d.coursePaths.includes(coursePath))return {ok:false,code:'CONTENT_UNAVAILABLE'};
    const r=await learning.authorizeCourse(actor,coursePath,resolveCourseResource),now=clock();
    if(r?.ok!==true)return {ok:false,code:r?.code??'FORBIDDEN'};
-   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(r.value?.validUntil)||!Number.isSafeInteger(r.value?.serverNow)||r.value.serverNow>now||now>=r.value.validUntil)return {ok:false,code:'GRANT_EXPIRED'};
-   return {ok:true,value:{url:d.url,validUntil:r.value.validUntil,serverNow:now}};
+   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(r.value?.validUntil)||!Number.isSafeInteger(r.value?.serverNow)||r.value.serverNow!==r.serverNow||typeof r.version!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(r.version)||r.version==='absent'||r.value.serverNow>now||now>=r.value.validUntil)return {ok:false,code:'GRANT_EXPIRED'};
+   return {ok:true,version:r.version,serverNow:r.serverNow,value:{url:d.url,validUntil:r.value.validUntil,serverNow:r.serverNow}};
   }catch{return {ok:false,code:'UNAVAILABLE'};}
  };
 }
