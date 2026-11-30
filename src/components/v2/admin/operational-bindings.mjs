@@ -51,3 +51,14 @@ export function createAdminOperationalBindings({workflows,refund,readReport,reso
  }
  return {command,status,exportAggregate};
 }
+// Bind the exact centre runtime methods without constructing a new authority.
+export function bindCentreAdminRuntime(runtime){
+ const method=name=>typeof runtime?.[name]==='function'?runtime[name].bind(runtime):undefined;
+ const bindings=createAdminOperationalBindings({workflows:{command:method('adminWorkflowCommand'),status:method('adminWorkflowStatus')},refund:{approve:method('approveAdminRefund'),status:method('adminRefundStatus')},readReport:method('readAdminReport'),resolveReportDefinition:method('resolveReportDefinition'),recordReportExport:method('recordReportExport')});
+ const history=method('adminWorkflowHistory');
+ return {...bindings,async history(request,module){
+  if(!['memberships','violations','content','announcements','settings'].includes(module))return fail('INVALID_INPUT');
+  if(!history)return fail('POLICY_PENDING');
+  try{return await history(request,module);}catch{return fail('UNAVAILABLE');}
+ }};
+}
