@@ -1,0 +1,14 @@
+import type {OperationalAdminJournal,OperationalJournalState} from './operational-journal.mjs';
+import type {Operation,AdminOperationalCommand} from './operational-bindings.mjs';
+import type {OwnerReportFormat} from './owner-report.mjs';
+export type OperationalModule='memberships'|'violations'|'content'|'announcements'|'settings'|'payments'|'reports';
+export type Offer={id:string;module:OperationalModule;action:'draft'|'review'|'publish'|'rollback'|'refund';targetId:string;label:string;version:string;fixedPayload:Record<string,unknown>|null};
+export type ReportOffer={selector:string;label:string;formats:OwnerReportFormat[]};
+export type HistoryRow={id:string;targetId:string;status:'draft'|'reviewed'|'published';at:number;previousId:string|null};
+export type OperationalView={module:OperationalModule;version:string;offers:Offer[];reports:ReportOffer[];history:HistoryRow[]};
+export type OperationalReply<T>={ok:true;value:T}|{ok:false;code:string};
+export type BrowserArtifact={selector:string;format:OwnerReportFormat;filename:string;bytes:Blob;scope:'approved';reconciled:true;auditRef:string};
+export type OperationalTransport={read(module:OperationalModule,signal?:AbortSignal):Promise<unknown>;command(operation:Operation,command:AdminOperationalCommand):Promise<unknown>;status(operation:Operation,requestId:string):Promise<unknown>;exportReport(selector:string,format:OwnerReportFormat,expectedVersion:string):Promise<unknown>};
+export type OperationalClient={read(module:OperationalModule,signal?:AbortSignal):Promise<OperationalReply<OperationalView>>;submit(offer:Offer,requestId:string,reason:string,confirmed:boolean,fields:Record<string,unknown>):Promise<OperationalReply<{auditRef:string;outcome:string;recordId:string}>>;reconcile():Promise<OperationalReply<{auditRef:string}>>;exportReport(selector:string,format:OwnerReportFormat,version:string):Promise<OperationalReply<BrowserArtifact>>;state():OperationalJournalState};
+export function prepareOperationalCommand(offer:Offer,requestId:string,reason:string,confirmed:boolean,fields:Record<string,unknown>,now:number):OperationalReply<{operation:Operation;command:AdminOperationalCommand}>;
+export function createOperationalClient(transport:OperationalTransport,journal:OperationalAdminJournal,mode?:'verified'|'isolated-fixture',clock?:()=>number):OperationalClient;
