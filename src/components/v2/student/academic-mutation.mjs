@@ -26,3 +26,12 @@ export function academicMutationAllowed(resume,path,op,input,expectedVersion){
  if(op==='final-build/submit')return path===final&&n.finalBuildPath===final&&Array.isArray(resume.builds)&&resume.builds.some(a=>a.id===i.attemptId&&a.version===expectedVersion&&a.state==='started'&&a.level===resume.level&&integer(a.deadlineAt)&&integer(resume.serverNow)&&resume.serverNow<=a.deadlineAt);
  return Array.isArray(resume.quizzes)&&resume.quizzes.some(a=>a.id===i.attemptId&&a.version===expectedVersion&&a.state==='started'&&a.level===resume.level&&n.activities.some(x=>x.path===path&&x.mode==='quiz'&&x.activityId===a.activityId)&&Array.isArray(a.questions)&&a.questions.length===5&&a.questions.every(q=>Object.hasOwn(i.answers,q.id)));
 }
+// Reject level-only legacy admission and any payload-bearing assessment descriptor.
+export function admitAssessmentCourse(course,resume,path){
+ if(!course||course.level!==resume?.level||!token(course.contentVersion)||!Array.isArray(course.documents)||course.documents.length!==0||!Array.isArray(course.activities)||!Array.isArray(resume.activities))return false;
+ if(path==='/practical/level-'+resume.level+'/final-build')return exact(course,['kind','level','contentVersion','activities','documents'])&&course.kind==='challenge'&&course.activities.length===0&&resume.finalBuildPath===path;
+ const match=typeof path==='string'&&/^\/quiz\/([a-z0-9_-]{1,128})$/.exec(path);
+ if(!match||!exact(course,['kind','level','contentVersion','projectId','mode','activities','documents'])||course.kind!=='quiz'||course.mode!=='quiz'||course.projectId!==match[1])return false;
+ const assigned=resume.activities.filter(a=>a.path===path&&a.mode==='quiz').map(a=>a.activityId);
+ return assigned.length>0&&new Set(assigned).size===assigned.length&&course.activities.length===assigned.length&&new Set(course.activities.map(a=>a?.activityId)).size===assigned.length&&course.activities.every(a=>exact(a,['activityId','mode'])&&a.mode==='quiz'&&assigned.includes(a.activityId));
+}

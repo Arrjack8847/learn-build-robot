@@ -6,6 +6,7 @@ import {accountError} from "./account-ui.mjs";
 import {projectAcademicHistory,projectAcademicResume} from "./academic-ui.mjs";
 import {createAcademicClient,courseFence,documentFence,projectQuizReview} from "./academic-client.mjs";
 import {admitActivityCourse,activityCourseCurrent} from "./course-admission.mjs";
+import {academicMutationAllowed,admitAssessmentCourse,type AcademicOperation} from "./academic-mutation.mjs";
 import {ProtectedCourseReferences} from "../learning/ProtectedCourseReferences";
 import type {AssignedCourseView,CourseSnapshot} from "../../../../scripts/j12345/v2-assigned-course.mjs";
 import {createNotificationClient,type PreferenceView} from "./notification-client.mjs";
@@ -29,7 +30,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
  const [client]=useState(()=>createStudentClient(qaTransport,undefined,{
   read:()=>window.sessionStorage.getItem(journalKey),
   write:value=>{if(value===null)window.sessionStorage.removeItem(journalKey);else window.sessionStorage.setItem(journalKey,value);}
- },mode));
+ },mode,academic?.receiptsEnabled===true));
  const [academicClient]=useState(()=>createAcademicClient(qaTransport,mode));
  const [notificationClient]=useState(()=>createNotificationClient(qaTransport,mode));
  const [screen,setScreen]=useState<Screen>({kind:"loading"});
@@ -121,7 +122,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
    const history=projectAcademicHistory(reply,before.source,view);
    const listed=intent&&"attemptId" in intent?history?.quizHistory.find(q=>q.attemptId===intent.attemptId):undefined;
    const review=listed&&selected?.version===reply.version?projectQuizReview(selected,before.source,listed,reply.serverNow,after.serverNow):null;
-   return {history,resume:null,review,document:null,course:null};
+   return {history,resume:null,review,document:null,course:null,assessment:false,mutationResume:null,grantIdentity:null};
   }
   const supplement=combineReads(before,null,grantReply,mode);
   if(!supplement?.grant||supplement.grantStatus!=="active"||after.serverNow>=supplement.grant.endsAt)throw Error("GRANT_EXPIRED");
@@ -133,10 +134,12 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   const activity=intent&&"path" in intent&&n.activities.some(a=>a.path===intent.path&&(a.mode==="learning"||a.mode==="building"));
   const descriptor=activity&&intent&&"path" in intent?admitActivityCourse(selected?.value.course,n,intent.path):null;
   if(activity&&!descriptor)throw Error("CONTENT_UNAVAILABLE");
+  const assessment=!!(intent&&"path" in intent&&!activity&&admitAssessmentCourse(selected?.value.course,n,intent.path));
+  if(intent&&"path" in intent&&!activity&&!assessment)throw Error("CONTENT_UNAVAILABLE");
   const course=descriptor&&fence?{view:descriptor,snapshot:{serverNow:after.serverNow,validUntil:fence.validUntil,receivedAtMonotonic:received},grantId:supplement.grant.id,grantVersion:supplement.grant.version}:null;
   const document=intent&&"path" in intent&&intent.documentId?documentFence(selectedDocument,before.source,n.version,n.serverNow,after.serverNow,fence?.validUntil??0,performance.now()-received):null;
   if(intent&&"path" in intent&&intent.documentId&&(!document||!course||!course.view.documents.some(d=>d.id===intent.documentId)))throw Error("FORBIDDEN");
-  return {history:null,resume:{...n,references:n.references.filter(ref=>ref.deadlineAt>after.serverNow)},review:null,document,course};
+  return {history:null,resume:{...n,references:n.references.filter(ref=>ref.deadlineAt>after.serverNow)},review:null,document,course,assessment,mutationResume:reply.value,grantIdentity:{id:supplement.grant.id,version:supplement.grant.version}};
  }
  const academicActions:AcademicActions|undefined=academic?{
   history:async signal=>{const h=(await academicSnapshot(signal)).history;if(!h)throw Error("UNAVAILABLE");return h;},
@@ -158,8 +161,21 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
     setOpenedCourse({studentId:student.studentId,source:student.source,...course,requestDocument});return;
    }
    // Quiz and Final Build keep the separately admitted shared renderer.
-   if(!academic.openProtectedPath)throw Error("CONTENT_UNAVAILABLE");
-   await academic.openProtectedPath(path,signal,async()=>{throw Error("FORBIDDEN");});
+   if(!academic.openProtectedPath||!admitted.assessment||!admitted.grantIdentity)throw Error("CONTENT_UNAVAILABLE");
+   if(academic.receiptsEnabled!==true)throw Error("POLICY_PENDING");
+   const initialGrant=admitted.grantIdentity;
+   const command=async(operation:AcademicOperation,input:unknown,version:string,commandSignal:AbortSignal)=>{
+    if(academic.receiptsEnabled!==true||generation!==courseGeneration.current||commandSignal.aborted||signingOut.current||actionLock.current||client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
+    actionLock.current=true;
+    try{
+     const fresh=await academicSnapshot(commandSignal,level,{path});
+     if(generation!==courseGeneration.current||commandSignal.aborted||signingOut.current||!fresh.assessment||fresh.grantIdentity?.id!==initialGrant.id||fresh.grantIdentity?.version!==initialGrant.version||!academicMutationAllowed(fresh.mutationResume,path,operation,input,version))throw Error("FORBIDDEN");
+     const result=await client.academicCommand(operation,input,version,commandSignal);
+     if(result.status!=="committed"){setNotice("Academic request unconfirmed. Return to the dashboard and check request status before any further changes.");closeCourse();throw Error("RECONCILIATION_REQUIRED");}
+     if(!commandSignal.aborted&&!signingOut.current)await refresh();
+    }finally{actionLock.current=false;}
+   };
+   await academic.openProtectedPath(path,signal,async()=>{throw Error("FORBIDDEN");},{command});
   },
   ...(academic.openWixReference?{reference:async (level:number,attemptId:string,signal:AbortSignal)=>{if(client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");const n=(await academicSnapshot(signal,level,{path:"/practical/level-"+level+"/final-build"})).resume,ref=n?.references.find(r=>r.attemptId===attemptId);if(!ref||!/^https:\/\/fe3fa828-9f74-45e8-97f7-8d00cbb7fba0\.usrfiles\.com\/ugd\/[a-z0-9_]+\.pdf$/i.test(ref.url)||signal.aborted||signingOut.current)throw Error("FORBIDDEN");await academic.openWixReference!({attemptId:ref.attemptId,url:ref.url,page:ref.page},signal);}}:{})
  }:undefined;

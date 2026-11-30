@@ -2,14 +2,18 @@ import {useEffect,useRef,useState} from "react";
 import type {AcademicHistory,AcademicResume} from "./academic-ui.mjs";
 import type {QuizReview} from "./academic-client.mjs";
 import {accountError} from "./account-ui.mjs";
+import type {AcademicOperation} from "./academic-mutation.mjs";
+export type AcademicCommandBinding={command:(operation:AcademicOperation,input:unknown,expectedVersion:string,signal:AbortSignal)=>Promise<void>};
 export type AcademicBindings={
+ // Enable only with same-ledger canonical commands/status receipt lookup.
+ receiptsEnabled?:boolean;
  // The student client now reads the four canonical endpoints itself.
  // Master retains renderer admission, same-origin transport and route mounting.
  readHistory?:(signal:AbortSignal)=>Promise<unknown>;
  readResume?:(level:number,signal:AbortSignal)=>Promise<unknown>;
  // Learning/Building reference renderer is composed in ConnectedStudent.
  // Master must independently admit the existing quiz/final-build renderer.
- openProtectedPath?:(path:string,signal:AbortSignal,requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>)=>Promise<void>;
+ openProtectedPath?:(path:string,signal:AbortSignal,requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>,mutation:AcademicCommandBinding)=>Promise<void>;
  // Master verifies the registered Wix locator against the active attempt.
  openWixReference?:(input:{attemptId:string;url:string;page:number},signal:AbortSignal)=>Promise<void>;
 };
@@ -35,7 +39,7 @@ export function AcademicWorkspace({levels,currentLevel,active,actions}:{levels:L
  }
  function load(level:number){if(running.current)return;setSelected(level);setResume(null);void run(async signal=>{const r=await actions.resume(level,signal);if(!signal.aborted)setResume(r);});}
  const nav=active&&validLevel&&resume?.level===selected?resume:null;
- return <section className="space-y-4 rounded-3xl border border-sky-100 bg-white p-4 shadow-sm sm:p-5">
+ return <section className="min-w-0 space-y-4 rounded-3xl border border-sky-100 bg-white p-4 shadow-sm sm:p-5">
  <h2 className="text-xl font-black">Learning and activity access</h2>
  <p className="text-sm">Choose an unlocked level to view its current server-authorized activities.</p>
  {!active&&<p role="status" className="text-sm">A current centre-authorized learning session is required to open activities. Your recorded progress is still available.</p>}
