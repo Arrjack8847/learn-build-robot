@@ -7,6 +7,7 @@ import {createGrantReader} from './grant-read.mjs';
 import {prepareVerifiedActivity} from './activity-evidence.mjs';
 import {centreAdminProjection,locateAdminReceiptOperation} from './admin-centre.mjs';
 import {operationsModules,createOperationsAdminReader} from './admin-operations.mjs';
+import {createAdminRefundApproval} from './admin-refund-approval.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -22,6 +23,7 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
  const readOperationsModule=createOperationsAdminReader({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
+ const refundApproval=createAdminRefundApproval({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
  const centrePrincipal=p=>p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null;
  const centreSnapshot=(request,s,now)=>typeof resolveCentreAdminSnapshot==='function'?centrePrincipal(resolveCentreAdminSnapshot(request,s,now)):null;
  const context=async(request,s,now,admin)=>{if(admin)return typeof resolveCentreAdminSnapshot==='function'?centreSnapshot(request,s,now):centrePrincipal(await resolveAdmin(request));return auth.resolveSnapshot(request,s,now)};
@@ -114,5 +116,5 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
    return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
   });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
- return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule};
+ return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule,approveAdminRefund:refundApproval.approve,adminRefundStatus:refundApproval.status};
 }
