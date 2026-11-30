@@ -60,3 +60,22 @@ test("Final Build start and submission respect both exclusive grant and membersh
  f.s.membership.endAtExclusive=f.s.now+900000;const a=(await f.cmd("final-build/begin",{level:1})).value;f.s.now=a.deadlineAt;assert.equal((await f.cmd("final-build/submit",{attemptId:a.id},a.version)).ok,false);
  assert.equal((await f.service().resume("student")).ok,false);assert.equal((await f.service().history("student")).value.currentLevel,1);
 });
+
+test("assigned navigation and history are private, resume pending inspection and reveal no unsubmitted quiz answers",async()=>{
+ const f=fixture(),activities=f.s.catalog.levels[0].activities;
+ for(const a of activities)a.projectId="robot-one";
+ let resume=await f.service().resume("student");assert.equal(resume.value.navigation.continuePath,"/practical/robot-one?mode=learning");
+ assert.equal(resume.value.navigation.finalBuildPath,null);
+ const q=(await f.cmd("quiz/begin",{activityId:"quiz0"})).value;
+ assert.equal((await f.service().quizReview("student",q.id)).ok,false);
+ assert.equal((await f.service().resume("student")).value.navigation.continuePath,"/quiz/robot-one");
+ const submitted=await f.cmd("quiz/submit",{attemptId:q.id,answers:Object.fromEntries(q.questions.map(x=>[x.id,0]))},q.version);assert.equal(submitted.ok,true);
+ const review=await f.service().quizReview("student",q.id);assert.equal(review.value.result.correctCount,5);assert.equal((await f.service().quizReview("sibling",q.id)).ok,false);
+ await f.evidence("learning");await f.evidence("building");
+ resume=await f.service().resume("student");assert.equal(resume.value.navigation.finalBuildPath,"/practical/level-1/final-build");
+ Object.assign(f.s.catalog.levels[0].variants[0],{title:"Robot",reference:{url:"/api/dev/j5/pdf/pdf-0001",page:1,crop:{x:0,y:0,width:1,height:1}}});
+ const a=(await f.cmd("final-build/begin",{level:1})).value,b=(await f.cmd("final-build/submit",{attemptId:a.id},a.version)).value;
+ const pending=(await f.service().resume("student")).value;assert.equal(pending.builds[0].state,"awaiting-inspection");assert.equal(pending.builds[0].reference,undefined);assert.equal(pending.navigation.continuePath,"/practical/level-1/final-build");
+ assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional inspection"},b.version,"admin")).ok,true);
+ f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);const h=(await f.service().history("student")).value;assert.equal(h.currentLevel,2);assert.equal(h.milestones[0].level,1);assert.equal(h.progress.filter(p=>p.completed).length,3);assert.equal(h.quizHistory[0].attemptId,q.id);assert.equal((await f.service().quizReview("student",q.id)).value.result.passed,true);assert.equal(JSON.stringify(h).includes("/practical/"),false);
+});
