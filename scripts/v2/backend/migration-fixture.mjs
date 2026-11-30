@@ -23,10 +23,16 @@ export function preflight(snapshot) {
     if (snapshot.periods.some(q => q.id !== p.id && q.studentId === p.studentId && q.startAt < p.endAtExclusive && p.startAt < q.endAtExclusive)) errors.push('PERIOD_OVERLAP');
   }
   for (const p of snapshot.payments) { const period = periods.get(p.periodId); if (!period || period.studentId !== p.studentId || period.paidPriceMinor !== p.amountMinor || p.currency !== 'MYR') errors.push('PAYMENT_PERIOD_MISMATCH'); }
+  for (const p of snapshot.periods) {
+    const linked=snapshot.payments.filter(x=>x.periodId===p.id);
+    if (p.kind==='complimentary') errors.push('COMPLIMENTARY_REVIEW_REQUIRED');
+    else if(linked.length!==1) errors.push('PERIOD_PAYMENT_COUNT');
+  }
   const capacity = new Map();
   for (const b of snapshot.bookings) {
     const period = periods.get(b.periodId);
     if (!period || period.studentId !== b.studentId || !Number.isSafeInteger(b.startAt) || !Number.isSafeInteger(b.endAt) || b.startAt < period.startAt || b.endAt > period.endAtExclusive || b.endAt-b.startAt !== 3600000 || !['robotics','drone'].includes(b.activity)) errors.push('BOOKING_PERIOD_MISMATCH');
+    if (!['booked','attended','cancelled','no-show'].includes(b.status)) errors.push('UNKNOWN_BOOKING_STATUS');
     if (['booked','attended','no-show'].includes(b.status)) { const key = `${b.startAt}/${b.activity}`; const n = (capacity.get(key) ?? 0)+1; capacity.set(key,n); if(n>5) errors.push('CAPACITY'); }
   }
   for (const s of snapshot.strikes) { const b = bookings.get(s.bookingId); if (!b || b.studentId !== s.studentId || b.periodId !== s.periodId) errors.push('STRIKE_ORPHAN'); }
@@ -36,11 +42,12 @@ export function preflight(snapshot) {
 export function prepareShadow(snapshot) {
   const report=preflight(snapshot); if(!report.ok) return report;
   const shadow=copy(snapshot); // preserve records verbatim; no guessed legacy conversion
-  return {...report,shadow,shadowHash:hash(shadow)};
+  const shadowHash=hash(shadow);
+  return {...report,shadow,shadowHash,manifestHash:hash([report.sourceHash,shadowHash,report.counts])};
 }
-export function verifyRollback({original,shadow,manifest,activePointer,expectedPointer,unresolvedEffects}) {
+export function verifyRollback({original,shadow,manifest,activePointer,expectedPointer,trustedManifestHash,unresolvedEffects}) {
   // This verifies a proposed rollback; it never moves an actual provider pointer.
-  if(unresolvedEffects!==false || activePointer!==expectedPointer || !manifest?.ok || hash(original)!==manifest.sourceHash || hash(shadow)!==manifest.shadowHash) return {ok:false,error:'RECONCILIATION_REQUIRED'};
+  if(unresolvedEffects!==false || !id(activePointer) || !id(expectedPointer) || activePointer!==expectedPointer || !manifest?.ok || typeof trustedManifestHash!=='string' || !/^[a-f0-9]{64}$/.test(trustedManifestHash) || manifest.manifestHash!==trustedManifestHash || hash([manifest.sourceHash,manifest.shadowHash,manifest.counts])!==trustedManifestHash || !original || !shadow || hash(original)!==manifest.sourceHash || hash(shadow)!==manifest.shadowHash) return {ok:false,error:'RECONCILIATION_REQUIRED'};
   const report=preflight(original); if(!report.ok) return {ok:false,error:'INVALID_BACKUP'};
   return {ok:true,restore:copy(original),sourceHash:report.sourceHash};
 }
