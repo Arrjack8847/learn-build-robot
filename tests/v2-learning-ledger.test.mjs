@@ -90,3 +90,21 @@ test("academic read envelopes preserve the version and clock of the same authori
  f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);
  assert.equal((await f.service().history("student")).version,f.s.ledger.version);
 });
+
+test("explicit resume level permits earlier completed level only with fresh grant and rejects locked or invalid level",async()=>{
+ const f=fixture();
+ assert.equal((await f.service().resume("student",2)).code,"LEVEL_LOCKED");
+ assert.equal((await f.service().resume("student","1")).code,"INVALID_INPUT");
+ for(const a of f.s.catalog.levels[0].activities)a.projectId="robot-one";
+ await f.prerequisites();const a=(await f.cmd("final-build/begin",{level:1})).value;
+ const submitted=(await f.cmd("final-build/submit",{attemptId:a.id},a.version)).value;
+ assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional inspection"},submitted.version,"admin")).ok,true);
+ const earlier=await f.service().resume("student",1);
+ assert.equal(earlier.value.studentId,"student-a");assert.equal(earlier.value.level,1);assert.equal(earlier.value.currentLevel,2);
+ assert.equal(earlier.value.navigation.activities.length,3);assert.equal(earlier.value.navigation.continuePath,null);
+ assert.equal(earlier.value.navigation.finalBuildPath,null);
+ assert.equal((await f.service().resume("student")).value.level,2);
+ assert.equal((await f.service().resume("student",3)).code,"LEVEL_LOCKED");
+ assert.equal((await f.service().resume("sibling",1)).ok,false);
+ f.s.grant.state="revoked";assert.equal((await f.service().resume("student",1)).ok,false);
+});
