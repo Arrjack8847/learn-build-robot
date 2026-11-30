@@ -37,5 +37,5 @@ export function createParentConsentAuthority({scope,store,crypto,clock=Date.now,
    const saved=await store.compareAndSet(snap.version,s,randomUUID(),guard);if(saved.status==='committed')return {ok:true};if(saved.status!=='conflict')return fail('RECONCILIATION_REQUIRED');
   }return fail('CONFLICT');}catch{return fail('RECONCILIATION_REQUIRED');}
  }
- return {otpStore,recordConsent,resolveProofSnapshot,async resolveParentProof(actor){const snap=await store.read();return resolveProofSnapshot(actor,snap.state,clock());},resolveParentSnapshot(actor,state,now){const p=resolveProofSnapshot(actor,state,now),identity=p&&session(state,actor,now);return p&&identity?{role:'parent',parentId:p.parentId,version:identity.version}:null;}};
+ return {otpStore,recordConsent,resolveProofSnapshot,async resolveParentProof(actor){const snap=await store.read();return resolveProofSnapshot(actor,snap.state,clock());},resolveParentSnapshot(actor,state,now){const p=resolveProofSnapshot(actor,state,now),identity=p&&session(state,actor,now);return p&&identity?{role:'parent',parentId:p.parentId,version:identity.version,attemptId:p.attemptId,studentId:p.studentId,consentVersion:p.consentVersion}:null;}};
 }
