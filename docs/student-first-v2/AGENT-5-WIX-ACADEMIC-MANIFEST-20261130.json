@@ -3,7 +3,7 @@
   "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
   "sourceRepository": "Arrjack8847/learn-build-robot",
   "featureBranch": "feature/v2-learning",
-  "featureCommit": "ee7941a7922e6f77f3124da48292578f596f8861",
+  "featureCommit": "da4bd5d00cf6825e5f728ab23032bf4b055afbe5",
   "base": {
     "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
     "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
@@ -39,15 +39,15 @@
     },
     {
       "path": "scripts/j12345/v2-learning-bindings.mjs",
-      "sha": "6e04b517b1b6a3ac110be0e1e00d44ef241a1a79",
-      "bytes": 3285,
+      "sha": "2ff6a411a300717e3fb7c8da5a9a545dfc583bf6",
+      "bytes": 3402,
       "mode": "100644",
       "baseSha": "83fedb86842403de51f4f0bbf5b43a0996bfe269"
     },
     {
       "path": "scripts/j12345/v2-learning-ledger.mjs",
-      "sha": "925338a806277010c509a3ef571bd600af2dd8d3",
-      "bytes": 19068,
+      "sha": "db6c20cc6fdba3c3c2efa1d01edbda825d69eef2",
+      "bytes": 19638,
       "mode": "100644",
       "baseSha": "3daddf163c3818a7191e3017cfac1eccdd6e574a"
     },
@@ -116,8 +116,8 @@
     },
     {
       "path": "tests/v2-learning-ledger.test.mjs",
-      "sha": "5c3e89b510f2be522ad07c7a48cb45e6b5ee12b8",
-      "bytes": 21850,
+      "sha": "074077043f65c5e26e58d079696ea943c383fa18",
+      "bytes": 23679,
       "mode": "100644",
       "baseSha": "85ce77f567cbe275692cfc977d861627b23b82ba"
     },
@@ -183,22 +183,52 @@
       "bytes": 2057,
       "mode": "100644",
       "baseSha": null
-    }
-  ],
-  "unchangedIdenticalFiles": [
+    },
+    {
+      "path": "scripts/j12345/v2-assigned-course.mjs",
+      "sha": "1843fdae86bd31a2eecdb33d3790ae8df6075fc5",
+      "bytes": 3522,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "scripts/j12345/v2-assigned-course.d.mts",
+      "sha": "3836e7f5499c2398d488a3bc667a30cf15ab29cc",
+      "bytes": 1004,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-assigned-course.test.mjs",
+      "sha": "320c94b751b9e2033f74cb74e20784f78be069d2",
+      "bytes": 4546,
+      "mode": "100644",
+      "baseSha": null
+    },
     {
       "path": "scripts/j12345/v2-wix-document-catalog.mjs",
-      "sha": "5c0c5f2197f3fbc8379858d189e384b3d3c19371"
+      "sha": "c7f2349ce69158615949c35c6af0b1fec388f825",
+      "bytes": 1771,
+      "mode": "100644",
+      "baseSha": "5c0c5f2197f3fbc8379858d189e384b3d3c19371"
+    },
+    {
+      "path": "src/components/v2/learning/ProtectedCourseReferences.tsx",
+      "sha": "faa03fc37977c31da891515f6ca6b0e93232fd43",
+      "bytes": 4028,
+      "mode": "100644",
+      "baseSha": null
     }
   ],
+  "unchangedIdenticalFiles": [],
   "supersededFeatureOnlyFilesNotNeeded": [
     "scripts/j12345/v2-wix-pdf-http.mjs",
     "tests/v2-wix-pdf-http.test.mjs"
   ],
   "projected": {
-    "includedFiles": 1620,
-    "includedBytes": 72903764,
-    "marginUnder100MiB": 31953836,
+    "includedFiles": 1624,
+    "includedBytes": 72919981,
+    "marginUnder100MiB": 31937619,
     "excludesThisOverlayManifestItself": true
   },
   "excludedHistoricalDocuments": {
@@ -683,7 +713,7 @@
     "learning/quiz-review",
     "learning/course-access"
   ],
-  "remaining": "Master must run actual real-catalog gate from merged source, full TypeScript/build and protected route/browser integration; detailed quiz review UI callback not present in Agent 2 checkpoint; verify current attempt/level/grant/registry before each Wix reference action. Live availability checker requires separate authorized network execution using HEAD only. No PDF fetch, production deployment or Terminal dispatch.",
+  "remaining": "Follow-up overlay only. Master/Agent2 mount ProtectedCourseReferences from an authenticated fenced course-access response with real classified location and assigned catalog, pass the existing fresh requestDocument callback, never render level-only fixture envelope or public fallback. Current renderer lists registered project reference labels; it does not implement full legacy lesson viewer or claim completion. Actual merged catalog runtime, native full ledger regression, strict application TS/build, browser and Wix HEAD availability remain pending. Keep all accepted source resources, 44 STL and 298 variants; no PDF bytes, deployment or Terminal dispatch.",
   "authorizationFenceVerification": {
     "node": "22.16.0",
     "pass": 10,
@@ -712,5 +742,19 @@
     },
     "finalBuild": "requires fresh callback; actual TSX/browser verification pending",
     "retainAll44STL": true
+  },
+  "protectedCourseVerification": {
+    "nativeNode": "22.16.0",
+    "nativePassed": 6,
+    "nativeFailed": 0,
+    "nativeSkipped": 0,
+    "tapSha256": "6ac8a43ef84459b3c19bd026c4a478ac83b5a4a12dc1820a660fa08355c9d8a8",
+    "strictDeclarationTsc": "5.8.3 exit 0",
+    "integrationCase": "1 passed; exact retrieved ledger/new fixture test bodies, deterministic random and JSON clone wrappers; JS isolate, not Node/SQLite",
+    "registeredDocumentLabels": "590 valid, 0 invalid; metadata only; no repeated mapping audit",
+    "renderer": "protected metadata-only reference list, fresh document selector request and expiry fence; master mount/real browser not tested",
+    "liveHead": "DNS failure, HTTP 000, no body",
+    "realCatalogRuntime": "not run; full checkout DNS failure",
+    "frozenMaster": "710ca7a13ec411ea7208fef9a79c0bfe783d75e9 unchanged by Agent 5"
   }
 }
