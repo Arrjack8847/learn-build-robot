@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig,loadEnv } from "vite";
+import {assertDocumentFreeTree} from "./scripts/v2/wix-only-build-guard.mjs";
 import {isCombinedBranch} from "./scripts/combined/scope.mjs";
 import {privateAssessmentBuildPlugin} from "./scripts/j12345/private-assessment-build.mjs";
 import { j5PrivatePdfPlugin } from "./scripts/j5/private-pdf-build.mjs";
@@ -12,6 +13,10 @@ const {VERCEL_ENV,VERCEL_TARGET_ENV,VERCEL_GIT_COMMIT_REF}=process.env;
 const combinedBuild=VERCEL_ENV==="preview"&&VERCEL_TARGET_ENV!=="production"&&isCombinedBranch(process.env);
 const privatePreview=combinedBuild||VERCEL_ENV==="preview"&&VERCEL_TARGET_ENV!=="production"&&VERCEL_GIT_COMMIT_REF==="integration/j1-j2-j3-j4-j5-20261126";
 export default defineConfig(({mode,command})=>{
+  if(mode==="v2-wix"){
+    if(command!=="build"||process.env.BSR_V2_WIX_EXECUTION!=="1"||VERCEL_ENV||VERCEL_TARGET_ENV||privatePreview)throw Error("Reviewed local Wix build scope required");
+    assertDocumentFreeTree("public");
+  }
   if((isCombinedBranch(process.env)||mode==="combined-private")&&(!combinedBuild||command!=="build"||process.env["COMBINED_PRIVATE_BUILD_PIPELINE"]!=="1"||mode!=="combined-private"))throw Error("Use npm run build:combined-private for the exact combined preview only");
   const env=loadEnv(mode,process.cwd(),"VITE_");
   if(privatePreview&&!combinedBuild&&(command!=="build"||process.env["J12345_PRIVATE_BUILD_PIPELINE"]!=="1"||mode!=="j12345-private"))throw Error("Use npm run build:j12345-private for the audited private preview");
