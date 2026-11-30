@@ -9,6 +9,7 @@ import {openDevAuthority} from "../scripts/v2/backend/dev-authority.mjs";
 import {createAssessmentAuthority} from "../scripts/v2/backend/assessment-authority.mjs";
 import {createLocalCentreRuntime} from "../scripts/v2/backend/centre-runtime.mjs";
 import {createV2LocalDispatcher} from "../scripts/v2/local-dispatcher.mjs";
+import {mapAdminAction} from "../scripts/v2/backend/admin-centre.mjs";
 import {learningBoundary,isCommand,principalScope} from "../src/lib/v2/contracts.mjs";
 import {createLearningLedger,createLearningService} from "../scripts/j12345/v2-learning-ledger.mjs";
 const catalog={levels:Array.from({length:6},(_,i)=>({level:i+1,title:"Level "+(i+1),version:"content-v1",approved:true,activities:[{id:"learn"+i,mode:"learning",maxPosition:10},{id:"build"+i,mode:"building",maxPosition:10},{id:"quiz"+i,mode:"quiz",questions:Array.from({length:5},(_,j)=>({id:"q"+j,prompt:"Question "+j,choices:["a","b","c","d"],correctIndex:0,explanation:"Review"}))}],variants:[{id:"robot"+i,registered:true}]}))};
@@ -51,7 +52,7 @@ async function fixture(t,{canonicalAdmin=false}={}){
   const auth={handle:async()=>{throw Error("Unexpected auth route");}};
   const centre=createLocalCentreRuntime({store:db,auth,scope:"isolated-local-test",clock:()=>now,resolveAdminSnapshot:r=>actors.get(r)==="staff"?{role:"admin",actorId:"staff",version:"admin-v1",canReadAssessments:true,canApproveFinalBuild:true}:null});
   const learning=createLearningService({authority:centre.authority,boundary:learningBoundary,isCommand,principalScope,newId:()=>"id"+(++seq),pick:()=>0});
-  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre,learning,clock:()=>now,approveRequest:async r=>actors.has(r)});
+  const dispatch=createV2LocalDispatcher({scope:"isolated-local-test",origin,auth,centre,learning,mapAdminAction,clock:()=>now,approveRequest:async r=>actors.has(r)});
   const response=await dispatch(req);
   assert.equal(response.headers.get("cache-control"),"private, no-store");
   return {status:response.status,body:await response.json()};
