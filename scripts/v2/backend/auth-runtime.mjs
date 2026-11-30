@@ -2,6 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {createStudentAuthCrypto} from '../../student-auth/crypto.mjs';
 import {createAccountService} from './account-service.mjs';
+import {createStudentNotificationPreferences,createStudentNotificationHttp} from './student-notifications.mjs';
 const cookieName='__Host-bsr-v2-student';
 const flags='; Path=/; Secure; HttpOnly; SameSite=Strict';
 const validToken=t=>typeof t==='string'&&/^[A-Za-z0-9_-]{43}$/.test(t);
@@ -14,7 +15,7 @@ async function readBody(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1024){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(r.value,{stream:true})}raw+=decoder.decode();return JSON.parse(raw)}finally{reader.releaseLock()}
 }
-export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot}){
+export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,resolveNotificationPolicy}){
  if(env?.V2_LOCAL_AUTHORITY!=='isolated-local-test'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
  const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
  const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot});
@@ -45,5 +46,7 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
    return refuse(404,'UNAVAILABLE');
   }catch{return refuse(503,'UNAVAILABLE')}
  }
- return {handle,resolvePrincipal,resolveSnapshot,accounts};
+ const notificationPreferences=createStudentNotificationPreferences({store,auth:{resolveSnapshot},clock,resolvePolicy:resolveNotificationPolicy});
+ const handleNotificationPreferences=createStudentNotificationHttp({scope:'isolated-local-test',origin,service:notificationPreferences,clock});
+ return {handle,resolvePrincipal,resolveSnapshot,accounts,notificationPreferences,handleNotificationPreferences};
 }

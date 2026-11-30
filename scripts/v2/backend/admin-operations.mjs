@@ -25,6 +25,7 @@ export function operationsAdminProjection({state:s,principal:p,module,version,no
   const bookings=()=>unique(list(s,'bookings'),'id');
   const status=q=>membershipStatus(q,strikes(),q.studentId,now);
   const validPeriod=q=>token(q.studentId)&&stamp(q.startAt)&&stamp(q.endAtExclusive)&&q.startAt<q.endAtExclusive&&q.status==='paid'&&amount(q.paidPriceMinor)&&q.currency==='MYR';
+  const revisions=()=>{const all=s.adminRevisions??[];if(!Array.isArray(all)||new Set(all.map(q=>q.id)).size!==all.length)throw Error('INVALID_STATE');const selected=all.filter(q=>q.module===module);if(selected.some(q=>!token(q.id)||!['draft','reviewed','published'].includes(q.status)))throw Error('INVALID_STATE');for(const k of ['draft','reviewed','published'])metric('revision-'+k,k+' revisions (history)',selected.filter(q=>q.status===k).length);};
   if(module==='overview'){
    const ss=students(),ps=periods(),bs=bookings();
    if(ps.some(q=>!validPeriod(q))||bs.some(b=>!token(b.studentId)||!['booked','attended','no-show','cancelled'].includes(b.status)))throw Error('INVALID_STATE');
@@ -53,12 +54,15 @@ export function operationsAdminProjection({state:s,principal:p,module,version,no
    else for(const q of xs)add(q.bookingId,'Attendance strike',q.reason,q.excusedBy?'excused':'unexcused');
    pending('strike-policy','Strike reversals and exceptions','Audited administrative approval required; suspension consequences remain pending.');
   }else if(module==='content'){
+   if((s.adminRevisions??[]).length)revisions();
    pending('content-workflow','Educational content','Existing registered Wix references only; draft, review, publish, history and rollback contracts pending. No curriculum binaries.');
   }else if(module==='announcements'){
+   if((s.adminRevisions??[]).length)revisions();
    pending('announcement-workflow','Announcements','Draft, review, publish, history and rollback contracts pending.');
   }else if(module==='reports'){
    pending('report-definition','Aggregate Excel and PDF reporting','Explicit window/population and verified settlement evidence required; individual exports and retention are not enabled.');
   }else if(module==='settings'){
+   if((s.adminRevisions??[]).length)revisions();
    pending('settings-workflow','Administrative settings','Draft, review, publish, history and rollback required; price changes prospective only.');
   }
   return {ok:true,value:{actorLabel:'Centre operator',readable:[module],rows,cursor:null},version};
