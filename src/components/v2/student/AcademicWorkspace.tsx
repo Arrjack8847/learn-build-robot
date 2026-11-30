@@ -8,7 +8,7 @@ export type AcademicBindings={
  readHistory?:(signal:AbortSignal)=>Promise<unknown>;
  readResume?:(level:number,signal:AbortSignal)=>Promise<unknown>;
  // Master must freshly authorize each exact path and role before rendering.
- openProtectedPath:(path:string,signal:AbortSignal)=>Promise<void>;
+ openProtectedPath:(path:string,signal:AbortSignal,requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>)=>Promise<void>;
  // Master verifies the registered Wix locator against the active attempt.
  openWixReference?:(input:{attemptId:string;url:string;page:number},signal:AbortSignal)=>Promise<void>;
 };
@@ -32,12 +32,14 @@ export function AcademicWorkspace({levels,currentLevel,active,actions}:{levels:L
   const n=++serial.current;request.current?.abort();const c=new AbortController();request.current=c;setBusy(true);setMessage("");
   try{await fn(c.signal);}catch(e){if(n===serial.current&&!c.signal.aborted)setMessage(accountError(e instanceof Error?e.message:undefined));}finally{if(n===serial.current){running.current=false;if(!c.signal.aborted)setBusy(false);}}
  }
- function load(level:number){setSelected(level);setResume(null);void run(async signal=>{const r=await actions.resume(level,signal);if(!signal.aborted)setResume(r);});}
+ function load(level:number){if(running.current)return;setSelected(level);setResume(null);void run(async signal=>{const r=await actions.resume(level,signal);if(!signal.aborted)setResume(r);});}
  const nav=active&&validLevel&&resume?.level===selected?resume:null;
  return <section className="space-y-4 rounded-3xl border border-sky-100 bg-white p-4 shadow-sm sm:p-5">
  <h2 className="text-xl font-black">Learning and activity access</h2>
+ <p className="text-sm">Choose an unlocked level to view its current server-authorized activities.</p>
  {!active&&<p role="status" className="text-sm">A current centre-authorized learning session is required to open activities. Your recorded progress is still available.</p>}
  <div className="flex flex-wrap gap-2">{levels.map(l=><button type="button" key={l.level} className={btn} aria-pressed={selected===l.level} disabled={!active||busy||l.status==="locked"||l.level>currentLevel} onClick={()=>load(l.level)}>Level {l.level}</button>)}</div>
+ {active&&!nav&&!busy&&<p role="status" className="text-sm">Select a level to load its available activities.</p>}
  {nav&&<div className="space-y-3">
  <p className="font-bold">Level {nav.level} activities</p>
  {nav.continuePath&&<button type="button" disabled={busy} className={btn+" w-full bg-sky-50"} onClick={()=>void run(signal=>actions.open(nav.level,nav.continuePath!,signal))}>Continue learning</button>}
