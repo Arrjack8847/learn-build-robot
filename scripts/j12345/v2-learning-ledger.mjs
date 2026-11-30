@@ -15,7 +15,7 @@ const level=x=>Number.isInteger(x)&&x>=1&&x<=6;
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const keys={"learning/checkpoint":["resourceId","position"],"quiz/begin":["activityId"],"quiz/submit":["attemptId","answers"],"final-build/begin":["level"],"final-build/submit":["attemptId"],"admin/final-build/decide":["attemptId","decision","reason"]};
-const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,questions:a.state==="started"?quizQuestions(a.questions):undefined,result:a.state==="submitted"?clone(a.result):undefined});
+const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:quizQuestions(a.questions)}:{result:clone(a.result)})});
 const safeBuild=a=>({id:a.id,level:a.level,variantId:a.variantId,version:a.version,state:a.state,startedAt:a.startedAt,deadlineAt:a.deadlineAt,submittedAt:a.submittedAt??null});
 export function createLearningLedger(studentId,version){
  if(!token(studentId)||!token(version)||version==="absent")throw Error("INVALID_LEDGER");
