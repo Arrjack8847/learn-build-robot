@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {CalendarDays,Clock3,Radio,Bot,ShieldCheck,Trophy} from "lucide-react";
 import {slotList,slotCommand,grantDisplay,completionPayload,visibleAwards,type Activity,type CalendarView,type GrantProjection,type Award,type Slot,type SlotCommand,type Details} from "./student-journey.mjs";
-import {registrationStep,type Attempt,type ViewBoundary} from "./student-state.mjs";
+import {registrationStep,type Attempt,type ViewBoundary,type StudentTransportMode} from "./student-state.mjs";
 import {accountError} from "./account-ui.mjs";
 const primary="min-h-12 rounded-xl bg-sky-700 px-4 py-3 font-bold text-white disabled:opacity-40";
 const outline="min-h-12 rounded-xl border border-sky-200 bg-white px-3 py-2 font-bold disabled:opacity-40";
@@ -9,10 +9,10 @@ const panel="space-y-3 rounded-2xl border border-sky-100 bg-white p-4";
 const field="mt-1 block min-h-12 w-full rounded-xl border border-slate-300 px-3";
 const fmt=(t:number)=>new Date(t).toLocaleTimeString("en-MY",{timeZone:"Asia/Kuala_Lumpur",hour:"numeric",minute:"2-digit"});
 export type JourneyAdapter={reserve:(command:SlotCommand)=>Promise<void>;signOut:()=>Promise<void>;refresh:()=>Promise<void>};
-export function SessionCalendar({view,principal,reserve}:{view:CalendarView;principal:string;reserve?:JourneyAdapter["reserve"]}){
- return <CalendarBody key={principal} view={view} principal={principal} reserve={reserve}/>;
+export function SessionCalendar({view,principal,reserve,mode="verified"}:{view:CalendarView;principal:string;reserve?:JourneyAdapter["reserve"]|undefined;mode?:StudentTransportMode}){
+ return <CalendarBody key={principal} view={view} principal={principal} reserve={reserve} mode={mode}/>;
 }
-function CalendarBody({view,principal,reserve}:{view:CalendarView;principal:string;reserve?:JourneyAdapter["reserve"]}){
+function CalendarBody({view,principal,reserve,mode="verified"}:{view:CalendarView;principal:string;reserve?:JourneyAdapter["reserve"]|undefined;mode?:StudentTransportMode}){
  const days=[...new Set(view.studentId===principal?view.slots.map(s=>s.day):[])].sort();
  const [day,setDay]=useState(""),[activity,setActivity]=useState<Activity>("robotics"),[selected,setSelected]=useState<Slot|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const lock=useRef(false);
@@ -20,7 +20,7 @@ function CalendarBody({view,principal,reserve}:{view:CalendarView;principal:stri
  const activeDay=days.includes(day)?day:days[0]??"";
  const slots=slotList(view,activeDay,activity,principal);
  const current=selected&&slots.find(s=>s.id===selected.id&&s.version===selected.version)||null;
- const command=slotCommand(view,current,principal);
+ const command=slotCommand(view,current,principal,mode);
  async function confirm(){if(!reserve||!command||lock.current||heldSnapshot===view.serverNow)return;lock.current=true;setHeldSnapshot(view.serverNow);setBusy(true);setMessage("");try{await reserve(command);setSelected(null);setMessage("Request received. Refresh for the confirmed reservation or waiting-list status.");}catch{setMessage("Request unconfirmed. Refresh before retrying.");}finally{lock.current=false;setBusy(false);}}
  return <section className={panel}><div className="flex items-center gap-2"><CalendarDays className="size-5 text-sky-700"/><h2 className="text-lg font-black">Choose your next adventure</h2></div>
  <div className="grid grid-cols-2 gap-2" aria-label="Activity">{(["robotics","drone"] as const).map(a=><button type="button" key={a} className={outline+(activity===a?" ring-2 ring-sky-600":"")} aria-pressed={activity===a} disabled={busy} onClick={()=>{setActivity(a);setSelected(null);}}>{a==="robotics"?<Bot className="mx-auto mb-1 size-5"/>:<Radio className="mx-auto mb-1 size-5"/>}{a==="robotics"?"Robotics":"Drone"}</button>)}</div>
@@ -29,13 +29,13 @@ function CalendarBody({view,principal,reserve}:{view:CalendarView;principal:stri
  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map(s=><button key={s.id} type="button" disabled={busy} aria-pressed={current?.id===s.id} onClick={()=>setSelected(s)} className={outline+(current?.id===s.id?" ring-2 ring-sky-600":"")}><span className="block">{fmt(s.startAt)}</span><span className="block text-xs font-medium">{s.remaining? s.remaining+" of "+s.capacity+" available":"Full · waiting list"}</span></button>)}</div>
  {!slots.length&&<p role="status">No available sessions for this selection.</p>}{current&&<div className="rounded-xl bg-sky-50 p-3"><p className="font-bold">{current.activity} · {current.day} · {fmt(current.startAt)}</p><p>{current.remaining?"Confirm your session":"Join the waiting list; an offer is valid for 30 minutes."}</p><button type="button" disabled={busy||!reserve||!command||heldSnapshot===view.serverNow} onClick={()=>void confirm()} className={primary+" mt-2"}>{current.remaining?"Confirm booking":"Join waiting list"}</button>{(!command||!reserve)&&<p className="mt-2 text-xs">Preview or policy unavailable — no reservation will be made.</p>}</div>}{heldSnapshot===view.serverNow&&<p role="status">Refresh your account before another booking request.</p>}{message&&<p role="status">{message}</p>}</section>;
 }
-export function LearningClock({view,grant,principal,onExpire}:{view:ViewBoundary;grant:GrantProjection|null;principal:string;onExpire?:()=>void}){
- return <ClockBody key={principal+":"+grant?.version+":"+view.serverNow} view={view} grant={grant} principal={principal} onExpire={onExpire}/>;
+export function LearningClock({view,grant,principal,onExpire,mode="verified"}:{view:ViewBoundary;grant:GrantProjection|null;principal:string;onExpire?:(()=>void)|undefined;mode?:StudentTransportMode}){
+ return <ClockBody key={principal+":"+grant?.version+":"+view.serverNow} view={view} grant={grant} principal={principal} onExpire={onExpire} mode={mode}/>;
 }
-function ClockBody({view,grant,principal,onExpire}:{view:ViewBoundary;grant:GrantProjection|null;principal:string;onExpire?:()=>void}){
+function ClockBody({view,grant,principal,onExpire,mode="verified"}:{view:ViewBoundary;grant:GrantProjection|null;principal:string;onExpire?:(()=>void)|undefined;mode?:StudentTransportMode}){
  const [elapsed,setElapsed]=useState(0);const reported=useRef(false);
  useEffect(()=>{const start=performance.now();const timer=window.setInterval(()=>setElapsed(Math.max(0,performance.now()-start)),250);return()=>window.clearInterval(timer);},[]);
- const display=grantDisplay(view,grant,principal,elapsed);
+ const display=grantDisplay(view,grant,principal,elapsed,mode);
  useEffect(()=>{if(display.state==="expired"&&view.grant==="active"&&grant?.state==="active"&&!reported.current){reported.current=true;onExpire?.();}},[display.state,onExpire,view.grant,grant?.state]);
  return <section className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><div className="flex gap-2 items-center"><Clock3 className="size-5"/><h2 className="font-black">Learning access</h2></div>{display.state==="active"?<><p className="mt-2 text-3xl font-black tabular-nums">{Math.floor(display.seconds/60)}:{String(display.seconds%60).padStart(2,"0")}</p><p className="text-xs">Estimated remaining time from server snapshot. The server enforces access.</p></>:<p role="status" className="mt-2">{display.state==="expired"?"Session ended. Learning is locked.":display.state==="other-device"?"Learning is active on another device.":display.state==="pending"?"Session timing policy is awaiting approval.":"Waiting for centre-authorized learning access."}</p>}</section>;
 }

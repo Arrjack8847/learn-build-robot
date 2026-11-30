@@ -1,3 +1,4 @@
+import {studentSourceMatches} from "./student-state.mjs";
 export function previewAllowed(dev, mode){return dev===true&&mode==="fixture";}
 
 export function slotList(view,day,activity,principal){
@@ -5,15 +6,15 @@ export function slotList(view,day,activity,principal){
  return view.slots.filter(s=>s.day===day&&s.activity===activity&&Number.isFinite(s.startAt)&&s.startAt>view.serverNow&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=s.capacity&&typeof s.id==="string"&&!!s.version).sort((a,b)=>a.startAt-b.startAt);
 }
 
-export function slotCommand(view,slot,principal){
- if(!view||view.source!=="verified"||view.membership!=="active"||view.bookingPolicy!=="ready"||!slot)return null;
+export function slotCommand(view,slot,principal,mode="verified"){
+ if(!view||!studentSourceMatches(view.source,mode)||view.membership!=="active"||view.bookingPolicy!=="ready"||!slot)return null;
  const current=slotList(view,slot.day,slot.activity,principal).find(s=>s.id===slot.id&&s.version===slot.version);
  if(!current)return null;
  return {kind:current.remaining===0?"join-waitlist":"book",slotId:current.id,version:current.version};
 }
 
-export function grantDisplay(view,grant,principal,elapsed){
- if(!view||view.studentId!==principal||!principal||view.membership!=="active"||view.source!=="verified"||(grant&&grant.studentId!==principal))return {state:"locked",seconds:0};
+export function grantDisplay(view,grant,principal,elapsed,mode="verified"){
+ if(!view||view.studentId!==principal||!principal||view.membership!=="active"||!studentSourceMatches(view.source,mode)||(grant&&grant.studentId!==principal))return {state:"locked",seconds:0};
  // Safe negative status may be projected without a private grant locator.
  if(view.grant!=="active")return {state:view.grant==="other-device"?"other-device":view.grant==="policy-pending"?"pending":view.grant==="expired"?"expired":"locked",seconds:0};
  if(!grant||grant.state!=="active")return {state:"locked",seconds:0};
