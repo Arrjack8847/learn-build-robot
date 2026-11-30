@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["scripts/v2/private-qa-ui/entry.tsx", "src/**/*.d.ts"]
+}
