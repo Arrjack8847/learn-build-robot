@@ -5,6 +5,8 @@ import {Onboarding,type OnboardingAdapter} from "./JourneyPanels";
 import {accountError} from "./account-ui.mjs";
 import {projectAcademicHistory,projectAcademicResume} from "./academic-ui.mjs";
 import {createAcademicClient,courseFence,documentFence,projectQuizReview} from "./academic-client.mjs";
+import {createNotificationClient,type PreferenceView} from "./notification-client.mjs";
+import type {PreferenceActions} from "./NotificationPreferences";
 import type {AcademicBindings,AcademicActions} from "./AcademicWorkspace";
 import {ParentPinRecovery} from "./ParentPinRecovery";
 import type {RecoveryView} from "./account-ui.mjs";
@@ -14,7 +16,7 @@ type View={student:StudentView;grant:SafeGrant|null};
 type Screen={kind:"loading"|"failed"|"signed-out"}|{kind:"ready";view:View};
 // Master owns route activation and protected catalog navigation. This component
 // is deliberately unmounted until those gates are authorized; no query-string activation.
-export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,qaTransport}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void;academic?:AcademicBindings;qaTransport?:typeof fetch}){
+export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,qaTransport,notificationsEnabled=false}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void;academic?:AcademicBindings;qaTransport?:typeof fetch;notificationsEnabled?:boolean}){
  // Explicitly injected private QA transport is never promoted to verified.
  const mode=qaTransport?"isolated-fixture":"verified",expectedSource=qaTransport?"fixture":"verified";
  const journalKey=qaTransport?"bsr.v2.qa.pending-command":"bsr.v2.pending-command";
@@ -23,6 +25,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   write:value=>{if(value===null)window.sessionStorage.removeItem(journalKey);else window.sessionStorage.setItem(journalKey,value);}
  },mode));
  const [academicClient]=useState(()=>createAcademicClient(qaTransport,mode));
+ const [notificationClient]=useState(()=>createNotificationClient(qaTransport,mode));
  const [screen,setScreen]=useState<Screen>({kind:"loading"});
  const [notice,setNotice]=useState("");
  const epoch=useRef(0),controller=useRef<AbortController|null>(null),signingOut=useRef(false),actionLock=useRef(false);
@@ -126,8 +129,38 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   });},
   ...(academic.openWixReference?{reference:async (level:number,attemptId:string,signal:AbortSignal)=>{if(client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");const n=(await academicSnapshot(signal,level,{path:"/practical/level-"+level+"/final-build"})).resume,ref=n?.references.find(r=>r.attemptId===attemptId);if(!ref||!/^https:\/\/fe3fa828-9f74-45e8-97f7-8d00cbb7fba0\.usrfiles\.com\/ugd\/[a-z0-9_]+\.pdf$/i.test(ref.url)||signal.aborted||signingOut.current)throw Error("FORBIDDEN");await academic.openWixReference!({attemptId:ref.attemptId,url:ref.url,page:ref.page},signal);}}:{})
  }:undefined;
+ // Only the reviewed master mount enables this optional account surface.
+ // Both reads and writes remain bound to the current authenticated dashboard.
+ async function notificationDashboard(signal:AbortSignal){
+  if(signingOut.current||signal.aborted)throw Error("FORBIDDEN");
+  const d=await client.read("student/dashboard",signal);
+  if(signal.aborted||signingOut.current||!d.ok||d.source!==expectedSource||d.value.studentId!==student.studentId)throw Error("UNAUTHENTICATED");
+  return d;
+ }
+ async function readPreferences(signal:AbortSignal){
+  const before=await notificationDashboard(signal),v=await notificationClient.read(signal),after=await notificationDashboard(signal);
+  if(v.source!==expectedSource||v.version!==before.version||v.version!==after.version||v.serverNow<before.serverNow||v.serverNow>after.serverNow)throw Error("CONFLICT");
+  return v;
+ }
+ const preferences:PreferenceActions|undefined=notificationsEnabled?{
+  read:readPreferences,
+  update:async (view:PreferenceView,kind:string,enabled:boolean,signal:AbortSignal)=>{
+   if(actionLock.current||signingOut.current||client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
+   actionLock.current=true;
+   try{
+    const before=await readPreferences(signal);
+    if(before.version!==view.version||before.policyVersion!==view.policyVersion||before.source!==view.source||before.preferences.find(p=>p.kind===kind)?.enabled!==view.preferences.find(p=>p.kind===kind)?.enabled)throw Error("CONFLICT");
+    const receipt=await notificationClient.update(before,kind,enabled,signal);
+    try{
+     const after=await readPreferences(signal);
+     if(after.version!==receipt.version||after.policyVersion!==receipt.policyVersion||after.preferences.find(p=>p.kind===kind)?.enabled!==enabled)throw Error("CONFLICT");
+     return after;
+    }catch{throw Error("RECONCILIATION_REQUIRED");}
+   }finally{actionLock.current=false;}
+  }
+ }:undefined;
  const adapter:StudentAdapter={
-  writesBlocked:recovery!=="ready",mode,...(openParentHelp?{parentHelp:openParentHelp}:{}),continueAvailable:!!openProtectedLearning||!!academicActions,...(academicActions?{academic:academicActions}:{}),
+  writesBlocked:recovery!=="ready",mode,...(preferences?{preferences}:{}),...(openParentHelp?{parentHelp:openParentHelp}:{}),continueAvailable:!!openProtectedLearning||!!academicActions,...(academicActions?{academic:academicActions}:{}),
   ...(openProtectedLearning&&!academicActions?{openLevel:async (level:number)=>{if(student.grant!=="active"||!grant||signingOut.current||client.journalState()!=="ready"||!student.levels.some(l=>l.level===level&&l.level<=student.currentLevel&&l.status!=="locked"))throw Error("FORBIDDEN");await openProtectedLearning(level);}}:{}),
   startLearning:async()=>{if(!grant||student.grant!=="authorized")throw Error("LOCKED");await mutate("learning/start",grant.id,grant.version);},
   continueLearning:async()=>{if(student.grant!=="active"||!grant)throw Error("LOCKED");if(academicActions){const c=new AbortController(),n=await academicActions.resume(student.currentLevel,c.signal);if(!n.continuePath)throw Error("CONTENT_UNAVAILABLE");await academicActions.open(student.currentLevel,n.continuePath,c.signal);return;}if(!openProtectedLearning)throw Error("CONTENT_UNAVAILABLE");await openProtectedLearning(student.currentLevel);},
