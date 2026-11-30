@@ -29,15 +29,15 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
   if(prior)return prior.fingerprint===fingerprint?prior.reply:failure('CONFLICT');
   // Conservative aggregate CAS token for local QA; per-record opaque versions remain a provider contract gate.
   if(cmd.expectedVersion!==snap.version)return failure('CONFLICT');
-  const key=hash([op,cmd.requestId]),nextVersion=randomUUID();let disposition='none',reply=null;
+  const key=hash([op,cmd.requestId]),nextVersion=randomUUID(),auditRef=randomUUID();let disposition='none',reply=null;
   const resolvePrincipal=async()=>{const fresh=await context(request,snap.state,clock(),admin);return same(ctx,fresh)?{id,role:p.role,version:p.version,permissions:p.permissions}:null};
   const repository={read:async()=>structuredClone(snap),compareAndSet:async(expected,state)=>{
    if(expected!==snap.version||!same(ctx,await context(request,snap.state,clock(),admin)))return {status:'unconfirmed'};
    const record=state.commands.find(x=>x.actorId===id&&x.role===p.role&&x.key===key);if(!record?.result?.ok)return {status:'unconfirmed'};
    const r=record.result,at=clock();let value;
    if(r.booking)value=bookingView(r.booking,nextVersion,at);else if(r.grant)value=grantView(r.grant,nextVersion);else value={waitlistId:r.waitlistId};
-   reply={ok:true,value,version:nextVersion};state.v2Receipts??=[];state.v2Receipts.push({role:p.role,actorId:id,op,requestId:cmd.requestId,fingerprint,reply});state.audit.push({actorId:id,role:p.role,action:op,requestId:cmd.requestId,at,reason:i.reason??null,version:nextVersion});
-   const saved=await store.compareAndSet(expected,state,nextVersion);disposition=saved.status;return saved.status==='committed'?saved:{status:'unconfirmed'}; // no retry on a stale client version
+   reply={ok:true,value,version:nextVersion};state.v2Receipts??=[];state.v2Receipts.push({role:p.role,actorId:id,op,requestId:cmd.requestId,fingerprint,reply,auditRef});state.audit.push({id:auditRef,actorId:id,role:p.role,action:op,requestId:cmd.requestId,at,reason:i.reason??null,version:nextVersion});
+   const saved=await store.compareAndSet(expected,state,nextVersion,current=>admin||!!auth.resolveSnapshot(request,current,clock()));disposition=saved.status;return saved.status==='committed'?saved:{status:'unconfirmed'}; // no retry on a stale client version
   }};
   const deps={repository,resolvePrincipal,clock,newId:randomUUID},b=createBookingFixture(deps),c=createCentreService({...deps,resolveDevice:async()=>ctx.deviceId,selectWaiter,timerPolicy,allowAdjustment});
   const slot=i.slotId&&parseSlot(i.slotId),booking=snap.state.bookings.find(x=>x.id===i.bookingId),grant=snap.state.grants.find(x=>x.id===i.grantId);let result;
@@ -53,6 +53,14 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
   }
   if(disposition==='committed'&&result.ok)return reply;if(disposition==='conflict')return failure('CONFLICT');if(disposition==='unconfirmed')return failure('RECONCILIATION_REQUIRED');return failure(errorCode(result.error));
  }
+ async function commandStatus(request,operation,requestId){
+  if(!Object.hasOwn(inputs,operation)||!token(requestId))return {status:'unconfirmed'};
+  const snap=await store.read(),admin=operation.startsWith('admin/'),ctx=await context(request,snap.state,clock(),admin);if(!ctx)return {status:'unconfirmed'};const p=ctx.principal,id=admin?p.actorId:p.studentId;
+  const receipt=(snap.state.v2Receipts??[]).find(x=>x.role===p.role&&x.actorId===id&&x.op===operation&&x.requestId===requestId);
+  if(!receipt||!token(receipt.auditRef)||!token(receipt.reply?.version)||!(snap.state.audit??[]).some(a=>a.id===receipt.auditRef&&a.actorId===id&&a.role===p.role&&a.action===operation&&a.requestId===requestId&&a.version===receipt.reply.version)||(await store.read()).version!==snap.version)return {status:'unconfirmed'};
+  if(!admin&&!auth.resolveSnapshot(request,snap.state,clock()))return {status:'unconfirmed'};
+  return {status:'committed',version:receipt.reply.version,auditRef:receipt.auditRef};
+ }
  // Student-only Agent 5 transaction hook. Catalog/ledger must already be assigned server-side in SAME aggregate.
  // No admin decision, evidence locator or provider material issuance here until coordinated.
  const authority={async run(request,op,callback,selector=null){
@@ -67,7 +75,10 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
   const currentTime=clock();if(!auth.resolveSnapshot(request,s,currentTime)||(op!=='history'&&(currentTime>=g.endsAt||currentTime>=paid.endAtExclusive)))return {status:'conflict'};
   if(!result.ledger){return (await store.read()).version===snap.version?{status:'read',result:result.result}:{status:'conflict'}}
   if(op==='history'||op==='resume'||result.ledger.studentId!==id||!token(result.ledger.version))return {status:'unconfirmed'};
-  s.learningLedgers=s.learningLedgers.map(x=>x.studentId===id?result.ledger:x);const saved=await store.compareAndSet(snap.version,s);return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
+  s.learningLedgers=s.learningLedgers.map(x=>x.studentId===id?result.ledger:x);const saved=await store.compareAndSet(snap.version,s,randomUUID(),current=>{
+   const at=clock(),fresh=auth.resolveSnapshot(request,current,at),member=period(current,id,at),live=current.grants.find(x=>x.id===g.id);
+   return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
+  });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
- return {slots,command,authority};
+ return {slots,command,commandStatus,authority};
 }
