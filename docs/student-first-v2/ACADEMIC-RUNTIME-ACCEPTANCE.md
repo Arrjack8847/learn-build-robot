@@ -1,0 +1,35 @@
+# V2 academic runtime acceptance — reviewed candidate only
+
+Status: planned browser/integrated scenarios, not executed. Preserve the frozen 710ca7a13ec411ea7208fef9a79c0bfe783d75e9 candidate and await Agent 1's separately reviewed follow-up admission. Do not independently dispatch Terminal or activate production. RM0.
+
+## Admission and evidence
+
+- Use the exact merged source/lock manifest and existing same-origin student/admin authentication, one centre authority, explicit fixture mode and disposable database. Record commit, manifest SHA256, Node/TypeScript versions, source labels, device/browser viewport, scenario IDs, screenshots or redacted network traces, assertions and failures. Keep account credentials, quiz answers, private names and reference URLs out of published evidence.
+- Add the exact six-level native SQLite fixture, assigned-course gate, real runtime catalog gate and HEAD checker tests to the existing explicit regression list; preserve all earlier cases. The SQLite fixture is not production/provider acceptance. Full application tsc/build and responsive browser checks are separate gates.
+- Run the already prepared real catalog test only after the exact dependency environment is available. Compare 60/60/42/50/45/41 registered variants, 231 hosted image mappings and 67 source-only references to accepted audit; preserve Scratch and 44 STL resources. No additional asset reduction or document inventory audit.
+- Run live availability only if the network environment has changed and admission permits it: explicit HEAD-only checker, 295 unique URLs, max four concurrent requests, no redirects or PDF bodies. 200 plus application/pdf is available; 404/410 is missing; all other results unconfirmed. Do not repeat DNS failures. For browser link testing intercept external navigation before network and record only authorized destination identity; do not retrieve curriculum PDF binaries. Public Wix URLs are bearerless after disclosure; application authorization cannot revoke independent external access.
+
+## Canonical academic command receipt contract
+
+For existing student operations learning/checkpoint, quiz/begin, quiz/submit, final-build/begin and final-build/submit (quiz/checkpoint only when explicitly policy-approved and admitted), the ledger commits the receipt, opaque auditRef and version-matched audit row together. New successful ledger results carry auditRef and version. Agent 1 must project only the correlated committed envelope (no command payload, answer bank or Wix URL) into the existing student command journal transport. Refresh canonical resume/history to obtain current permitted state. Preserve the original request ID; never turn a later status read into a new mutation.
+
+Use existing admitted GET /api/v2/commands/status?operation=...&requestId=... with original authenticated Request, exact one operation and requestId, student role and no-store. Route student academic status to learning.commandStatus(request, operation, requestId), not centre booking commandStatus and not command replay. Its existing history authority read permits the authenticated student's own minimal receipt after grant/membership expiry, with no separate grant, new store or role. Return {status:"committed",version,auditRef} only for exactly one matched durable successful receipt and versioned audit; otherwise {status:"unconfirmed"}. Older receipts without the new audit identity remain unconfirmed; never invent or backfill them. Master supplies existing outer source/requestId/serverNow envelope and checks status authorization. Admin physical approval retains Agent 3's assessment.commandStatus and outer durable audit, not student receipt lookup. No public fallback. Keep academic command controls disabled until this route and authority are reviewed and tested.
+
+## Browser scenario matrix (planned)
+
+| ID | Scenario | Acceptance |
+|---|---|---|
+| AC-01 | Fresh student sign-in, locked levels, approved grant, Continue Learning | Exact same-student/source/version; no future level; assigned Learning/Building descriptor and prior unlocked levels only with active grant. |
+| AC-02 | Protected reference open, invalid document ID, wrong project/mode, expired/revoked grant during asynchronous request | No raw URL in descriptor; paired selector and fresh same-snapshot admission; blank tab closed on rejection; no stale href, public fallback or document fetch. |
+| AC-03 | Learning/Building checkpoints and trusted completion | Position resumes monotonically; client completion flag and link click never complete; only approved server evidence accepted; duplicate evidence has no extra effect. |
+| AC-04 | Quiz begin, fail 3/5, retry 4/5, submitted review | Server selects five, no correct answers/explanations before submission; no browser grading; attempt/version checked; historical review only for own submitted quiz. |
+| AC-05 | Lost quiz begin/submit, checkpoint or Final Build begin/submit response after commit | Exactly one POST; durable journal persists across reload; read-only status after grant expiry; correlated committed receipt clears only its matching operation, then fresh resume/history; no stale answers or URL in receipt. |
+| AC-06 | Lost response before commit, missing/mismatched/duplicate receipt/audit, revoked account or sibling sign-in | Status remains unconfirmed, no repeat POST or journal clearing; no cross-student disclosure; contact centre for authorized reconciliation. |
+| AC-07 | Final Build timing and reference availability | 900000 ms server deadline, local countdown only; fresh current attempt/registry/grant before reference disclosure; short grant and expired submission denied; no student self-pass. |
+| AC-08 | Admin physical inspection with Agent 4 | Submitted attempt pending; exact attempt version, approved role and mandatory reason; unauthorized/stale/duplicate decision rejected; committed receipt verified; fail retains current level and permits retry. |
+| AC-09 | Pass levels 1–6, terminal Level 6 | Each next level unlocks only after all prerequisites and physical pass; completed Level 6 cannot start a new Final Build; history remains accurate. |
+| AC-10 | Membership/grant expiry, revoke during course render, account switch/sign-out | Protected content hidden, pending requests aborted, no cross-student history; own submitted history allowed only while authenticated; no reference redisclosure. |
+| AC-11 | Certificates, rewards, rankings | Unapproved policies remain disabled, no live certificate or points issuance, no private data in public views. |
+| AC-12 | Desktop/tablet/mobile | Verify 1440x900, 768x1024 and 390x844; keyboard focus, touch controls, loading/empty/error/recovery states, no horizontal overflow, current authorization still enforced. |
+
+Release decision: HOLD until actual real catalog, protected route mount, same-authority command/status flow, physical inspection, full native combined gate, strict application TypeScript/build and browser evidence pass. Report each not-run or unconfirmed item explicitly. No production or external provider acceptance inferred from fixtures.
