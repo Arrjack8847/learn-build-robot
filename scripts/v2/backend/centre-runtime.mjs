@@ -8,6 +8,7 @@ import {prepareVerifiedActivity} from './activity-evidence.mjs';
 import {centreAdminProjection,locateAdminReceiptOperation} from './admin-centre.mjs';
 import {operationsModules,createOperationsAdminReader} from './admin-operations.mjs';
 import {createAdminRefundApproval} from './admin-refund-approval.mjs';
+import {createRefundReconciliation} from './admin-refund-reconcile.mjs';
 import {createAdminWorkflows} from './admin-workflows.mjs';
 import {createAdminReportReader,aggregateReport} from './admin-report-authority.mjs';
 import {createReportExportAudit} from './admin-report-export.mjs';
@@ -21,12 +22,13 @@ const grantView=(g,v)=>({id:g.id,version:v,startsAt:g.startsAt,endsAt:g.endsAt,s
 const errors=new Set(['UNAUTHENTICATED','FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','MEMBERSHIP_REQUIRED']);
 const errorCode=e=>errors.has(e)?e:e==='CAPACITY'||e==='SPACE_AVAILABLE'||e==='NO_ELIGIBLE_WAITER'?'CONFLICT':'INVALID_INPUT';
 const inputs={'booking/create':['slotId'],'booking/cancel':['bookingId'],'booking/waitlist/join':['slotId'],'booking/waitlist/accept':['offerId'],'admin/attendance/confirm':['bookingId'],'learning/start':['grantId'],'admin/grant/adjust':['grantId','minutes','reason'],'admin/grant/revoke':['grantId','reason']};
-export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,resolveOperationsAdminSnapshot,approveAdminTransition,resolveApprovedReport,projectGrant,resolveVerifiedActivityEvidence,scope}){
+export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,resolveOperationsAdminSnapshot,approveAdminTransition,observeCompletedRefund,approveRefundReconciliation,resolveApprovedReport,projectGrant,resolveVerifiedActivityEvidence,scope}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
  const readOperationsModule=createOperationsAdminReader({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
  const refundApproval=createAdminRefundApproval({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
+ const refundReconciliation=createRefundReconciliation({scope,store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,observeCompletedRefund,approveReconciliation:approveRefundReconciliation});
  const workflows=createAdminWorkflows({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,approveTransition:approveAdminTransition});
  const readAdminReport=createAdminReportReader({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,resolveApprovedReport});
  const recordReportExport=createReportExportAudit({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot,recomputeReport:({state,principal,selector,format,snapshotVersion,asOf,now})=>{
@@ -135,5 +137,5 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
    return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
   });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
- return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule,approveAdminRefund:refundApproval.approve,adminRefundStatus:refundApproval.status,adminWorkflowCommand:workflows.command,adminWorkflowStatus:workflows.status,adminWorkflowHistory:workflows.history,readAdminReport,recordReportExport,resolveReportDefinition};
+ return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule,approveAdminRefund:refundApproval.approve,adminRefundStatus:refundApproval.status,reconcileAdminRefund:refundReconciliation.command,adminRefundReconciliationStatus:refundReconciliation.status,adminWorkflowCommand:workflows.command,adminWorkflowStatus:workflows.status,adminWorkflowHistory:workflows.history,readAdminReport,recordReportExport,resolveReportDefinition};
 }
