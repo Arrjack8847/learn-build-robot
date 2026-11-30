@@ -5,6 +5,7 @@ import {createCentreService} from './centre-service.mjs';
 import {createAssessmentAuthority} from './assessment-authority.mjs';
 import {createGrantReader} from './grant-read.mjs';
 import {prepareVerifiedActivity} from './activity-evidence.mjs';
+import {centreAdminProjection,locateAdminReceiptOperation} from './admin-centre.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -15,22 +16,27 @@ const grantView=(g,v)=>({id:g.id,version:v,startsAt:g.startsAt,endsAt:g.endsAt,s
 const errors=new Set(['UNAUTHENTICATED','FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','MEMBERSHIP_REQUIRED']);
 const errorCode=e=>errors.has(e)?e:e==='CAPACITY'||e==='SPACE_AVAILABLE'||e==='NO_ELIGIBLE_WAITER'?'CONFLICT':'INVALID_INPUT';
 const inputs={'booking/create':['slotId'],'booking/cancel':['bookingId'],'booking/waitlist/join':['slotId'],'booking/waitlist/accept':['offerId'],'admin/attendance/confirm':['bookingId'],'learning/start':['grantId'],'admin/grant/adjust':['grantId','minutes','reason'],'admin/grant/revoke':['grantId','reason']};
-export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
+export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
- const context=async(request,s,now,admin)=>{if(admin){const p=await resolveAdmin(request);return p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null}return auth.resolveSnapshot(request,s,now)};
+ const centrePrincipal=p=>p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null;
+ const centreSnapshot=(request,s,now)=>typeof resolveCentreAdminSnapshot==='function'?centrePrincipal(resolveCentreAdminSnapshot(request,s,now)):null;
+ const context=async(request,s,now,admin)=>{if(admin)return typeof resolveCentreAdminSnapshot==='function'?centreSnapshot(request,s,now):centrePrincipal(await resolveAdmin(request));return auth.resolveSnapshot(request,s,now)};
  const same=(a,b)=>a?.principal?.role===b?.principal?.role&&a?.principal?.version===b?.principal?.version&&(a?.principal?.studentId??a?.principal?.actorId)===(b?.principal?.studentId??b?.principal?.actorId)&&a?.deviceId===b?.deviceId;
  const period=(s,id,now)=>{const p=s.periods.filter(x=>x.studentId===id&&membershipStatus(x,s.strikes,id,now)==='active');return p.length===1?p[0]:null};
  const failure=code=>({ok:false,code});
  async function slots(request){const snap=await store.read(),now=clock(),ctx=await context(request,snap.state,now,false);if(!ctx)return failure('UNAUTHENTICATED');const s=snap.state,id=ctx.principal.studentId,p=period(s,id,now),value=[];if(!p)return failure('MEMBERSHIP_REQUIRED');for(let i=0;i<=POLICY.advanceDays;i++){const day=dayOf(dayStart(dayOf(now))+i*86400000);for(const hour of POLICY.openHours)for(const activity of POLICY.activities){let slot;try{slot=slotFor(day,hour,activity)}catch{continue}if(slot.startAt<=now||slot.startAt<p.startAt||slot.endAt>p.endAtExclusive)continue;const used=s.bookings.filter(b=>b.slotId===slot.slotId&&['booked','attended','no-show'].includes(b.status)).length+s.offers.filter(o=>o.slotId===slot.slotId&&o.status==='offered'&&now<o.expiresAt).length;value.push({id:safeSlotId(slot),day,activity,startAt:slot.startAt,endAt:slot.endAt,capacity:POLICY.capacity,remaining:Math.max(0,POLICY.capacity-used),settingsVersion:'local-fixture-v1',version:snap.version})}}if((await store.read()).version!==snap.version)return failure('CONFLICT');return {ok:true,value,version:snap.version};}
  async function command(request,op,cmd){
-  if(!Object.hasOwn(inputs,op)||!exact(cmd,['requestId','expectedVersion','input'])||!token(cmd.requestId)||!token(cmd.expectedVersion)||!exact(cmd.input,inputs[op]))return failure('INVALID_INPUT');
+  if(!Object.hasOwn(inputs,op)||!exact(cmd,['requestId','expectedVersion','input'])||!token(cmd.requestId)||!token(cmd.expectedVersion))return failure('INVALID_INPUT');
+  // Preserve older isolated check-in fixtures; canonical admin mapping always supplies a reason.
+  const fields=op==='admin/attendance/confirm'&&Object.hasOwn(cmd.input??{},'reason')?[...inputs[op],'reason']:inputs[op];
+  if(!exact(cmd.input,fields))return failure('INVALID_INPUT');
   const i=cmd.input,admin=op.startsWith('admin/'),now=clock(),snap=await store.read(),ctx=await context(request,snap.state,now,admin);if(!ctx)return failure('UNAUTHENTICATED');const p=ctx.principal,id=admin?p.actorId:p.studentId;
   if(inputs[op].some(k=>!['minutes','reason'].includes(k)&&!token(i[k])))return failure('INVALID_INPUT');
   if(Object.hasOwn(i,'reason')&&(typeof i.reason!=='string'||!i.reason.trim()||i.reason.length>500))return failure('INVALID_INPUT');
   if(Object.hasOwn(i,'minutes')&&(!Number.isSafeInteger(i.minutes)||i.minutes===0))return failure('INVALID_INPUT');
-  const fingerprint=hash([cmd.expectedVersion,...inputs[op].map(k=>i[k])]);const prior=(snap.state.v2Receipts??[]).find(x=>x.role===p.role&&x.actorId===id&&x.op===op&&x.requestId===cmd.requestId);
+  const fingerprint=hash([cmd.expectedVersion,...fields.map(k=>i[k])]);const prior=(snap.state.v2Receipts??[]).find(x=>x.role===p.role&&x.actorId===id&&x.op===op&&x.requestId===cmd.requestId);
   if(prior)return prior.fingerprint===fingerprint?prior.reply:failure('CONFLICT');
   // Conservative aggregate CAS token for local QA; per-record opaque versions remain a provider contract gate.
   if(cmd.expectedVersion!==snap.version)return failure('CONFLICT');
@@ -42,7 +48,7 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
    const r=record.result,at=clock();let value;
    if(r.booking)value=bookingView(r.booking,nextVersion,at);else if(r.grant)value=grantView(r.grant,nextVersion);else value={waitlistId:r.waitlistId};
    reply={ok:true,value,version:nextVersion};state.v2Receipts??=[];state.v2Receipts.push({role:p.role,actorId:id,op,requestId:cmd.requestId,fingerprint,reply,auditRef});state.audit.push({id:auditRef,actorId:id,role:p.role,action:op,requestId:cmd.requestId,at,reason:i.reason??null,version:nextVersion});
-   const saved=await store.compareAndSet(expected,state,nextVersion,current=>admin||!!auth.resolveSnapshot(request,current,clock()));disposition=saved.status;return saved.status==='committed'?saved:{status:'unconfirmed'}; // no retry on a stale client version
+   const saved=await store.compareAndSet(expected,state,nextVersion,current=>admin?(typeof resolveCentreAdminSnapshot==='function'?same(ctx,centreSnapshot(request,current,clock())):true):!!auth.resolveSnapshot(request,current,clock()));disposition=saved.status;return saved.status==='committed'?saved:{status:'unconfirmed'}; // no retry on a stale client version
   }};
   const deps={repository,resolvePrincipal,clock,newId:randomUUID},b=createBookingFixture(deps),c=createCentreService({...deps,resolveDevice:async()=>ctx.deviceId,selectWaiter,timerPolicy,allowAdjustment});
   const slot=i.slotId&&parseSlot(i.slotId),booking=snap.state.bookings.find(x=>x.id===i.bookingId),grant=snap.state.grants.find(x=>x.id===i.grantId);let result;
@@ -60,12 +66,25 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
  }
  async function commandStatus(request,operation,requestId){
   if(operation==='admin/final-build/decide')return assessment.commandStatus(request,requestId);
+  if(operation==='admin/command')return adminCommandStatus(request,requestId);
   if(!Object.hasOwn(inputs,operation)||!token(requestId))return {status:'unconfirmed'};
   const snap=await store.read(),admin=operation.startsWith('admin/'),ctx=await context(request,snap.state,clock(),admin);if(!ctx)return {status:'unconfirmed'};const p=ctx.principal,id=admin?p.actorId:p.studentId;
   const receipt=(snap.state.v2Receipts??[]).find(x=>x.role===p.role&&x.actorId===id&&x.op===operation&&x.requestId===requestId);
   if(!receipt||!token(receipt.auditRef)||!token(receipt.reply?.version)||!(snap.state.audit??[]).some(a=>a.id===receipt.auditRef&&a.actorId===id&&a.role===p.role&&a.action===operation&&a.requestId===requestId&&a.version===receipt.reply.version)||(await store.read()).version!==snap.version)return {status:'unconfirmed'};
-  if(!admin&&!auth.resolveSnapshot(request,snap.state,clock()))return {status:'unconfirmed'};
+  if(!same(ctx,await context(request,snap.state,clock(),admin)))return {status:'unconfirmed'};
   return {status:'committed',version:receipt.reply.version,auditRef:receipt.auditRef};
+ }
+ async function readAdminModule(request,module){
+  if(module==='assessments')return assessment.read(request);
+  try{const snap=await store.read(),ctx=await context(request,snap.state,clock(),true);if(!ctx)return failure('FORBIDDEN');const live=await store.read(),now=clock(),fresh=await context(request,live.state,now,true);if(live.version!==snap.version||!same(ctx,fresh))return failure('UNAVAILABLE');return centreAdminProjection({state:live.state,principal:fresh.principal,module,version:live.version,now,extensionConfigured:typeof allowAdjustment==='function'});}catch{return failure('UNAVAILABLE')}
+ }
+ async function adminCommandStatus(request,requestId){
+  try{if(!token(requestId))return {status:'unconfirmed'};const snap=await store.read(),now=clock(),centre=await context(request,snap.state,now,true),raw=typeof resolveAdminSnapshot==='function'?resolveAdminSnapshot(request,snap.state,now):null,ap=raw?.role==='admin'&&token(raw.actorId)&&token(raw.version)&&raw.canApproveFinalBuild===true?raw:null;
+   if(centre&&ap&&(centre.principal.actorId!==ap.actorId||centre.principal.version!==ap.version))return {status:'unconfirmed'};
+   const id=centre?.principal.actorId??ap?.actorId,op=locateAdminReceiptOperation(snap.state,id,requestId);
+   if(!op||(op==='admin/final-build/decide'?!ap:!centre))return {status:'unconfirmed'};
+   const result=await commandStatus(request,op,requestId);return (await store.read()).version===snap.version?result:{status:'unconfirmed'};
+  }catch{return {status:'unconfirmed'}}
  }
  // Agent 5 transaction hook. Catalog/ledger must already be assigned server-side in SAME aggregate.
  // Internal verified evidence is resolved only by an explicitly configured trusted server verifier.
@@ -92,5 +111,5 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
    return same(ctx,fresh)&&member?.id===paid.id&&live?.state==='active'&&live.deviceBinding===ctx.deviceId&&live.version===g.version&&live.startsAt<=at&&at<live.endsAt&&at<member.endAtExclusive&&current.attendance.some(a=>a.id===live.attendanceId&&a.studentId===id&&a.periodId===member.id&&current.bookings.some(b=>b.id===a.bookingId&&b.studentId===id&&b.status==='attended'));
   });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
- return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read};
+ return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule};
 }
