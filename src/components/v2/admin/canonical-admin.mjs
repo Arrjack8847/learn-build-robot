@@ -41,8 +41,13 @@ function receipt(body, requestId) {
     body.value.status === "committed" && version(body.value.version) && token(body.value.auditRef)
       ? {requestId,auditRef:body.value.auditRef} : null;
 }
-export function createAdminApiAdapter(request, journal = createMemoryAdminJournal()) {
+export function createAdminApiAdapter(request, journal = createMemoryAdminJournal(), mountedModules = moduleKeys) {
   if (typeof request !== "function") throw new TypeError("Protected transport required");
+  // Master-selected route readiness only; this never grants an operator permission.
+  if (!Array.isArray(mountedModules) || !mountedModules.length ||
+      new Set(mountedModules).size !== mountedModules.length || mountedModules.some(k => !moduleKeys.includes(k)))
+    throw new TypeError("Invalid mounted admin modules");
+  const requestedModules = moduleKeys.filter(k => mountedModules.includes(k));
   let snapshot = null, writing = false, readEpoch = 0;
   const send = async (path, init = {}) => {
     const response = await request("/api/v2/" + path, {credentials:"same-origin",cache:"no-store",redirect:"error",...init});
@@ -59,7 +64,7 @@ export function createAdminApiAdapter(request, journal = createMemoryAdminJourna
       if (writing) return fail("UNAVAILABLE");
       const epoch = ++readEpoch; snapshot = null;
       try {
-        const results = await Promise.all(moduleKeys.map(async module => {
+        const results = await Promise.all(requestedModules.map(async module => {
           const body = await send("admin/module/" + module,{method:"GET",signal});
           if (!envelope(body)) throw Error("Invalid module envelope");
           if (body.ok === false) return {module,denied:body.code};
