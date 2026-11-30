@@ -79,3 +79,14 @@ test("assigned navigation and history are private, resume pending inspection and
  assert.equal((await f.cmd("admin/final-build/decide",{attemptId:a.id,decision:"pass",reason:"Fictional inspection"},b.version,"admin")).ok,true);
  f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);const h=(await f.service().history("student")).value;assert.equal(h.currentLevel,2);assert.equal(h.milestones[0].level,1);assert.equal(h.progress.filter(p=>p.completed).length,3);assert.equal(h.quizHistory[0].attemptId,q.id);assert.equal((await f.service().quizReview("student",q.id)).value.result.passed,true);assert.equal(JSON.stringify(h).includes("/practical/"),false);
 });
+
+test("academic read envelopes preserve the version and clock of the same authorized snapshot",async()=>{
+ const f=fixture();const {q,answers}=await f.quiz();
+ await f.cmd("quiz/submit",{attemptId:q.id,answers},q.version);
+ for(const read of [()=>f.service().history("student"),()=>f.service().resume("student"),()=>f.service().quizReview("student",q.id),()=>f.service().authorizeCourse("student",1,l=>({level:l}))]){
+  const result=await read();assert.equal(result.ok,true);assert.equal(result.version,f.s.ledger.version);assert.equal(result.serverNow,f.s.now);
+  f.conflict();assert.equal((await read()).code,"CONFLICT");
+ }
+ f.s.grant.state="revoked";assert.equal((await f.service().resume("student")).ok,false);
+ assert.equal((await f.service().history("student")).version,f.s.ledger.version);
+});
