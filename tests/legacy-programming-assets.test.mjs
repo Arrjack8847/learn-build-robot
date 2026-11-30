@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {trackedSourcePaths} from "./helpers/wix-source-inventory.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const registry = read("src/data/legacyProgrammingFiles.ts");
@@ -54,8 +54,7 @@ test("strict upload audit: original Scratch files are tracked by Git", () => {
     // Only enforce once GitHub main contains the files.
     return;
   }
-  const paths = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD"], { encoding: "utf8" })
-    .split(/\r?\n/);
+  const paths = trackedSourcePaths();
   const tracked = new Set(paths);
   const missing = programs.filter(p => !tracked.has("public/" + p.path)).map(p => p.path);
   assert.deepEqual(missing, [], "Project-specific program uploads still missing from this branch");

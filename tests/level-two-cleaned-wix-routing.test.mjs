@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {trackedSourcePaths,reducedWixMode} from "./helpers/wix-source-inventory.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { test } from "node:test";
@@ -30,7 +31,7 @@ function allPdfPaths(dir) {
 
 test("Level 2 registry contains 43 cleaned Learning PDFs and one untouched Building fallback", () => {
   const sourceRoot = resolve(root, "public/Level 2/Learning");
-  const diskKeys = allPdfPaths(sourceRoot).map(path =>
+  const diskKeys = reducedWixMode()?trackedSourcePaths("public/Level 2/Learning").filter(p=>p.toLowerCase().endsWith(".pdf")).map(p=>p.slice("public/".length)):allPdfPaths(sourceRoot).map(path =>
     prefix + relative(sourceRoot, path).replaceAll("\\", "/"));
   assert.equal(levelTwoKeys.length, 44);
   assert.equal(cleanedKeys.length, 43);

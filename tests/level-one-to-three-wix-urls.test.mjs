@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {trackedSourcePaths} from "./helpers/wix-source-inventory.mjs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const mapping = read("../src/data/levelOneToThreeWixPdfUrls.ts");
 const match = mapping.match(/export const levelOneToThreeWixPdfUrls: Readonly<Record<string, string>> = (\{[\s\S]*?\});/);
@@ -9,8 +9,7 @@ assert.ok(match, "Wix Level 1–3 registry should be parseable");
 const urls = JSON.parse(match[1]);
 
 test("All 304 Level 1–3 PDFs (172 legacy root + 132 Learning) are mapped", () => {
-  const tracked = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD", "public"], {encoding: "utf8"})
-    .trim().split(/\r?\n/).filter(path =>
+  const tracked = trackedSourcePaths("public").filter(path =>
       /^(?:public\/Level [123]\/|public\/[^/]+\.pdf$)/i.test(path) && path.toLowerCase().endsWith(".pdf"))
     .map(path => path.slice("public/".length));
   assert.equal(tracked.length, 304);

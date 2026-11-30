@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {trackedSourcePaths} from "./helpers/wix-source-inventory.mjs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const source = read("../src/data/levelFiveSixExtraPdfs.ts");
 const match = source.match(/export const levelFiveSixExtraPdfFiles: readonly SupplementaryPdfAsset\[\] = (\[[\s\S]*?\]);/);
 assert.ok(match, "Extra PDF registry must be statically auditable");
 const files = JSON.parse(match[1]);
 test("All eight additional PDFs are present in GitHub and have distinct Wix links", () => {
-  const gitPaths = execFileSync("git", ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"], {encoding:"utf8"}).trim().split(/\r?\n/);
+  const gitPaths = trackedSourcePaths();
   const pdfs = gitPaths.filter(path => /\.pdf$/i.test(path));
   assert.equal(pdfs.length, 598);
   assert.equal(files.length, 8);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {trackedSourcePaths,reducedWixMode,checkHistoricalPdf} from "./helpers/wix-source-inventory.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,7 @@ const buildingPathsByUrl = new Map(
 );
 
 test("50 uploaded Level 4 Building PDFs cover 48 syllabus projects", () => {
-  assert.equal(collectPdfs(resolve(root, "public/Level 4/Building")).length, 50);
+  assert.equal((reducedWixMode()?trackedSourcePaths("public/Level 4/Building").filter(p=>p.toLowerCase().endsWith(".pdf")).length:collectPdfs(resolve(root, "public/Level 4/Building")).length), 50);
   assert.equal(LEVEL_FOUR_UPLOADED_BUILDING_PDF_COUNT, 50);
   const sourceFiles = new Set();
   const fallbacks = new Set(Array.from(LEVEL_FOUR_LEARNING_AS_BUILDING_IDS));
@@ -71,7 +72,7 @@ test("50 uploaded Level 4 Building PDFs cover 48 syllabus projects", () => {
       const relative = buildingPathsByUrl.get(building.url);
       assert.ok(relative, "Unmapped Building Wix URL: " + building.url);
       const file = resolve(root, "public", relative);
-      assert.equal(readFileSync(file).subarray(0, 5).toString("ascii"), "%PDF-");
+      assert.equal(checkHistoricalPdf(root,"public/"+relative),true);
       sourceFiles.add(file);
     }
   }
@@ -91,7 +92,7 @@ test("optimized versions are accessible and have independent completion keys", (
     const relative = buildingPathsByUrl.get(optimized.url);
     assert.ok(relative, "Unmapped optimized Building Wix URL: " + optimized.url);
     const path = resolve(root, "public", relative);
-    assert.equal(readFileSync(path).subarray(0, 5).toString("ascii"), "%PDF-");
+    assert.equal(checkHistoricalPdf(root,"public/"+relative),true);
   }
   assert.equal(hasLevelFourOptimizedManual("level-4-personal-bodyguard"), false);
 });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {trackedSourcePaths} from "./helpers/wix-source-inventory.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const urlsSource = read("../src/data/levelFourWixPdfUrls.ts");
@@ -13,8 +13,7 @@ const urls = JSON.parse(json[1]);
 const missing = "Level 4/Building/Autonomous Navigation & Ranging/Guide Dogs/10. Guide Dogs - Basic Building Manual.pdf";
 
 test("All 106 Level 4 PDFs have exact Wix URLs", () => {
-  const paths = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD", "public/Level 4"], { encoding: "utf8" })
-    .trim().split(/\r?\n/).filter(path => path.toLowerCase().endsWith(".pdf"))
+  const paths = trackedSourcePaths("public/Level 4").filter(path => path.toLowerCase().endsWith(".pdf"))
     .map(path => path.slice("public/".length));
   assert.equal(paths.length, 106);
   assert.equal(Object.keys(urls).length, 106);

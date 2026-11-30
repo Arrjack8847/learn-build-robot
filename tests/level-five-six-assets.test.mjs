@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {trackedSourcePaths} from "./helpers/wix-source-inventory.mjs";
 
 const source = readFileSync(new URL("../src/data/levelFiveSixContent.ts", import.meta.url), "utf8");
 const manifest = source.match(/export const levelFiveSixLessons: readonly AdvancedLessonAsset\[\] = (\[[\s\S]*?\]);/);
@@ -26,7 +26,7 @@ test("original curriculum resources are represented without inventing manuals", 
 });
 
 test("every registered asset is tracked in the repository", () => {
-  const listed = new Set(execFileSync("git", ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"], { encoding: "utf8" }).trim().split(/\r?\n/));
+  const listed = new Set(trackedSourcePaths());
   for (const lesson of lessons) {
     for (const pdf of [lesson.learningPdf, lesson.buildingBasic, lesson.buildingOptimized].filter(Boolean)) {
       assert.ok(listed.has("public/" + pdf), "Missing public PDF: " + pdf);
