@@ -131,5 +131,17 @@ export function createLearningService({authority,boundary,isCommand,principalSco
  }
  async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?ok(projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
  async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt).map(safeBuild)})};});}
- return {command,recordVerifiedActivity,history,resume};
+ // Existing course route and PDF transport consume this decision, never a browser clock.
+ async function authorizeCourse(actor,resource,resolveResource){
+  return run(actor,"course/read",c=>{
+   const p=principalScope(c.principal,"student");
+   if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};
+   const route=resolveResource(resource);
+   if(!route||!level(route.level)||route.level>current(c.ledger))return {result:fail("LEVEL_LOCKED")};
+   const cat=requirements(c.catalog,route.level);
+   if(!cat)return {result:fail("CONTENT_UNAVAILABLE")};
+   return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
+  });
+ }
+ return {command,recordVerifiedActivity,history,resume,authorizeCourse};
 }
