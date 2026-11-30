@@ -14,10 +14,10 @@ async function readBody(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1024){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(r.value,{stream:true})}raw+=decoder.decode();return JSON.parse(raw)}finally{reader.releaseLock()}
 }
-export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin}){
+export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic}){
  if(env?.V2_LOCAL_AUTHORITY!=='isolated-local-test'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
  const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
- const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential});
+ const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic});
  const resolveSnapshot=(request,state,now)=>{const t=getToken(request);if(!t||!Number.isSafeInteger(now))return null;const digest=crypto.sessionDigest(t),session=state.sessions.find(x=>x.digest===digest&&!x.revoked&&now<x.expiresAt);const student=session&&state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);return student?{principal:{role:'student',studentId:student.id,version:student.credentialVersion},deviceId:crypto.rateDigest('local-session-device',digest)}:null};
  const resolvePrincipal=async request=>{const t=getToken(request),p=t&&await accounts.resolve(t);return p?{role:'student',studentId:p.id,version:p.version}:null};
  async function handle(request){
