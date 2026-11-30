@@ -6,6 +6,13 @@ const text=(x,n)=>typeof x==='string'&&!!x.trim()&&x.length<=n&&!/[\u0000-\u001f
 const future=(x,now)=>Number.isSafeInteger(x)&&x>now&&x<=8640000000000000;
 const fail=code=>({ok:false,code});
 const denied=new Set(['FORBIDDEN','UNAUTHENTICATED','CONFLICT','INVALID_INPUT','POLICY_PENDING','PROVIDER_UNVERIFIED']);
+// Offers are exact validated JSON; compare values, not transport object key order.
+const stable=x=>x===null||typeof x!=='object'?JSON.stringify(x):'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
+export function parseMalaysiaMinute(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return NaN;
+ const at=Date.parse(value+':00+08:00');
+ return Number.isFinite(at)&&new Date(at+28800000).toISOString().slice(0,16)===value?at:NaN;
+}
 const operation=o=>o.module==='payments'?(o.action==='reconcileRefund'?'admin/refund/reconcile':'admin/refund/approve'):'admin/workflow';
 function validOffer(o,module,version){
  if(!exact(o,['id','module','action','targetId','label','version','fixedPayload'])||!token(o.id)||o.module!==module||!token(o.targetId)||o.version!==version||!text(o.label,160))return false;
@@ -43,7 +50,7 @@ export function createOperationalClient(transport,journal,mode='verified',clock=
  const source=mode==='verified'?'verified':'fixture';let busy=false;
  async function read(module,signal){
   if(!workflowModules.includes(module)&&!['payments','reports'].includes(module))return fail('POLICY_PENDING');
-  try{const r=await transport.read(module,signal);if(signal?.aborted)return fail('UNAVAILABLE');if(r?.ok===false)return fail(denied.has(r.code)?r.code:'UNAVAILABLE');
+  try{if(signal?.aborted)return fail('UNAVAILABLE');const r=await transport.read(module,signal);if(signal?.aborted)return fail('UNAVAILABLE');if(r?.ok===false)return fail(denied.has(r.code)?r.code:'UNAVAILABLE');
    const v=r?.value;if(r?.ok!==true||r.source!==source||!token(r.version)||!exact(v,['module','offers','reports','history'])||v.module!==module||!Array.isArray(v.offers)||v.offers.length>100||!v.offers.every(o=>validOffer(o,module,r.version))||new Set(v.offers.map(o=>o.id)).size!==v.offers.length)return fail('UNAVAILABLE');
    if(!Array.isArray(v.reports)||v.reports.length>100||v.reports.some(o=>module!=='reports'||!exact(o,['selector','label','formats'])||!token(o.selector)||!text(o.label,160)||!Array.isArray(o.formats)||!o.formats.length||new Set(o.formats).size!==o.formats.length||o.formats.some(f=>!['xlsx','pdf'].includes(f)))||new Set(v.reports.map(o=>o.selector)).size!==v.reports.length)return fail('UNAVAILABLE');
    if(!Array.isArray(v.history)||v.history.length>100||v.history.some(h=>!workflowModules.includes(module)||!exact(h,['id','targetId','status','at','previousId'])||!token(h.id)||!token(h.targetId)||!['draft','reviewed','published'].includes(h.status)||!Number.isSafeInteger(h.at)||h.at<0||h.at>8640000000000000||!(h.previousId===null||token(h.previousId)))||new Set(v.history.map(h=>h.id)).size!==v.history.length)return fail('UNAVAILABLE');
@@ -53,14 +60,14 @@ export function createOperationalClient(transport,journal,mode='verified',clock=
  const receipt=(r,op,id)=>r?.ok===true&&r.source===source&&r.operation===op&&r.requestId===id&&token(r.version)&&r.value?.status==='committed'&&r.value.version===r.version&&token(r.value.auditRef);
  async function submit(o,requestId,reason,confirmed,fields){
   if(busy||journal.state().state!=='clear')return fail('UNAVAILABLE');busy=true;
-  try{const prepared=prepareOperationalCommand(o,requestId,reason,confirmed,fields,clock());if(!prepared.ok)return prepared;
-   const fresh=await read(o.module);if(!fresh.ok)return fresh;
-   const current=fresh.value.offers.find(x=>x.id===o.id);if(!current||JSON.stringify(current)!==JSON.stringify(o))return fail('CONFLICT');
+  try{const selected=structuredClone(o);const prepared=prepareOperationalCommand(selected,requestId,reason,confirmed,fields,clock());if(!prepared.ok)return prepared;
+   const fresh=await read(selected.module);if(!fresh.ok)return fresh;
+   const current=fresh.value.offers.find(x=>x.id===selected.id);if(!current||stable(current)!==stable(selected))return fail('CONFLICT');
    const {operation:op,command}=prepared.value;if(!journal.begin(op,requestId))return fail('UNAVAILABLE');
    const r=await transport.command(op,command);
-   const expected=op==='admin/refund/approve'?'approved-pending-policy':op==='admin/refund/reconcile'?'completed':({draft:'draft',review:'reviewed',publish:'published',rollback:'draft'})[o.action];
+   const expected=op==='admin/refund/approve'?'approved-pending-policy':op==='admin/refund/reconcile'?'completed':({draft:'draft',review:'reviewed',publish:'published',rollback:'draft'})[selected.action];
    if(receipt(r,op,requestId)&&r.value.outcome===expected&&token(r.value.recordId))return journal.finish(op,requestId)?{ok:true,value:r.value}:fail('UNAVAILABLE');
-   if(r?.ok===false&&r.operation===op&&r.requestId===requestId&&denied.has(r.code))return journal.finish(op,requestId)?fail(r.code):fail('UNAVAILABLE');
+   if(r?.ok===false&&r.source===source&&r.operation===op&&r.requestId===requestId&&denied.has(r.code))return journal.finish(op,requestId)?fail(r.code):fail('UNAVAILABLE');
    return fail('UNAVAILABLE');
   }catch{return fail('UNAVAILABLE');}finally{busy=false;}
  }
@@ -75,6 +82,7 @@ export function createOperationalClient(transport,journal,mode='verified',clock=
    const r=await transport.exportReport(selector,format,version),v=r?.value,mime=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf';
    if(r?.ok===false)return fail(denied.has(r.code)?r.code:'UNAVAILABLE');
    if(r?.ok!==true||r.source!==source||r.version!==version||!exact(v,['selector','format','filename','bytes','scope','reconciled','auditRef'])||v.selector!==selector||v.format!==format||v.scope!=='approved'||v.reconciled!==true||!token(v.auditRef)||v.filename!=='admin-aggregate.'+format||!(v.bytes instanceof Blob)||v.bytes.type!==mime||v.bytes.size===0)return fail('UNAVAILABLE');
+   if(journal.state().state!=='clear')return fail('UNAVAILABLE');
    return {ok:true,value:v};
   }catch{return fail('UNAVAILABLE');}finally{busy=false;}
  }
