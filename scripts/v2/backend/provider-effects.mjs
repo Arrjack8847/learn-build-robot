@@ -1,5 +1,6 @@
 // Isolated V2 provider-effect coordinator; same aggregate, no network or route.
 import {createHash,randomUUID} from 'node:crypto';
+import {checkoutConsentMatches} from './checkout-consent.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const fail=code=>({ok:false,code});
@@ -37,15 +38,16 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
  async function checkoutOperation(request,attemptId,reconcile){
   if(!token(attemptId)||typeof resolveParent!=='function'||typeof checkout?.isAllowedCheckoutUrl!=='function')return fail('PROVIDER_UNVERIFIED');
   const initial=await store.read(),p=resolveParent(request,initial.state,clock());
-  if(p?.role!=='parent'||!token(p.parentId)||!token(p.version))return fail('FORBIDDEN');
-  const eligible=s=>{const fresh=resolveParent(request,s,clock()),a=s.attempts.filter(x=>x.id===attemptId);return fresh?.role==='parent'&&fresh.parentId===p.parentId&&fresh.version===p.version&&a.length===1&&a[0].parentId===p.parentId&&a[0].status==='awaiting-payment'&&a[0].amountMinor===36000&&a[0].currency==='MYR';};
+  const selected=initial.state.attempts.filter(x=>x.id===attemptId);
+  if(selected.length!==1||!checkoutConsentMatches(p,selected[0]))return fail('FORBIDDEN');
+  const eligible=s=>{const fresh=resolveParent(request,s,clock()),a=s.attempts.filter(x=>x.id===attemptId);return a.length===1&&checkoutConsentMatches(fresh,a[0])&&fresh.parentId===p.parentId&&fresh.version===p.version&&fresh.attemptId===p.attemptId&&fresh.studentId===p.studentId&&fresh.consentVersion===p.consentVersion&&a[0].status==='awaiting-payment'&&a[0].amountMinor===36000&&a[0].currency==='MYR';};
   if(!eligible(initial.state))return fail('FORBIDDEN');
   const a=initial.state.attempts.find(x=>x.id===attemptId),key='checkout:'+attemptId,binding=hash([a.id,a.parentId,a.studentId,a.consentVersion,36000,'MYR']);
   const match=s=>eligible(s)&&s.attempts.some(x=>x.id===attemptId&&hash([x.id,x.parentId,x.studentId,x.consentVersion,36000,'MYR'])===binding);
   const prior=locate(initial.state,key);
   if(reconcile&&!prior)return pending();
   if(prior&&(prior.kind!=='checkout'||prior.binding!==binding))return pending();
-  if(prior?.state==='accepted')return {ok:true,value:{checkoutUrl:prior.receipt.checkoutUrl}};
+  if(prior?.state==='accepted'){const live=await store.read();return live.version===initial.version&&match(live.state)&&checkout.isAllowedCheckoutUrl(prior.receipt?.checkoutUrl)?{ok:true,value:{checkoutUrl:prior.receipt.checkoutUrl}}:pending();}
   if(!reconcile&&prior)return pending();
   if(typeof (reconcile?checkout.lookup:checkout.create)!=='function')return fail('PROVIDER_UNVERIFIED');
   const reserved=reconcile?{row:prior}:await reserve('checkout',key,binding,match);
