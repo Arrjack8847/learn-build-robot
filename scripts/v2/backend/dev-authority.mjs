@@ -24,6 +24,6 @@ export function openDevAuthority({file,scope,maxBytes=200000}){
   const json=JSON.stringify(state);if(Buffer.byteLength(json)>maxBytes)throw Error('AUTHORITY_LIMIT');return json;
  }
  return {async read(){const row=select.get();if(!row||!token(row.version))throw Error('CORRUPT_AUTHORITY');const state=JSON.parse(row.state);validate(state);return {version:row.version,state}},
- async compareAndSet(expected,state){if(!token(expected))return {status:'conflict'};const version=randomUUID(),json=validate(state);try{const result=update.run(version,json,expected);return result.changes===1?{status:'committed',version}:{status:'conflict'}}catch{return {status:'unconfirmed'}}},
+ async compareAndSet(expected,state,version=randomUUID()){if(!token(expected)||!token(version)||version===expected)return {status:'conflict'};const json=validate(state);try{const result=update.run(version,json,expected);return result.changes===1?{status:'committed',version}:{status:'conflict'}}catch{return {status:'unconfirmed'}}},
  close(){db.close()}};
 }
