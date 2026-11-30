@@ -1,8 +1,13 @@
 // V2.1 learning ledger. Server only; no route, storage or competing grant lifecycle.
-// authority.run(actor, operation, callback) MUST resolve fresh principal/permissions,
+// authority.run(actor, operation, callback, selector) MUST resolve fresh principal/permissions,
 // membership, attendance, device, grant, content and server time, then atomically
 // commit the returned ledger with the same authority fence. No separate precheck/CAS.
 // For reads it must also fence the returned projection. Unknown commit => reconcile.
+// Selector is an untrusted locator only, never a principal or permission. For admin
+// decisions resolve the target attempt via a verified unique index, then recheck its
+// owning ledger within the same fence. Resolve evidence by evidenceId server-side.
+// Authority must block unresolved command effects until a durable receipt is found.
+// Supply the immutable curriculum assigned to this student, not a mutable latest pointer.
 // Catalog and ledger are private immutable snapshots; never pass raw context to client.
 import {selectQuiz,quizQuestions,gradeQuiz,FINAL_BUILD_MS} from "./v2-learning-rules.mjs";
 import {randomUUID,randomInt} from "node:crypto";
@@ -52,8 +57,8 @@ export function createLearningService({authority,boundary,isCommand,principalSco
  const access=c=>boundary({principal:c.principal,membership:c.membership,grant:c.grant,deviceId:c.deviceId,now:c.now})==="active"&&token(c.grant.attendanceId)&&c.attendanceVerified===true&&token(c.membership.version);
  const validContext=c=>integer(c?.now)&&token(c?.ledger?.studentId)&&token(c.ledger.version)&&c.ledger.version!=="absent";
  const version=()=>{const v=newId();if(!token(v)||v==="absent")throw Error("INVALID_VERSION");return v;};
- async function run(actor,op,fn){
-  try{const out=await authority.run(actor,op,fn);return out?.status==="committed"||out?.status==="read"?out.result:out?.status==="conflict"?fail("CONFLICT"):fail("RECONCILIATION_REQUIRED");}catch{return fail("UNAVAILABLE");}
+ async function run(actor,op,fn,selector=null){
+  try{const out=await authority.run(actor,op,fn,selector);return out?.status==="committed"||out?.status==="read"?out.result:out?.status==="conflict"?fail("CONFLICT"):fail("RECONCILIATION_REQUIRED");}catch{return fail("UNAVAILABLE");}
  }
  async function command(actor,op,cmd){
   if(!Object.hasOwn(keys,op)||!isCommand(cmd)||!exact(cmd.input,keys[op]))return fail("INVALID_INPUT");
@@ -110,7 +115,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    s.commands.push({scope,role:p.role,op,requestId:cmd.requestId,fingerprint,result:clone(result)});
    s.audit.push({scope,role:p.role,op,requestId:cmd.requestId,at:c.now});
    return {result,ledger:s};
-  });
+  },op==="admin/final-build/decide"?{attemptId:cmd.input.attemptId}:null);
  }
  // Called only by an authorized server evidence producer, never a browser command.
  async function recordVerifiedActivity(actor,evidenceId,expectedVersion){
@@ -122,7 +127,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(s.progress.some(x=>x.level===l&&x.activityId===a.id&&x.contentVersion===cat.version&&x.completed))return {result:ok({completed:true})};
    if(s.version!==expectedVersion)return {result:fail("CONFLICT")};
    mark(s,a,l,cat,c.now,e.id);s.version=version();s.audit.push({op:"internal/verified-activity",evidenceId:e.id,at:c.now});return {result:ok({completed:true,version:s.version}),ledger:s};
-  });
+  },{evidenceId});
  }
  async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?ok(projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
  async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt).map(safeBuild)})};});}
