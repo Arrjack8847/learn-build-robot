@@ -6,6 +6,7 @@ import {createAssessmentAuthority} from './assessment-authority.mjs';
 import {createGrantReader} from './grant-read.mjs';
 import {prepareVerifiedActivity} from './activity-evidence.mjs';
 import {centreAdminProjection,locateAdminReceiptOperation} from './admin-centre.mjs';
+import {operationsModules,createOperationsAdminReader} from './admin-operations.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -16,10 +17,11 @@ const grantView=(g,v)=>({id:g.id,version:v,startsAt:g.startsAt,endsAt:g.endsAt,s
 const errors=new Set(['UNAUTHENTICATED','FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','MEMBERSHIP_REQUIRED']);
 const errorCode=e=>errors.has(e)?e:e==='CAPACITY'||e==='SPACE_AVAILABLE'||e==='NO_ELIGIBLE_WAITER'?'CONFLICT':'INVALID_INPUT';
 const inputs={'booking/create':['slotId'],'booking/cancel':['bookingId'],'booking/waitlist/join':['slotId'],'booking/waitlist/accept':['offerId'],'admin/attendance/confirm':['bookingId'],'learning/start':['grantId'],'admin/grant/adjust':['grantId','minutes','reason'],'admin/grant/revoke':['grantId','reason']};
-export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
+export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,resolveOperationsAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
+ const readOperationsModule=createOperationsAdminReader({store,clock,resolveAdminSnapshot:resolveOperationsAdminSnapshot});
  const centrePrincipal=p=>p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null;
  const centreSnapshot=(request,s,now)=>typeof resolveCentreAdminSnapshot==='function'?centrePrincipal(resolveCentreAdminSnapshot(request,s,now)):null;
  const context=async(request,s,now,admin)=>{if(admin)return typeof resolveCentreAdminSnapshot==='function'?centreSnapshot(request,s,now):centrePrincipal(await resolveAdmin(request));return auth.resolveSnapshot(request,s,now)};
@@ -76,6 +78,7 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
  }
  async function readAdminModule(request,module){
   if(module==='assessments')return assessment.read(request);
+  if(operationsModules.includes(module))return readOperationsModule(request,module);
   try{const snap=await store.read(),ctx=await context(request,snap.state,clock(),true);if(!ctx)return failure('FORBIDDEN');const live=await store.read(),now=clock(),fresh=await context(request,live.state,now,true);if(live.version!==snap.version||!same(ctx,fresh))return failure('UNAVAILABLE');return centreAdminProjection({state:live.state,principal:fresh.principal,module,version:live.version,now,extensionConfigured:typeof allowAdjustment==='function'});}catch{return failure('UNAVAILABLE')}
  }
  async function adminCommandStatus(request,requestId){
