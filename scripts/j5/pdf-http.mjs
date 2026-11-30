@@ -70,3 +70,20 @@ export function createPrivatePdfHttp({lookupDocument,getServices,now=Date.now}){
 }
 // Deliberately disabled until reviewed identity/booking and private storage providers are wired.
 export const handleJ5PdfRequest=createPrivatePdfHttp({lookupDocument:async()=>null,getServices:async()=>null});
+
+// V2 bridge reuses the existing private byte transport, not the legacy course authority.
+// Caller (master dispatcher) supplies the authenticated actor and the canonical fenced ledger.
+// Storage remains server-only and independently verified; no legacy/public redirect is accepted.
+export function createV2PrivatePdfHttp({lookupDocument,learning,resolveCourseResource,resolveActor,getStorage,now=Date.now}){
+ return createPrivatePdfHttp({lookupDocument,now,getServices:async env=>{
+  const storage=await getStorage(env);
+  if(typeof storage?.describe!=="function"||typeof storage?.readChunk!=="function"||typeof learning?.authorizeCourse!=="function")return null;
+  return {describe:input=>storage.describe(input),readChunk:input=>storage.readChunk(input),authorize:async(request,_env,path)=>{
+   const actor=await resolveActor(request);
+   if(!actor)return {ok:false,status:401};
+   const r=await learning.authorizeCourse(actor,path,resolveCourseResource);
+   if(r?.ok===true&&Number.isSafeInteger(r.value?.validUntil)&&r.value.validUntil>now())return {ok:true,status:200,code:"COURSE_AUTHORIZED",validUntil:r.value.validUntil};
+   return {ok:false,status:r?.code==="UNAVAILABLE"||r?.code==="RECONCILIATION_REQUIRED"?503:403};
+  }};
+ }});
+}
