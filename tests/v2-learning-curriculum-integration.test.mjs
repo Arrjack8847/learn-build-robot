@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {classifyV2CourseLocation,classifyCoursePath} from "../src/lib/j5-course-path.mjs";
-import {bindExistingCurriculum,REGISTERED_VARIANT_COUNTS,createRegisteredPdfResolver} from "../scripts/j12345/v2-curriculum-binding.mjs";
+import {bindExistingCurriculum,REGISTERED_VARIANT_COUNTS,createRegisteredPdfResolver,createRegisteredWixResolver} from "../scripts/j12345/v2-curriculum-binding.mjs";
 import {createV2PrivatePdfHttp} from "../scripts/j5/pdf-http.mjs";
 const assignment={approved:true,version:"approved-fixture",levels:Array.from({length:6},(_,i)=>({level:i+1,title:"Level "+(i+1),version:"content-"+(i+1),activities:["learning","building","quiz"].map(mode=>({id:mode+"-"+(i+1),mode,projectId:"robot-"+(i+1),maxPosition:10}))}))};
 const bank=Array.from({length:5},(_,i)=>({id:"q"+i,prompt:"Question "+i,choices:["a","b","c","d"],correctIndex:0,explanation:"Explanation",diagram:"large-to-small",learningSlide:2}));
-const deps={getProject:id=>({level:Number(id.split("-")[1])}),resolveQuiz:()=>bank,resolveCandidates:l=>[{projectId:"robot-"+l,variantId:"robot-"+l+":optimized",title:"Robot",sourceUrl:"private-source",page:1,crop:{x:0,y:0,width:1,height:1}}],resolvePrivatePdf:()=>"/api/dev/j5/pdf/pdf-0001"};
+const deps={documentMode:"legacy-private",getProject:id=>({level:Number(id.split("-")[1])}),resolveQuiz:()=>bank,resolveCandidates:l=>[{projectId:"robot-"+l,variantId:"robot-"+l+":optimized",title:"Robot",sourceUrl:"private-source",page:1,crop:{x:0,y:0,width:1,height:1}}],resolvePrivatePdf:()=>"/api/dev/j5/pdf/pdf-0001"};
 test("six approved levels bind original quiz and registered variant IDs without public URLs",()=>{const c=bindExistingCurriculum(assignment,deps);assert.equal(c.levels.length,6);assert.equal(c.levels[5].activities[2].questions[0].diagram,"large-to-small");assert.equal(c.levels[5].variants[0].sourceVariantId,"robot-6:optimized");assert.match(c.levels[5].variants[0].id,/^variant-[a-f0-9]{64}$/);assert.equal(c.levels[5].variants[0].reference.url,"/api/dev/j5/pdf/pdf-0001");assert.equal(JSON.stringify(c).includes("private-source"),false);});
 test("missing approval, incomplete requirements, incorrect level, unbound source and duplicate variants fail closed",()=>{assert.equal(bindExistingCurriculum({...assignment,approved:false},deps),null);assert.equal(bindExistingCurriculum({...assignment,levels:assignment.levels.slice(1)},deps),null);assert.equal(bindExistingCurriculum(assignment,{...deps,getProject:()=>({level:6})}),null);assert.equal(bindExistingCurriculum(assignment,{...deps,resolvePrivatePdf:()=> "https://example.invalid/public.pdf"}),null);assert.equal(bindExistingCurriculum(assignment,{...deps,resolveCandidates:l=>[...deps.resolveCandidates(l),...deps.resolveCandidates(l)]}),null);});
 function pdfFixture(){
@@ -39,7 +39,7 @@ test("protected V2 viewer accepts only bounded canonical location parameters; le
 });
 test("all 238 advanced registered references map to one pinned private inventory ID; grouped variant aliases are exact",()=>{
  const read=name=>JSON.parse(readFileSync(new URL("../"+name,import.meta.url),"utf8"));
- const inventory=read("scripts/j5/pdf-migration-inventory.json"),resolve=createRegisteredPdfResolver(inventory),base="src/data/finalBuild/";
+ const inventory=read("scripts/j5/pdf-migration-inventory.json"),resolve=createRegisteredPdfResolver(inventory),wix=createRegisteredWixResolver(inventory),base="src/data/finalBuild/";
  const l2=read(base+"level-2-references.json"),l2f=read(base+"level-2-owner-approved-pdf-fallbacks.json");
  const pools=[
   [...l2.references,...l2f.records].map(x=>({id:x.variantId,p:x.projectId,url:x.sourceUrl??x.reference.url})),
@@ -49,7 +49,7 @@ test("all 238 advanced registered references map to one pinned private inventory
   read(base+"level-6-references.json").entries.map(x=>({id:x.variantId,p:x.projectId,url:x.sourceUrl}))
  ];
  assert.deepEqual(pools.map(x=>x.length),REGISTERED_VARIANT_COUNTS.slice(1));
- for(const pool of pools){assert.equal(new Set(pool.map(x=>x.id)).size,pool.length);for(const x of pool){assert.match(resolve(x.url,x.p,x.id),/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/,x.id);assert.equal(resolve(x.url,"unassigned-project","unassigned-variant"),null);}}
+ for(const pool of pools){assert.equal(new Set(pool.map(x=>x.id)).size,pool.length);for(const x of pool){assert.match(resolve(x.url,x.p,x.id),/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/,x.id);assert.equal(resolve(x.url,"unassigned-project","unassigned-variant"),null);assert.equal(wix(x.url,x.p,x.id),x.url);assert.equal(wix(x.url,"unassigned-project","unassigned-variant"),null);}}
  const grouped=pools[0].find(x=>x.id==="level-2-see-saw-v2");assert.equal(resolve(grouped.url,grouped.p,grouped.id),"/api/dev/j5/pdf/pdf-0045");
  assert.equal(resolve(grouped.url,grouped.p,grouped.p),null);
  assert.equal(resolve("https://other.invalid/ugd/a.pdf",grouped.p,grouped.id),null);
