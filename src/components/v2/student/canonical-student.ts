@@ -1,6 +1,7 @@
 // Type-only dependency on Agent 1's frozen V2.1 contract. The integration
 // branch owns this dependency; no dispatcher or network request is mounted here.
 import type {Reply,StudentDashboard,Command,MutationInputs,Rank,MutationResult} from "../../../lib/v2/contracts.mjs";
+import type {TimedOffer} from "../../../lib/v2/read-contracts.mjs";
 import type {StudentView} from "./StudentExperience";
 const version=(x:unknown):x is string=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const stamp=(x:unknown):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0;
@@ -19,7 +20,7 @@ export function mapDashboard(reply:Reply<StudentDashboard>,principal:string):Stu
  return {studentId:principal,nickname:v.nickname,source:reply.source,membership,grant,bookingPolicy:v.bookingPolicy,serverNow:reply.serverNow,currentLevel:v.currentLevel,
  levels:v.levels.map(l=>({level:l.level,title:l.title,status:l.status,completed:l.completed,required:l.required})),
  bookings:v.bookings.map(b=>({id:b.id,label:b.activity==="robotics"?"Robotics":"Drone",startAt:b.startAt,status:b.status,canCancel:b.canCancel,version:b.version})),
- waitlist:v.waitlist.filter(w=>w.status!=="accepted").map(w=>({id:w.id,studentId:principal,label:"Session "+w.slotId,status:w.status as "waiting"|"offered"|"expired",expiresAt:w.expiresAt,version:w.version})),
+ waitlist:v.waitlist.filter(w=>w.status!=="accepted").map(w=>({id:w.id,studentId:principal,label:(w as TimedOffer).activity==="robotics"?"Robotics":(w as TimedOffer).activity==="drone"?"Drone":"Session "+w.slotId,status:w.status as "waiting"|"offered"|"expired",expiresAt:w.expiresAt,version:w.version})),
  notices:v.notices.map(n=>n.text),achievements:v.achievements.map(a=>a.label),membershipEndAt:m?.endAtExclusive??null,slots:[],grantProjection:null};
 }
 const operationKey={ "booking/create":"slotId","booking/cancel":"bookingId","booking/waitlist/join":"slotId","booking/waitlist/accept":"offerId"} as const;
