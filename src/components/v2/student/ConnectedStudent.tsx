@@ -5,6 +5,9 @@ import {Onboarding,type OnboardingAdapter} from "./JourneyPanels";
 import {accountError} from "./account-ui.mjs";
 import {projectAcademicHistory,projectAcademicResume} from "./academic-ui.mjs";
 import {createAcademicClient,courseFence,documentFence,projectQuizReview} from "./academic-client.mjs";
+import {admitActivityCourse,activityCourseCurrent} from "./course-admission.mjs";
+import {ProtectedCourseReferences} from "../learning/ProtectedCourseReferences";
+import type {AssignedCourseView,CourseSnapshot} from "../../../../scripts/j12345/v2-assigned-course.mjs";
 import {createNotificationClient,type PreferenceView} from "./notification-client.mjs";
 import type {PreferenceActions} from "./NotificationPreferences";
 import type {AcademicBindings,AcademicActions} from "./AcademicWorkspace";
@@ -14,6 +17,7 @@ import type {RecoveryView} from "./account-ui.mjs";
 import {createStudentClient,combineReads,type Operation} from "./student-api.mjs";
 import type {SafeGrant} from "../../../lib/v2/read-contracts.mjs";
 type View={student:StudentView;grant:SafeGrant|null};
+type OpenedActivity={studentId:string;source:"verified"|"fixture";grantId:string;grantVersion:string;view:AssignedCourseView;snapshot:CourseSnapshot;requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>};
 type Screen={kind:"loading"|"failed"|"signed-out"}|{kind:"ready";view:View};
 // Master owns route activation and protected catalog navigation. This component
 // is deliberately unmounted until those gates are authorized; no query-string activation.
@@ -29,6 +33,8 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
  const [notificationClient]=useState(()=>createNotificationClient(qaTransport,mode));
  const [screen,setScreen]=useState<Screen>({kind:"loading"});
  const [notice,setNotice]=useState("");
+ const [openedCourse,setOpenedCourse]=useState<OpenedActivity|null>(null),courseGeneration=useRef(0);
+ const closeCourse=useCallback(()=>{courseGeneration.current++;setOpenedCourse(null);},[]);
  const epoch=useRef(0),controller=useRef<AbortController|null>(null),signingOut=useRef(false),actionLock=useRef(false);
  const refresh=useCallback(async()=>{
   if(signingOut.current)return;
@@ -55,7 +61,8 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
    setScreen({kind:"ready",view:{student,grant:student.grantProjection?supplement.grant:null}});
   }catch{if(current())setScreen({kind:"failed"});}
  },[client,mode,expectedSource]);
- useEffect(()=>{void refresh();const onFocus=()=>{if(document.visibilityState==="visible"){setScreen({kind:"loading"});void refresh();}};const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!actionLock.current)void refresh();},15000);window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);return()=>{epoch.current++;controller.current?.abort();window.clearInterval(timer);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus);};},[refresh]);
+ useEffect(()=>{void refresh();const onFocus=()=>{if(document.visibilityState==="visible"){closeCourse();setScreen({kind:"loading"});void refresh();}};const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!actionLock.current)void refresh();},15000);window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);return()=>{epoch.current++;controller.current?.abort();window.clearInterval(timer);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus);};},[refresh,closeCourse]);
+ useEffect(()=>{if(openedCourse&&(screen.kind!=="ready"||!activityCourseCurrent(openedCourse,screen.view.student,screen.view.grant,performance.now())))closeCourse();},[openedCourse,screen,closeCourse]);
  async function signIn({nickname,pin}:{nickname:string;pin:string}){
   signingOut.current=false;
   const r=await client.signIn(nickname,pin);
@@ -63,7 +70,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   await refresh();return true;
  }
  async function signOut(){
-  signingOut.current=true;epoch.current++;controller.current?.abort();setScreen({kind:"loading"});
+  closeCourse();signingOut.current=true;epoch.current++;controller.current?.abort();setScreen({kind:"loading"});
   try{const r=await client.signOut();if(!r.ok||r.source!==expectedSource||r.value.status!=="signed-out")throw Error("UNCONFIRMED");setNotice("");setScreen({kind:"signed-out"});}
   catch{setNotice("Sign-out unconfirmed. Your private dashboard is hidden.");setScreen({kind:"failed"});}
  }
@@ -94,7 +101,15 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   const initialView=mapDashboard(before,student.studentId);if(!initialView)throw Error("UNAVAILABLE");
   const initialHistory=requestedLevel===undefined?projectAcademicHistory(reply,before.source,initialView):null;
   if(intent&&"attemptId" in intent&&!initialHistory?.quizHistory.some(q=>q.attemptId===intent.attemptId))throw Error("FORBIDDEN");
-  const selected=intent&&"path" in intent?(intent.documentId&&intent.coursePath?await academicClient.documentAccess(intent.coursePath,intent.documentId,signal):await academicClient.courseAccess(intent.path,signal)):intent&&"attemptId" in intent?await academicClient.quizReview(intent.attemptId,signal):null;
+  const selected=intent&&"path" in intent?await academicClient.courseAccess(intent.path,signal):intent&&"attemptId" in intent?await academicClient.quizReview(intent.attemptId,signal):null;
+  // For document disclosure, check the exact newly authorized activity descriptor
+  // BEFORE requesting the paired registered document. Never select a URL from the UI.
+  let selectedDocument:Awaited<ReturnType<typeof academicClient.documentAccess>>|null=null;
+  if(intent&&"path" in intent&&intent.documentId){
+   const projected=admitActivityCourse(selected?.value.course,reply.value.navigation?{level:reply.value.level,activities:(reply.value.navigation as {activities?:unknown}).activities}:null,intent.path);
+   if(!projected||intent.coursePath!=="/projects/"+projected.projectId||!projected.documents.some(d=>d.id===intent.documentId))throw Error("FORBIDDEN");
+   selectedDocument=await academicClient.documentAccess(intent.coursePath,intent.documentId,signal);
+  }
   const after=await client.read("student/dashboard",signal);
   const received=performance.now();
   if(signal.aborted||signingOut.current||!after.ok||after.source!==before.source||after.value.studentId!==before.value.studentId||after.version!==before.version||after.value.grantStatus!==before.value.grantStatus)throw Error("CONFLICT");
@@ -105,29 +120,46 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
    const history=projectAcademicHistory(reply,before.source,view);
    const listed=intent&&"attemptId" in intent?history?.quizHistory.find(q=>q.attemptId===intent.attemptId):undefined;
    const review=listed&&selected?.version===reply.version?projectQuizReview(selected,before.source,listed,reply.serverNow,after.serverNow):null;
-   return {history,resume:null,review,document:null};
+   return {history,resume:null,review,document:null,course:null};
   }
   const supplement=combineReads(before,null,grantReply,mode);
   if(!supplement?.grant||supplement.grantStatus!=="active"||after.serverNow>=supplement.grant.endsAt)throw Error("GRANT_EXPIRED");
   view.grant=supplement.grantStatus;
   const n=projectAcademicResume(reply,before.source,view,requestedLevel,supplement.grant.endsAt);
   if(!n||n.endsAt<=after.serverNow)throw Error("GRANT_EXPIRED");
-  if(intent&&"path" in intent&&(!courseFence(selected,before.source,n.version,n.serverNow,after.serverNow,n.endsAt,performance.now()-received)||!(n.activities.some(a=>a.path===intent.path)||n.finalBuildPath===intent.path)))throw Error("FORBIDDEN");
-  const document=intent&&"path" in intent&&intent.documentId?documentFence(selected,before.source,n.version,n.serverNow,after.serverNow,n.endsAt,performance.now()-received):null;
-  if(intent&&"path" in intent&&intent.documentId&&!document)throw Error("FORBIDDEN");
-  return {history:null,resume:{...n,references:n.references.filter(ref=>ref.deadlineAt>after.serverNow)},review:null,document};
+  const fence=intent&&"path" in intent?courseFence(selected,before.source,n.version,n.serverNow,after.serverNow,n.endsAt,performance.now()-received):null;
+  if(intent&&"path" in intent&&(!fence||!(n.activities.some(a=>a.path===intent.path)||n.finalBuildPath===intent.path)))throw Error("FORBIDDEN");
+  const activity=intent&&"path" in intent&&n.activities.some(a=>a.path===intent.path&&(a.mode==="learning"||a.mode==="building"));
+  const descriptor=activity&&intent&&"path" in intent?admitActivityCourse(selected?.value.course,n,intent.path):null;
+  if(activity&&!descriptor)throw Error("CONTENT_UNAVAILABLE");
+  const course=descriptor&&fence?{view:descriptor,snapshot:{serverNow:after.serverNow,validUntil:fence.validUntil,receivedAtMonotonic:received},grantId:supplement.grant.id,grantVersion:supplement.grant.version}:null;
+  const document=intent&&"path" in intent&&intent.documentId?documentFence(selectedDocument,before.source,n.version,n.serverNow,after.serverNow,fence?.validUntil??0,performance.now()-received):null;
+  if(intent&&"path" in intent&&intent.documentId&&(!document||!course||!course.view.documents.some(d=>d.id===intent.documentId)))throw Error("FORBIDDEN");
+  return {history:null,resume:{...n,references:n.references.filter(ref=>ref.deadlineAt>after.serverNow)},review:null,document,course};
  }
  const academicActions:AcademicActions|undefined=academic?{
   history:async signal=>{const h=(await academicSnapshot(signal)).history;if(!h)throw Error("UNAVAILABLE");return h;},
   resume:async (level,signal)=>{const n=(await academicSnapshot(signal,level)).resume;if(!n)throw Error("FORBIDDEN");return n;},
   quizReview:async (attemptId,signal)=>{const q=(await academicSnapshot(signal,undefined,{attemptId})).review;if(!q)throw Error("FORBIDDEN");return q;},
-  open:async (level,path,signal)=>{if(client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");const n=(await academicSnapshot(signal,level,{path})).resume;if(!n||signal.aborted||signingOut.current||!(n.activities.some(a=>a.path===path)||n.finalBuildPath===path))throw Error("FORBIDDEN");await academic.openProtectedPath(path,signal,async (documentId,documentSignal)=>{
-   // Only the opened activity\'s own registered project can request disclosure.
-   const match=/^\/(?:practical|quiz)\/([a-z0-9_-]{1,128})(?:\?mode=(?:learning|building))?$/.exec(path);
-   if(!match||documentSignal.aborted||signingOut.current||client.journalState()!=="ready")throw Error("FORBIDDEN");
-   const result=await academicSnapshot(documentSignal,level,{path,documentId,coursePath:"/projects/"+match[1]});
-   if(!result.document||documentSignal.aborted||signingOut.current)throw Error("FORBIDDEN");return result.document.url;
-  });},
+  open:async (level,path,signal)=>{
+   if(client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
+   const generation=++courseGeneration.current;
+   const admitted=await academicSnapshot(signal,level,{path}),n=admitted.resume;
+   if(!n||signal.aborted||signingOut.current||generation!==courseGeneration.current||!(n.activities.some(a=>a.path===path)||n.finalBuildPath===path))throw Error("FORBIDDEN");
+   const course=admitted.course;
+   if(course){
+    const requestDocument=async (documentId:string,documentSignal:AbortSignal)=>{
+     if(generation!==courseGeneration.current||documentSignal.aborted||signingOut.current||client.journalState()!=="ready"||!course.view.documents.some(d=>d.id===documentId))throw Error("FORBIDDEN");
+     const result=await academicSnapshot(documentSignal,level,{path,documentId,coursePath:"/projects/"+course.view.projectId});
+     if(!result.document||!result.course||result.course.view.contentVersion!==course.view.contentVersion||result.course.grantId!==course.grantId||result.course.grantVersion!==course.grantVersion||documentSignal.aborted||signingOut.current||generation!==courseGeneration.current)throw Error("FORBIDDEN");
+     return result.document.url;
+    };
+    setOpenedCourse({studentId:student.studentId,source:student.source,...course,requestDocument});return;
+   }
+   // Quiz and Final Build keep the separately admitted shared renderer.
+   if(!academic.openProtectedPath)throw Error("CONTENT_UNAVAILABLE");
+   await academic.openProtectedPath(path,signal,async()=>{throw Error("FORBIDDEN");});
+  },
   ...(academic.openWixReference?{reference:async (level:number,attemptId:string,signal:AbortSignal)=>{if(client.journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");const n=(await academicSnapshot(signal,level,{path:"/practical/level-"+level+"/final-build"})).resume,ref=n?.references.find(r=>r.attemptId===attemptId);if(!ref||!/^https:\/\/fe3fa828-9f74-45e8-97f7-8d00cbb7fba0\.usrfiles\.com\/ugd\/[a-z0-9_]+\.pdf$/i.test(ref.url)||signal.aborted||signingOut.current)throw Error("FORBIDDEN");await academic.openWixReference!({attemptId:ref.attemptId,url:ref.url,page:ref.page},signal);}}:{})
  }:undefined;
  // Only the reviewed master mount enables this optional account surface.
@@ -171,6 +203,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp,academic,
   refresh,
   journey:{reserve:command=>mutate(command.kind==="book"?"booking/create":"booking/waitlist/join",command.slotId,command.version),signOut,refresh}
  };
+ if(openedCourse&&activityCourseCurrent(openedCourse,student,grant,performance.now())&&recovery==="ready")return <ProtectedCourseReferences view={openedCourse.view} snapshot={openedCourse.snapshot} requestDocument={openedCourse.requestDocument} onBack={closeCourse}/>;
  return <>{(notice||recovery!=="ready")&&<aside role="status" className="mx-auto max-w-5xl bg-amber-50 p-3">{recovery==="unavailable"?"Request recovery storage is unavailable. Changes are locked; contact the centre if a request was interrupted.":notice||"A previous request needs confirmation before you can make changes."}{recovery==="pending"&&<button type="button" className="ml-2 font-bold underline" onClick={()=>void reconcile()}>Check request status</button>}</aside>}<StudentHome key={student.studentId} state={{kind:"ready",student}} expectedStudentId={student.studentId} adapter={adapter}/></>;
 }
 // Master owns the protected parent entry and provides the approved mutation

@@ -7,8 +7,9 @@ export type AcademicBindings={
  // Master retains renderer admission, same-origin transport and route mounting.
  readHistory?:(signal:AbortSignal)=>Promise<unknown>;
  readResume?:(level:number,signal:AbortSignal)=>Promise<unknown>;
- // Master must freshly authorize each exact path and role before rendering.
- openProtectedPath:(path:string,signal:AbortSignal,requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>)=>Promise<void>;
+ // Learning/Building reference renderer is composed in ConnectedStudent.
+ // Master must independently admit the existing quiz/final-build renderer.
+ openProtectedPath?:(path:string,signal:AbortSignal,requestDocument:(documentId:string,signal:AbortSignal)=>Promise<string>)=>Promise<void>;
  // Master verifies the registered Wix locator against the active attempt.
  openWixReference?:(input:{attemptId:string;url:string;page:number},signal:AbortSignal)=>Promise<void>;
 };
