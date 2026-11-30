@@ -1,5 +1,6 @@
 // Server-only binding of an explicitly approved assignment to the existing source catalog.
 import {createHash} from "node:crypto";
+import {wixReference} from "./v2-wix-document-policy.mjs";
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const text=x=>typeof x==="string"&&x.trim().length>0;
 const privatePdf=x=>typeof x==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(x);
@@ -8,7 +9,8 @@ const crop=x=>x&&["x","y","width","height"].every(k=>Number.isFinite(x[k])&&x[k]
 export const REGISTERED_VARIANT_COUNTS=Object.freeze([60,60,42,50,45,41]);
 const variantKey=(l,p,v)=>"variant-"+createHash("sha256").update(JSON.stringify([l,p,v])).digest("hex");
 // No automatic curriculum approval, no guessed completion requirements, no public URL fallback.
-export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolveCandidates,resolvePrivatePdf,requireRegisteredInventory=false}){
+export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolveCandidates,resolvePrivatePdf,resolveWixPdf,documentMode="wix-link",requireRegisteredInventory=false}){
+ if(!["wix-link","legacy-private"].includes(documentMode)||(documentMode==="wix-link"?typeof resolveWixPdf!=="function":typeof resolvePrivatePdf!=="function"))return null;
  if(assignment?.approved!==true||!token(assignment.version)||!Array.isArray(assignment.levels)||assignment.levels.length!==6)return null;
  const levels=[];
  for(let l=1;l<=6;l++){
@@ -33,18 +35,18 @@ export function bindExistingCurriculum(assignment,{getProject,resolveQuiz,resolv
   const variants=[],keys=new Set();
   for(const v of pool){
    if(!token(v.projectId)||!text(v.variantId)||!text(v.title)||!Number.isInteger(v.page)||v.page<1||!crop(v.crop))return null;
-   const url=resolvePrivatePdf(v.sourceUrl,v.projectId,v.variantId);
-   if(!privatePdf(url))return null;
+   let reference;
+   if(documentMode==="wix-link"){reference=wixReference(v,resolveWixPdf);if(!reference)return null;}
+   else {const url=resolvePrivatePdf(v.sourceUrl,v.projectId,v.variantId);if(!privatePdf(url))return null;reference={url,page:v.page,crop:{...v.crop},sourceLimited:v.sourceLimited===true};}
    const id=variantKey(l,v.projectId,v.variantId);
    if(keys.has(id))return null;keys.add(id);
-   // Preserve exact source identifiers and crop, never send a public source or image URL.
-   variants.push({id,registered:true,projectId:v.projectId,sourceVariantId:v.variantId,title:v.title,reference:{url,page:v.page,crop:{...v.crop},sourceLimited:v.sourceLimited===true}});
+   // Preserve exact source IDs, approved Wix link, page/crop and available robot image. Legacy private fixture mode is explicit only.
+   variants.push({id,registered:true,projectId:v.projectId,sourceVariantId:v.variantId,title:v.title,reference});
   }
   levels.push({level:l,title:row.title,version:row.version,approved:true,activities,variants});
  }
  return {version:assignment.version,levels};
 }
-
 // Source-to-private-ID mapping is server-only. This locates inventory records,
 // not verified storage: the existing PDF transport must still verify bytes and access.
 // A grouped Final Build project can contain a separately registered variant project.
@@ -66,4 +68,10 @@ export function createRegisteredPdfResolver(inventory){
   if(d.kind!=="course"||!d.projects.length||!d.projects.every(token)||(!d.projects.includes(projectId)&&!d.projects.includes(variantId)))return null;
   return "/api/dev/j5/pdf/"+d.id;
  };
+}
+
+// Strict identity association for the owner-approved Wix links. No media retrieval.
+export function createRegisteredWixResolver(inventory){
+ const locate=createRegisteredPdfResolver(inventory);
+ return (source,projectId,variantId)=>typeof source==="string"&&locate(source,projectId,variantId)&&!source.includes("?")?source:null;
 }
