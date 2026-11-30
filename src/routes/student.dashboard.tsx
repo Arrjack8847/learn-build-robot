@@ -3,9 +3,12 @@ import { useEffect,useState } from "react";
 import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw } from "lucide-react";
 import { getProject } from "@/data/practical";
 import { loadStudentDashboard,loadLevelReadiness,LmsError,type StudentDashboard,type LevelReadiness } from "@/lib/wix-lms";
+import {StudentFixture} from "../components/v2/student/StudentFixture";
+import {previewAllowed} from "../components/v2/student/student-journey.mjs";
 import {J12345Profile} from "../components/j5/J12345Profile";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-export const Route=createFileRoute("/student/dashboard")({component:()=>__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
+export const Route=createFileRoute("/student/dashboard")({validateSearch:(search:Record<string,unknown>)=>({v2:search.v2==="fixture"?"fixture":undefined}),component:DashboardEntry});
+function DashboardEntry(){const search=Route.useSearch();return previewAllowed(import.meta.env.DEV,search.v2)?<StudentFixture/>:__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>;}
 const names=["Little Inventors","Creative Builders","Problem Solvers","Tech Explorers","Innovators","Future Makers"];
 const active=(status:string)=>["Unlocked","In progress","Completed"].includes(status);
 const card="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm";
