@@ -9,7 +9,7 @@ type View={student:StudentView;grant:SafeGrant|null};
 type Screen={kind:"loading"|"failed"|"signed-out"}|{kind:"ready";view:View};
 // Master owns route activation and protected catalog navigation. This component
 // is deliberately unmounted until those gates are authorized; no query-string activation.
-export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openProtectedLearning?:()=>Promise<void>;openParentHelp?:()=>void}){
+export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openProtectedLearning?:(level:number)=>Promise<void>;openParentHelp?:()=>void}){
  const [client]=useState(()=>createStudentClient(undefined,undefined,{
   read:()=>window.sessionStorage.getItem("bsr.v2.pending-command"),
   write:value=>{if(value===null)window.sessionStorage.removeItem("bsr.v2.pending-command");else window.sessionStorage.setItem("bsr.v2.pending-command",value);}
@@ -71,9 +71,10 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
  const {student,grant}=screen.view;
  const recovery=client.journalState();
  const adapter:StudentAdapter={
-  writesBlocked:recovery!=="ready",parentHelp:openParentHelp,
+  writesBlocked:recovery!=="ready",parentHelp:openParentHelp,continueAvailable:!!openProtectedLearning,
+  openLevel:openProtectedLearning?async level=>{if(student.grant!=="active"||!grant||signingOut.current||client.journalState()!=="ready"||!student.levels.some(l=>l.level===level&&l.level<=student.currentLevel&&l.status!=="locked"))throw Error("FORBIDDEN");await openProtectedLearning(level);}:undefined,
   startLearning:async()=>{if(!grant||student.grant!=="authorized")throw Error("LOCKED");await mutate("learning/start",grant.id,grant.version);},
-  continueLearning:async()=>{if(!openProtectedLearning||student.grant!=="active"||!grant)throw Error("LOCKED");await openProtectedLearning();},
+  continueLearning:async()=>{if(!openProtectedLearning||student.grant!=="active"||!grant)throw Error("LOCKED");await openProtectedLearning(student.currentLevel);},
   book:async()=>{document.getElementById("v2-calendar")?.scrollIntoView({block:"start"});},
   cancel:(id,version)=>mutate("booking/cancel",id,version),
   acceptOffer:(id,version)=>mutate("booking/waitlist/accept",id,version),

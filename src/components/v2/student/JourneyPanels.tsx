@@ -36,7 +36,7 @@ function ClockBody({view,grant,principal,onExpire}:{view:ViewBoundary;grant:Gran
  const [elapsed,setElapsed]=useState(0);const reported=useRef(false);
  useEffect(()=>{const start=performance.now();const timer=window.setInterval(()=>setElapsed(Math.max(0,performance.now()-start)),250);return()=>window.clearInterval(timer);},[]);
  const display=grantDisplay(view,grant,principal,elapsed);
- useEffect(()=>{if(display.state==="expired"&&!reported.current){reported.current=true;onExpire?.();}},[display.state,onExpire]);
+ useEffect(()=>{if(display.state==="expired"&&view.grant==="active"&&grant?.state==="active"&&!reported.current){reported.current=true;onExpire?.();}},[display.state,onExpire,view.grant,grant?.state]);
  return <section className="rounded-2xl border border-sky-100 bg-sky-50 p-4"><div className="flex gap-2 items-center"><Clock3 className="size-5"/><h2 className="font-black">Learning access</h2></div>{display.state==="active"?<><p className="mt-2 text-3xl font-black tabular-nums">{Math.floor(display.seconds/60)}:{String(display.seconds%60).padStart(2,"0")}</p><p className="text-xs">Estimated remaining time from server snapshot. The server enforces access.</p></>:<p role="status" className="mt-2">{display.state==="expired"?"Session ended. Learning is locked.":display.state==="other-device"?"Learning is active on another device.":display.state==="pending"?"Session timing policy is awaiting approval.":"Waiting for centre-authorized learning access."}</p>}</section>;
 }
 export function AwardPreview({view,principal}:{view:{studentId:string;awards:Award[]};principal:string}){

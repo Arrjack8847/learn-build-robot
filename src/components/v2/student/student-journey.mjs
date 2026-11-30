@@ -13,8 +13,10 @@ export function slotCommand(view,slot,principal){
 }
 
 export function grantDisplay(view,grant,principal,elapsed){
- if(!view||view.studentId!==principal||!principal||!grant||grant.studentId!==principal||view.membership!=="active"||view.source!=="verified")return {state:"locked",seconds:0};
- if(view.grant!=="active"||grant.state!=="active")return {state:view.grant==="other-device"?"other-device":view.grant==="policy-pending"?"pending":"locked",seconds:0};
+ if(!view||view.studentId!==principal||!principal||view.membership!=="active"||view.source!=="verified"||(grant&&grant.studentId!==principal))return {state:"locked",seconds:0};
+ // Safe negative status may be projected without a private grant locator.
+ if(view.grant!=="active")return {state:view.grant==="other-device"?"other-device":view.grant==="policy-pending"?"pending":view.grant==="expired"?"expired":"locked",seconds:0};
+ if(!grant||grant.state!=="active")return {state:"locked",seconds:0};
  if(!Number.isFinite(grant.endsAt)||!Number.isFinite(view.serverNow)||!Number.isFinite(elapsed)||elapsed<0)return {state:"locked",seconds:0};
  const seconds=Math.max(0,Math.ceil((grant.endsAt-view.serverNow-elapsed)/1000));
  return {state:seconds>0?"active":"expired",seconds};
