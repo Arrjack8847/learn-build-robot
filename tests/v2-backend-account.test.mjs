@@ -13,3 +13,18 @@ test("rate reservation before concurrent verification",async()=>{const f=fixture
 test("duplicate provider reconciliation and cross-student payment refusal",async()=>{const f=fixture(),a=f.parent("a","s1"),b=f.parent("b","s2");await f.service.begin(a,"a");await f.service.begin(b,"b");f.pay(a,"pay1");f.pay(b,"pay1");const xs=await Promise.all([f.service.reconcile("a"),f.service.reconcile("a")]);eq(xs[0].paymentId,xs[1].paymentId);eq((await f.service.reconcile("b")).error,"CONFLICT");const s=(await f.store.read()).state;eq(s.payments.length,1);eq(s.outbox.length,1)});
 test("unverified or mismatched payment fails closed",async()=>{const f=fixture(),a=f.parent("a","s1");await f.service.begin(a,"a");f.pay(a,"pay1");f.evidence.get("a").authenticated=false;eq((await f.service.reconcile("a")).error,"PROVIDER_UNVERIFIED");f.evidence.get("a").authenticated=true;f.evidence.get("a").amountMinor=1;eq((await f.service.reconcile("a")).error,"PROVIDER_UNVERIFIED");eq((await f.store.read()).state.payments.length,0)});
 test("refund approval audited and idempotent, no provider refund",async()=>{const f=fixture(),a=f.parent("a","s1");await f.register(a,"Robot","pay1");const p=(await f.store.read()).state.payments[0];eq((await f.service.requestRefund("student",p.id)).error,"FORBIDDEN");const x=await f.service.requestRefund("admin",p.id),y=await f.service.requestRefund("admin",p.id);eq(x.refundId,y.refundId);eq(x.status,"approved-pending-policy");eq((await f.store.read()).state.audit.length,1)});
+
+test("manual renewal reservation is parent scoped and existing history retained",async()=>{
+ const f=fixture(),p=f.parent("registration","s1");await f.register(p,"Robot","pay1");
+ const q=f.parent("renewal","s1");eq((await f.service.beginRenewal({...q,parentId:"wrong"},"renewal")).error,"FORBIDDEN");
+ eq((await f.service.beginRenewal(q,"renewal")).ok,true);eq((await f.service.beginRenewal(q,"renewal")).ok,true);
+ eq((await f.complete(q,"Robot")).error,"FORBIDDEN");
+ f.advance(86400000);f.pay(q,"pay2");eq((await f.service.reconcile("renewal")).ok,true);
+ const s=(await f.store.read()).state;eq(s.students.length,1);eq(s.periods.length,2);eq(s.payments.length,2);
+ eq(s.periods[0].paidPriceMinor,36000);eq(s.periods[1].studentId,"s1");
+});
+test("early renewal overlapping period remains blocked",async()=>{
+ const f=fixture(),p=f.parent("registration","s1");await f.register(p,"Robot","pay1");
+ const q=f.parent("renewal","s1");await f.service.beginRenewal(q,"renewal");f.pay(q,"pay2");
+ eq((await f.service.reconcile("renewal")).error,"CONFLICT");eq((await f.store.read()).state.periods.length,1);
+});

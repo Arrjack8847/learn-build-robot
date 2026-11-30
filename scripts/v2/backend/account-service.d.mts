@@ -14,6 +14,7 @@ export interface AccountDeps {
  resolveAdmin(actor:unknown):Promise<{id:string;permissions:string[]}|null>;
 }
 export function createAccountService(deps:AccountDeps):{
+ beginRenewal(actor:unknown,attemptId:string):Promise<Result<{attempt:AttemptView}>>;
  begin(actor:unknown,attemptId:string):Promise<Result<{attempt:AttemptView}>>;
  resume(actor:unknown,attemptId:string):Promise<Result<{attempt:AttemptView}>>;
  reconcile(attemptId:string):Promise<Result<{paymentId:string;periodId:string}>>;

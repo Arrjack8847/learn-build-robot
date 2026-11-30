@@ -28,6 +28,19 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const row={id:attemptId,parentId:p.parentId,studentId:p.studentId,consentVersion:p.consentVersion,status:"awaiting-payment",amountMinor:36000,currency:"MYR"};s.attempts.push(row);return write({ok:true,attempt:view(row)});
   });
  }
+ async function beginRenewal(actor,attemptId){
+  if(!id(attemptId))return fail("INVALID_REQUEST");
+  return tx(async(s,now)=>{
+   const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
+   const student=s.students.find(x=>x.id===p.studentId&&x.parentId===p.parentId);
+   if(!student)return read(fail("FORBIDDEN"));
+   const a=s.attempts.find(x=>x.id===attemptId);
+   if(a)return read(a.kind==="renewal"&&a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion?{ok:true,attempt:view(a)}:fail("CONFLICT"));
+   if(s.attempts.some(x=>x.kind==="renewal"&&x.studentId===p.studentId&&x.status==="awaiting-payment"))return read(fail("POLICY_PENDING"));
+   const row={id:attemptId,kind:"renewal",parentId:p.parentId,studentId:p.studentId,consentVersion:p.consentVersion,status:"awaiting-payment",amountMinor:36000,currency:"MYR"};
+   s.attempts.push(row);return write({ok:true,attempt:view(row)});
+  });
+ }
  async function reconcile(attemptId){
   if(!id(attemptId))return fail("INVALID_REQUEST");
   // observePayment is the authenticated, server-only one-off sandbox reconciler.
@@ -55,6 +68,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   return tx(async(s,now)=>{
    const p=await proof(actor,attemptId,now),a=s.attempts.find(x=>x.id===attemptId);
    if(!p||!a||a.parentId!==p.parentId||a.studentId!==p.studentId||a.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
+   if(a.kind==="renewal")return read(fail("FORBIDDEN"));
    if(a.status==="complete")return read({ok:true,attempt:view(a)});
    if(a.status!=="paid"||!s.payments.some(x=>x.attemptId===a.id&&x.studentId===a.studentId))return read(fail("PROVIDER_UNVERIFIED"));
    if(s.students.some(x=>x.normalizedNickname===normalized||x.id===a.studentId))return read(fail("CONFLICT"));
@@ -87,6 +101,6 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  }
  async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx(async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
  async function requestRefund(actor,paymentId){return tx(async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
- return {begin,resume:begin,reconcile,complete,signIn,resolve,signOut,recover:async()=>fail("POLICY_PENDING"),requestRefund};
+ return {begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover:async()=>fail("POLICY_PENDING"),requestRefund};
 }
 export {createAccountService};
