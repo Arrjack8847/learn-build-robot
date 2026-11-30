@@ -15,7 +15,7 @@ export function authorizeLearning({principal,grant,membership,deviceId,now,level
  if(grant.startsAt===null)return fail("POLICY_PENDING");
  if(!stamp(grant.startsAt)||!stamp(grant.endsAt)||now<grant.startsAt||now>=grant.endsAt)return fail("GRANT_EXPIRED");
  if(level>unlockedLevel)return fail("LEVEL_LOCKED");
- return ok({studentId:principal.studentId,grantId:grant.id,grantVersion:grant.version,validUntil:Math.min(grant.endsAt,membership.endAt)});
+ return ok({studentId:principal.studentId,grantId:grant.id,grantVersion:grant.version,level,validUntil:Math.min(grant.endsAt,membership.endAt)});
 }
 function choose(items,count,pick){
  const pool=[...items], selected=[];
@@ -41,13 +41,15 @@ export function checkpoint(access,record,{resourceId,position,maxPosition,expect
  if(!Number.isSafeInteger(position)||!Number.isSafeInteger(maxPosition)||position<0||position>maxPosition||!Number.isSafeInteger(record.position)||record.position<0||record.position>maxPosition)return fail("INVALID_POSITION");
  return ok({position:Math.max(record.position,position),expectedVersion});
 }
-export function beginFinalBuild({access,variants,level,now,attemptId},pick=randomInt){
- if(!access?.ok||!id(attemptId)||!Number.isInteger(level)||level<1||level>6||!stamp(now)||!stamp(access.validUntil)||access.validUntil-now<FINAL_BUILD_MS)return fail("ACCESS_WINDOW_INSUFFICIENT");
+export function beginFinalBuild({access,variants,level,now,attemptId,prerequisitesVerified},pick=randomInt){
+ if(!access?.ok||access.level!==level||!id(attemptId)||!stamp(now)||!stamp(access.validUntil)||now>=access.validUntil)return fail("FORBIDDEN");
+ if(prerequisitesVerified!==true)return fail("PREREQUISITES_REQUIRED");
+ if(access.validUntil-now<FINAL_BUILD_MS)return fail("POLICY_PENDING");
  if(!Array.isArray(variants)||!variants.length||variants.some(v=>!id(v?.id)||v.level!==level||v.registered!==true)||new Set(variants.map(v=>v.id)).size!==variants.length)return fail("CONTENT_UNAVAILABLE");
  return ok({attempt:{id:attemptId,studentId:access.studentId,grantId:access.grantId,level,variantId:choose(variants,1,pick)[0].id,startedAt:now,deadlineAt:now+FINAL_BUILD_MS,state:"started",version:1}});
 }
 export function submitFinalBuild({access,attempt,now,expectedVersion}){
- if(!access?.ok||attempt?.studentId!==access.studentId||attempt.grantId!==access.grantId)return fail("FORBIDDEN");
+ if(!access?.ok||attempt?.studentId!==access.studentId||attempt.grantId!==access.grantId||attempt.level!==access.level)return fail("FORBIDDEN");
  if(attempt.version!==expectedVersion||attempt.state!=="started")return fail("CONFLICT");
  if(!stamp(now)||!stamp(attempt.startedAt)||attempt.deadlineAt!==attempt.startedAt+FINAL_BUILD_MS||now<attempt.startedAt||now>=access.validUntil||now>attempt.deadlineAt)return fail("TIME_EXPIRED");
  return ok({attempt:{...attempt,state:"awaiting-inspection",submittedAt:now,version:attempt.version+1}});
