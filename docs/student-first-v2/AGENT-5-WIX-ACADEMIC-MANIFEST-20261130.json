@@ -3,7 +3,7 @@
   "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
   "sourceRepository": "Arrjack8847/learn-build-robot",
   "featureBranch": "feature/v2-learning",
-  "featureCommit": "42d60fe014260294943a05c0a6084d535465f08b",
+  "featureCommit": "4f4b4974871acd8f27c5e454944e5868da370e31",
   "base": {
     "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
     "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
@@ -46,8 +46,8 @@
     },
     {
       "path": "scripts/j12345/v2-learning-ledger.mjs",
-      "sha": "529829469b43dd7d0e586a035c185e740575b94c",
-      "bytes": 19678,
+      "sha": "e4cfba66354f4ba1b5b94cbb1965e8440d42c911",
+      "bytes": 21395,
       "mode": "100644",
       "baseSha": "3daddf163c3818a7191e3017cfac1eccdd6e574a"
     },
@@ -221,8 +221,15 @@
     },
     {
       "path": "tests/v2-learning-six-level-native.test.mjs",
-      "sha": "c44dc1661ccde758a1c158f21cf21d8511dad94a",
-      "bytes": 9518,
+      "sha": "f41e7b1a25b90ac63ad35a811daebf9e9a7a3f53",
+      "bytes": 13511,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "docs/student-first-v2/ACADEMIC-RUNTIME-ACCEPTANCE.md",
+      "sha": "c8bbb032f24b4cae474ac2e12e42f1d688e3c6d3",
+      "bytes": 7109,
       "mode": "100644",
       "baseSha": null
     }
@@ -233,9 +240,9 @@
     "tests/v2-wix-pdf-http.test.mjs"
   ],
   "projected": {
-    "includedFiles": 1625,
-    "includedBytes": 72929539,
-    "marginUnder100MiB": 31928061,
+    "includedFiles": 1626,
+    "includedBytes": 72942358,
+    "marginUnder100MiB": 31915242,
     "excludesThisOverlayManifestItself": true
   },
   "excludedHistoricalDocuments": {
@@ -720,7 +727,7 @@
     "learning/quiz-review",
     "learning/course-access"
   ],
-  "remaining": "Master follow-up only: stage latest ledger fix and native SQLite fixture test plus prior protected course/runtime/HEAD gates after independent admission. Actual six-level application catalog runtime, live HEAD availability, full TS/build, Agent2 renderer mount and Agent4 physical assessment integration pending. Preserve all assets and prior evidence; no frozen master change, Terminal dispatch, PDF bytes, deployment or unapproved reward/certificate issuance.",
+  "remaining": "Agent 1 stage reviewed follow-up only, including preserved Level 6 correction and student academic receipt/status contract. Agent 2 shared journal must never replay unknown commands; Agent 3 preserve same-store history fence and CAS; Agent 4 retain separate admin approval receipt. Actual merged application catalog, live bounded HEAD availability only after changed network environment, full TS/build, browser mount and integrated authority pending. Preserve all assets, 298 variants and prior tests. No competing Terminal dispatch, PDF bytes, production, or unapproved rewards/certificates.",
   "authorizationFenceVerification": {
     "node": "22.16.0",
     "pass": 10,
@@ -776,5 +783,22 @@
     "strictDeclarationTsc": "5.8.3 exit 0 (existing exact v2-assigned-course.d.mts; not new case)",
     "actualCatalogRuntime": "NOT RUN, complete exact source checkout unavailable; no claim of real catalog execution",
     "liveWixHead": "DNS failure curl exit 6, HTTP 000; no PDF body"
+  },
+  "academicReceiptVerification": {
+    "node": "22.16.0",
+    "sqlite": "native in-memory DatabaseSync, BEGIN IMMEDIATE, version CAS; fictional centre authority and curriculum",
+    "pass": 8,
+    "fail": 0,
+    "skip": 0,
+    "newDistinct": 4,
+    "previousCasesRerun": 4,
+    "tapSha256": "98a497d4e51edea1a429c7167214fc82c3f63bf1f13167cdf37bdfeaf2fa165f",
+    "ledger": "e4cfba66354f4ba1b5b94cbb1965e8440d42c911",
+    "test": "f41e7b1a25b90ac63ad35a811daebf9e9a7a3f53",
+    "receiptContract": "student commandStatus via existing history authority; exact receipt/audit correlation, minimal status only, legacy missing audit identity unconfirmed",
+    "browserScenarios": "12 planned, not executed",
+    "network": "no changed environment; prior DNS failures not repeated",
+    "fullCatalog": "NOT RUN; exact dependency environment unavailable",
+    "noTypeScriptChange": true
   }
 }
