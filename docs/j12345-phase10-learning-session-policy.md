@@ -1,0 +1,7 @@
+# Phase 10 — Approved booked-hour learning access
+
+Supersedes d7f39fb's rolling one-hour interpretation. User explicitly approved a fixed booked hour and zero minutes of grace. The prior task brief states the shared booking has a child, day, start and end time. A late arrival receives only the remaining time. Server closes access at the earlier of booking end, membership expiry or staff checkout. No refresh or sign-in extends it. Code expires at the earlier of five minutes or booking end.
+
+J12345 private test operator's existing walk-in action now creates the current MYT clock hour and persists both timestamps in the existing attendance CAS aggregate; no migration or inferred legacy slot. These are controlled test records, not Nizar's scheduling records. Real scheduling integration must supply authoritative booking ID, child, day, start/end and cancellation/reissue status from shared booking source, including capacity and opening-hours rules. Existing untimed test bookings cannot issue new codes or authorize learning. Independent J1234 remains unchanged. A course grant rechecks booking ID, timestamps, membership, attendance, identity and committed levels. No grace or auto-extension; no second same-day booking added. No automatic checkout introduced.
+
+J12345_LEARNING_SESSION_ENABLED remains off by default. PDF storage remains disconnected, and previously downloaded content cannot be remotely erased. Updated tests added but not executed. No live data, deployment or production changes.
