@@ -3,7 +3,7 @@
   "scope": "ACADEMIC_WIX_ONLY_OVERLAY_REVIEW_CANDIDATE_NOT_EXECUTION_AUTHORIZATION",
   "sourceRepository": "Arrjack8847/learn-build-robot",
   "featureBranch": "feature/v2-learning",
-  "featureCommit": "847a74740e8603fc0d8c42c7fd64ff0dd8d9e857",
+  "featureCommit": "6584ecba28a1fbe5b46ba03d4843c9abd2814da2",
   "base": {
     "sourceCommit": "31f71cac902dde063debf879a723ab935a228781",
     "sourceTree": "a919311582f7a4896483c5b4d6f2169d8211dd3e",
@@ -60,8 +60,8 @@
     },
     {
       "path": "scripts/j12345/v2-wix-document-policy.mjs",
-      "sha": "8060892059d6541baa7634b0af0c53361f21eb97",
-      "bytes": 3448,
+      "sha": "821c5232a0a840f81c1c99b1643c6fca60106716",
+      "bytes": 3388,
       "mode": "100644",
       "baseSha": "8b5f60ec6709ae72edc24da45145716f8997e8a9"
     },
@@ -134,6 +134,20 @@
       "bytes": 37624,
       "mode": "100644",
       "baseSha": null
+    },
+    {
+      "path": "scripts/j12345/v2-wix-authorization-fence.mjs",
+      "sha": "b30ae659d32bac6884d8acde984346a14564903c",
+      "bytes": 601,
+      "mode": "100644",
+      "baseSha": null
+    },
+    {
+      "path": "tests/v2-wix-authorization-fence.test.mjs",
+      "sha": "e6710adfdb3e3d3ae4d5569e248787ad9c24b2e3",
+      "bytes": 1259,
+      "mode": "100644",
+      "baseSha": null
     }
   ],
   "unchangedIdenticalFiles": [
@@ -147,9 +161,9 @@
     "tests/v2-wix-pdf-http.test.mjs"
   ],
   "projected": {
-    "includedFiles": 1613,
-    "includedBytes": 72888027,
-    "marginUnder100MiB": 31969573,
+    "includedFiles": 1615,
+    "includedBytes": 72889827,
+    "marginUnder100MiB": 31967773,
     "excludesThisOverlayManifestItself": true
   },
   "excludedHistoricalDocuments": {
@@ -634,5 +648,13 @@
     "learning/quiz-review",
     "learning/course-access"
   ],
-  "remaining": "Actual merged TypeScript catalog runtime, private authenticated mount, fresh document read route, browser CSP for Wix image origin, full TypeScript/build/regression and dependency closure must be verified by master after #258 independent review. Do not serve legacy public catalog bundles as protected content; bearerless Wix URLs remain independently shareable. No PDF fetch, deployment or Terminal dispatch."
+  "remaining": "Actual merged TypeScript catalog runtime, private authenticated mount, fresh document read route, browser CSP for Wix image origin, full TypeScript/build/regression and dependency closure must be verified by master after #258 independent review. Do not serve legacy public catalog bundles as protected content; bearerless Wix URLs remain independently shareable. No PDF fetch, deployment or Terminal dispatch.",
+  "authorizationFenceVerification": {
+    "node": "22.16.0",
+    "pass": 10,
+    "fail": 0,
+    "skip": 0,
+    "tapSha256": "5b6053f53a552b91c19e910c0b658614b020b12ea67e36bc24cdc9308767f9ff",
+    "scope": "Native exact shared fence and feature-only redirect fixture tests; redirect remains excluded from master overlay; four new distinct cases, six existing rerun; no live provider or full runtime verification."
+  }
 }
