@@ -23,9 +23,10 @@ export const actions = {
   publishSettings: { label: "Request settings publication", module: "settings" },
 } as const;
 export type Action = keyof typeof actions;
-export type Row = { id: string; version: number; title: string; detail: string; status: string; allowedActions: readonly Action[] };
-export type Snapshot = { mode: "fixture" | "authorized"; version: number; serverTime: string; actorLabel: string; readable: readonly Module[]; rows: Partial<Record<Module, readonly Row[]>> };
-export type Command = { action: Action; targetId: string; expectedVersion: number; requestId: string; reason: string; minutes?: number; value?: string };
+export type ViewVersion = number | string; // Numeric only for legacy fictional rows; HTTP requires opaque strings.
+export type Row = { id: string; version: ViewVersion; title: string; detail: string; status: string; allowedActions: readonly Action[] };
+export type Snapshot = { mode: "fixture" | "authorized"; version: ViewVersion; serverTime: string; actorLabel: string; readable: readonly Module[]; rows: Partial<Record<Module, readonly Row[]>>; partialModules?: readonly Module[] };
+export type Command = { action: Action; targetId: string; expectedVersion: ViewVersion; requestId: string; reason: string; minutes?: number; value?: string };
 export type ErrorCode = "FORBIDDEN" | "CONFLICT" | "POLICY_PENDING" | "PROVIDER_UNVERIFIED" | "UNAVAILABLE";
 export type Reply<T> = { ok: true; value: T } | { ok: false; code: ErrorCode };
 export type ExportFormat = "xlsx" | "pdf";
@@ -33,6 +34,7 @@ export type ExportArtifact = { format: ExportFormat; filename: string; bytes: Bl
 export interface AdminAdapter {
   read(signal: AbortSignal): Promise<Reply<Snapshot>>;
   execute(command: Command): Promise<Reply<{ requestId: string; auditRef: string }>>;
+  reconcile?(): Promise<Reply<{ requestId: string; auditRef: string }>>;
   exportReport(format: ExportFormat): Promise<Reply<ExportArtifact>>;
 }
 export function prepareCommand(snapshot: Snapshot, module: Module, row: Row, action: Action, requestId: string, reason: string, confirmed: boolean, minutes?: number, value?: string): Reply<Command> {

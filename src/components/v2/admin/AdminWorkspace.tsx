@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { actions, approvedExport, modules, prepareCommand, type Action, type AdminAdapter, type ExportFormat, type Module, type Row, type Snapshot } from "./model";
 import { fixtureAdapter } from "./fixture";
+import { createAdminApiAdapter, type AdminRequest } from "./canonical-admin.mjs";
 const button = "min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50";
 const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900";
 const copy = { FORBIDDEN: "Permission denied.", CONFLICT: "Record changed. Refresh before attempting again.", POLICY_PENDING: "Action blocked: approved policy or API is pending.", PROVIDER_UNVERIFIED: "Provider evidence is not verified.", UNAVAILABLE: "Request unavailable. Reconcile before retrying." };
@@ -53,6 +54,18 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
     } catch { unresolved.current = true; setNeedsReconcile(true); setMessage(copy.UNAVAILABLE); }
     finally { flight.current = false; setBusy(false); }
   };
+  const reconcile = async () => {
+    if (!adapter.reconcile || flight.current || !unresolved.current) return;
+    flight.current = true; setBusy(true);
+    try {
+      const result = await adapter.reconcile();
+      if (!result.ok) { setMessage("Outcome remains uncertain. Do not resubmit."); return; }
+      unresolved.current = false; setNeedsReconcile(false); setSelection(null);
+      setMessage("Reconciled committed action. Audit reference: " + result.value.auditRef);
+      setRevision(v => v + 1);
+    } catch { setMessage("Outcome remains uncertain. Do not resubmit."); }
+    finally { flight.current = false; setBusy(false); }
+  };
   const download = async (format: ExportFormat) => {
     if (!snapshot || snapshot.mode !== "authorized" || !snapshot.readable.includes("reports") || flight.current || unresolved.current) return;
     flight.current = true; setBusy(true);
@@ -71,9 +84,10 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
     {snapshot?.mode === "fixture" && <p role="status" className="border-b border-amber-200 bg-amber-50 p-4 text-amber-950">Fictional development preview. No live records, authorization, payments or changes. All actions and exports are blocked.</p>}
     <div className="mx-auto grid max-w-7xl gap-4 p-4 md:grid-cols-[240px_minmax(0,1fr)] md:p-6">
       <nav aria-label="Admin modules" className="flex flex-wrap gap-2 self-start rounded-xl border bg-white p-3 md:flex-col">{modules.filter(([key]) => snapshot?.readable.includes(key)).map(([key,label]) => <button key={key} disabled={busy} aria-current={tab === key ? "page" : undefined} className={button + (tab === key ? " border-sky-700 bg-sky-50" : "")} onClick={() => { setTab(key); setQuery(""); setSelection(null); }}>{label}</button>)}</nav>
-      <section className="min-w-0 space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">{modules.find(([key]) => key === tab)?.[1]}</h2>{snapshot && <p className="text-xs text-slate-500">Snapshot version {snapshot.version} · server timestamp {snapshot.serverTime}</p>}</div><button className={button} disabled={busy || loading} onClick={() => { setMessage(""); setRevision(v => v + 1); }}>Refresh</button></div>
+      <section className="min-w-0 space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">{modules.find(([key]) => key === tab)?.[1]}</h2>{snapshot && <p className="text-xs text-slate-500">{snapshot.mode === "fixture" ? "Fixture version " + snapshot.version + " · " : ""}Server timestamp {snapshot.serverTime}</p>}</div><button className={button} disabled={busy || loading} onClick={() => { setMessage(""); setRevision(v => v + 1); }}>Refresh</button></div>
       {message && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3">{message}</p>}
-      {needsReconcile && <p role="alert">An outcome is uncertain. Further actions are blocked; operator reconciliation is required.</p>}
+      {needsReconcile && <div role="alert"><p>An outcome is uncertain. Further actions are blocked; operator reconciliation is required.</p>{adapter.reconcile && <button className={button} disabled={busy} onClick={() => void reconcile()}>Check recorded outcome</button>}</div>}
+      {snapshot?.partialModules?.includes(tab) && <p role="status">First page only. More records exist; totals and full history are not shown.</p>}
       {loading ? <p role="status">Loading scoped records…</p> : !snapshot || !snapshot.readable.includes(tab) ? <p role="alert">No authorized records available.</p> : <>
         <label className="block text-sm font-semibold">Search this view<input className={input} value={query} onChange={e => setQuery(e.target.value)} /></label>
         {visible.length === 0 && <p>No matching records.</p>}
@@ -90,3 +104,9 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
 }
 // Deliberately not registered as a route. Agent 1 controls protected route wiring.
 export function AdminFixtureWorkspace() { return <AdminWorkspace adapter={fixtureAdapter} />; }
+
+// Master must supply a protected, CSRF-capable same-origin transport and register the route.
+export function AdminConnectedWorkspace({ request }: { request: AdminRequest }) {
+  const adapter = useMemo(() => createAdminApiAdapter(request), [request]);
+  return <AdminWorkspace adapter={adapter} />;
+}
