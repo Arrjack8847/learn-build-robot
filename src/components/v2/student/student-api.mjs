@@ -3,7 +3,11 @@ const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=="absen
 const instant=x=>Number.isSafeInteger(x)&&x>=0;
 const readPaths=new Set(["student/dashboard","booking/slots","learning/grant","registration/status"]);
 const keys={"booking/create":"slotId","booking/cancel":"bookingId","booking/waitlist/join":"slotId","booking/waitlist/accept":"offerId","learning/start":"grantId"};
-export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal){
+export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified"){
+ // Only an explicitly injected QA transport may accept fixture receipts. No
+ // browser route, URL parameter or default fetch can enable this mode.
+ if(mode!=="verified"&&(mode!=="isolated-fixture"||fetcher===globalThis.fetch))throw Error("INVALID_SCOPE");
+ const expectedSource=mode==="isolated-fixture"?"fixture":"verified";
  const pending=new Map();
  // Journal stores only recovery hints. It never supplies identity, permission,
  // payload or evidence of a committed effect. Server status is authoritative.
@@ -65,8 +69,8 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   pending.set(requestId,record);
   try{
    const reply=await request(operation,"POST",{requestId,expectedVersion:version,input:{[keys[operation]]:id}},signal);
-   if(reply.ok&&reply.source==="verified"&&reply.requestId===requestId&&reply.value?.status==="committed"&&token(reply.value.version)&&token(reply.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
-   if(reply.requestId===requestId&&((!reply.ok&&reply.code==="CONFLICT")||(reply.ok&&reply.source==="verified"&&reply.value?.status==="conflict"))){if(settle(requestId))return {status:"conflict",requestId};}
+   if(reply.ok&&reply.source===expectedSource&&reply.requestId===requestId&&reply.value?.status==="committed"&&token(reply.value.version)&&token(reply.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
+   if(reply.requestId===requestId&&((!reply.ok&&reply.code==="CONFLICT")||(reply.ok&&reply.source===expectedSource&&reply.value?.status==="conflict"))){if(settle(requestId))return {status:"conflict",requestId};}
   }catch{}
   return {status:"unconfirmed",requestId};
  }
@@ -75,7 +79,7 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   const p=pending.get(requestId);if(!p)throw Error("INVALID_INPUT");
   const query=new URLSearchParams({operation:p.operation,requestId});
   const r=await request("commands/status?"+query,"GET",undefined,signal);
-  if(r.ok&&r.source==="verified"&&r.value?.status==="committed"&&token(r.value.version)&&token(r.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
+  if(r.ok&&r.source===expectedSource&&r.value?.status==="committed"&&token(r.value.version)&&token(r.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
   return {status:"unconfirmed",requestId};
  }
  return {read,signIn,signOut,command,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};

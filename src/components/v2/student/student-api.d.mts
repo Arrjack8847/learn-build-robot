@@ -14,5 +14,5 @@ export interface StudentClient{
  journalState():"ready"|"pending"|"unavailable";
  pending():{operation:Operation;requestId:string}[];
 }
-export function createStudentClient(fetcher?:typeof fetch,newId?:()=>string,journal?:RequestJournal):StudentClient;
+export function createStudentClient(fetcher?:typeof fetch,newId?:()=>string,journal?:RequestJournal,mode?:"verified"|"isolated-fixture"):StudentClient;
 export function combineReads(dashboard:Reply<StudentDashboard>,slots:Reply<BookableSlot[]>|null,grant:Reply<GrantProjection>|null):{slots:Slot[];grant:SafeGrant|null;grantStatus:StudentDashboard["grantStatus"];grantServerNow:number}|null;
