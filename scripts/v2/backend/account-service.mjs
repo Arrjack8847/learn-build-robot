@@ -1,11 +1,12 @@
 // Agent 3 server-only isolated adapter. No live route or provider wiring.
+import {prepareAcademicEnrollment} from './academic-enrollment.mjs';
 const fail=error=>({ok:false,error});
 const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
 const time=x=>Number.isSafeInteger(x)&&x>0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function nickname(x){if(typeof x!=="string")throw Error("INVALID_NICKNAME");const n=x.normalize("NFKC").trim().toLowerCase();if(!n||n.length>80||/[\u0000-\u001f\u007f]/.test(n))throw Error("INVALID_NICKNAME");return n}
-function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin}){
+function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic}){
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
@@ -69,10 +70,12 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const p=await proof(actor,attemptId,now),a=s.attempts.find(x=>x.id===attemptId);
    if(!p||!a||a.parentId!==p.parentId||a.studentId!==p.studentId||a.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
    if(a.kind==="renewal")return read(fail("FORBIDDEN"));
-   if(a.status==="complete")return read({ok:true,attempt:view(a)});
+   if(a.status==="complete"){if(typeof initializeAcademic==='function'&&((s.learningLedgers??[]).filter(x=>x.studentId===a.studentId).length!==1||(s.catalogAssignments??[]).filter(x=>x.studentId===a.studentId).length!==1))return read(fail('POLICY_PENDING'));return read({ok:true,attempt:view(a)});}
    if(a.status!=="paid"||!s.payments.some(x=>x.attemptId===a.id&&x.studentId===a.studentId))return read(fail("PROVIDER_UNVERIFIED"));
    if(s.students.some(x=>x.normalizedNickname===normalized||x.id===a.studentId))return read(fail("CONFLICT"));
    const pinHash=await crypto.hashPin(a.studentId,plain);const fresh=await proof(actor,attemptId,clock());if(!fresh||fresh.parentId!==p.parentId||fresh.studentId!==p.studentId||fresh.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
+   // The initializer is a synchronous, side-effect-free, master-owned factory. Never use client catalog/progress.
+   if(initializeAcademic!==undefined){const enrollment=prepareAcademicEnrollment({state:s,studentId:a.studentId,now:clock(),initializeAcademic});if(!enrollment)return read(fail('POLICY_PENDING'));s.learningLedgers??=[];s.catalogAssignments??=[];s.learningLedgers.push(enrollment.ledger);s.catalogAssignments.push(enrollment.assignment);}
    s.students.push({id:a.studentId,parentId:a.parentId,fullName:fullName.trim(),dob,displayNickname:displayNickname.trim(),normalizedNickname:normalized,pinHash,credentialVersion:newId()});a.status="complete";
    s.outbox.push({key:`registration:${a.id}`,kind:"registration-confirmed",recipientScope:"parent",parentId:a.parentId,studentId:a.studentId});return write({ok:true,attempt:view(a)});
   });

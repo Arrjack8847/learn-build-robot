@@ -4,12 +4,13 @@ import {createV2LocalDispatcher} from '../scripts/v2/local-dispatcher.mjs';
 const origin='https://isolated.example',requestId='request-1',version='version-1';
 const command={requestId,expectedVersion:version,input:{slotId:'slot-1'}};
 const committed={status:'committed',version,auditRef:'audit-1'};
-function fixture({admit=true,receipt=committed,scope='isolated-local-test'}={}){
+function fixture({admit=true,receipt=committed,scope='isolated-local-test',mapAdminAction}={}){
  const calls=[];const value={ok:true,version,value:{sample:true}};
  const auth={handle:async r=>{calls.push(['auth',r]);return new Response('auth');}};
  const centre={slots:async r=>{calls.push(['slots',r]);return value;},readGrant:async r=>{calls.push(['grant',r]);return value;},adminAssessments:async r=>{calls.push(['assessments',r]);return value;},command:async(r,op,c)=>{calls.push([op,r,c]);return value;},commandStatus:async(r,op,id)=>{calls.push(['status',r,op,id]);if(receipt instanceof Error)throw receipt;return receipt;}};
+ centre.readAdminModule=async(r,module)=>{calls.push(['admin-module',r,module]);return value;};
  const learning={command:async(r,op,c)=>{calls.push([op,r,c]);return value;}};
- const dispatch=createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest:async()=>admit,clock:()=>123});
+ const dispatch=createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest:async()=>admit,mapAdminAction,clock:()=>123});
  const request=(path,method='GET',payload,headers={})=>new Request(origin+'/api/v2/'+path,{method,headers:{'sec-fetch-site':'same-origin',...(method==='POST'?{origin,'content-type':'application/json'}:{}),...headers},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
  return {calls,dispatch,request};
 }
@@ -21,3 +22,21 @@ test('status lookup is read-only and rejects duplicate or unmounted operations',
 test('admin assessment alias and status share the dedicated authority',async()=>{const f=fixture(),cmd={...command,input:{action:'pass',targetId:'attempt-1',reason:'Fictional inspection'}},req=f.request('admin/command','POST',cmd);assert.equal((await f.dispatch(req)).status,200);assert.deepEqual(f.calls[0],['admin/final-build/decide',req,{...command,input:{attemptId:'attempt-1',decision:'pass',reason:'Fictional inspection'}}]);assert.deepEqual(f.calls[1],['status',req,'admin/final-build/decide',requestId]);const status=f.request('commands/status?operation=admin/command&requestId=request-1');assert.equal((await f.dispatch(status)).status,200);assert.deepEqual(f.calls[2],['status',status,'admin/final-build/decide',requestId]);assert.equal((await f.dispatch(f.request('admin/command','POST',{...cmd,input:{action:'checkIn',targetId:'booking-1',reason:'Fictional'}}))).status,409);assert.equal(f.calls.length,3);});
 test('academic commands and auth use existing services without another identity system',async()=>{const f=fixture(),req=f.request('quiz/begin','POST',{...command,input:{activityId:'quiz-1'}});assert.equal((await f.dispatch(req)).status,200);assert.equal(f.calls[0][0],'quiz/begin');assert.equal((await f.dispatch(f.request('auth/sign-in','POST',{nickname:'Robot',pin:'123456'}))).status,200);assert.equal(f.calls[1][0],'auth');assert.equal((await f.dispatch(f.request('quiz/checkpoint','POST',command))).status,404);assert.equal(f.calls.length,2);});
 test('transport exceptions fail closed without leaking private errors',async()=>{const f=fixture({receipt:new Error('private backend detail')});const r=await f.dispatch(f.request('booking/create','POST',command));assert.equal(r.status,503);assert.equal((await r.json()).code,'UNAVAILABLE');});
+
+test('reviewed centre module and signed action dispatch use the same generic receipt authority',async()=>{
+ const mapped={operation:'admin/grant/adjust',command:{...command,input:{grantId:'grant-1',minutes:-5,reason:'Fictional adjustment'}}};
+ const f=fixture({mapAdminAction:c=>{assert.equal(c.expectedVersion,version);return {ok:true,...mapped};}});
+ const get=f.request('admin/module/sessions');assert.equal((await f.dispatch(get)).status,200);assert.deepEqual(f.calls[0],['admin-module',get,'sessions']);
+ const req=f.request('admin/command','POST',{...command,input:{action:'shorten',targetId:'grant-1',minutes:5,reason:'Fictional adjustment'}});
+ const r=await f.dispatch(req);assert.equal(r.status,200);assert.deepEqual(f.calls[1],['admin/grant/adjust',req,mapped.command]);assert.deepEqual(f.calls[2],['status',req,'admin/command',requestId]);
+ const status=f.request('commands/status?operation=admin/command&requestId=request-1');assert.equal((await f.dispatch(status)).status,200);assert.deepEqual(f.calls[3],['status',status,'admin/command',requestId]);
+ assert.equal((await f.dispatch(f.request('admin/module/reports'))).status,404);assert.equal(f.calls.length,4);
+});
+test('extended admin denies unsafe mapping and never turns an unknown receipt into success',async()=>{
+ const reqBody={...command,input:{action:'checkIn',targetId:'booking-1',reason:'Fictional arrival'}};
+ const mapping=()=>({ok:true,operation:'admin/attendance/confirm',command:{...command,input:{bookingId:'booking-1',reason:'Fictional arrival'}}});
+ const denied=fixture({mapAdminAction:mapping,admit:false});assert.equal((await denied.dispatch(denied.request('admin/command','POST',reqBody))).status,403);assert.equal(denied.calls.length,0);
+ const unknown=fixture({mapAdminAction:mapping,receipt:{status:'unconfirmed'}});assert.equal((await unknown.dispatch(unknown.request('admin/command','POST',reqBody))).status,503);assert.equal(unknown.calls[1][2],'admin/command');
+ const bad=fixture({mapAdminAction:()=>({ok:true,operation:'internal/verified-activity',command})});assert.equal((await bad.dispatch(bad.request('admin/command','POST',reqBody))).status,503);assert.equal(bad.calls.length,0);
+ const changed=fixture({mapAdminAction:()=>({...mapping(),command:{...command,expectedVersion:'other'}})});assert.equal((await changed.dispatch(changed.request('admin/command','POST',reqBody))).status,503);assert.equal(changed.calls.length,0);
+});

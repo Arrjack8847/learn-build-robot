@@ -5,6 +5,8 @@ import {isCommand,isVersion} from '../../src/lib/v2/contracts.mjs';
 const studentOps=new Set(['booking/create','booking/cancel','booking/waitlist/join','booking/waitlist/accept','learning/start']);
 const academicOps=new Set(['learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit']);
 const assessment='admin/final-build/decide';
+const centreAdminOps=new Set(['admin/attendance/confirm','admin/grant/adjust','admin/grant/revoke']);
+const adminModules=new Set(['bookings','sessions','assessments']);
 const token=x=>isVersion(x)&&x!=='absent';
 const statuses={INVALID_INPUT:400,UNAUTHENTICATED:401,FORBIDDEN:403,CONFLICT:409,LEVEL_LOCKED:403,GRANT_EXPIRED:403,MEMBERSHIP_REQUIRED:403,CONTENT_UNAVAILABLE:503,POLICY_PENDING:409,PROVIDER_UNVERIFIED:503,UNAVAILABLE:503,RECONCILIATION_REQUIRED:503};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -13,8 +15,12 @@ async function body(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16384){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(part.value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{reader.releaseLock();}
 }
-export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,clock=Date.now}){
+export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,clock=Date.now}){
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
+ // Explicit server-owned mapping enables the reviewed centre modules. The legacy
+ // isolated assessment-only transport remains supported for earlier fixtures.
+ const fullAdmin=typeof mapAdminAction==='function';
+ if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
  return async function dispatch(request){
   let id=randomUUID();
   const reply=(result,status)=>new Response(JSON.stringify({...result,requestId:id,serverNow:clock()}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -34,11 +40,12 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
    if(method==='GET'){
     if(op==='booking/slots'&&typeof centre.slots==='function')return read(await centre.slots(request));
     if(op==='learning/grant'&&typeof centre.readGrant==='function')return read(await centre.readGrant(request));
+    if(fullAdmin&&op.startsWith('admin/module/')&&adminModules.has(op.slice('admin/module/'.length)))return read(await centre.readAdminModule(request,op.slice('admin/module/'.length)));
     if(op==='admin/module/assessments'&&typeof centre.adminAssessments==='function')return read(await centre.adminAssessments(request));
     if(op==='commands/status'){
      const p=url.searchParams,operation=p.get('operation'),requestId=p.get('requestId');
      if([...p.keys()].length!==2||p.getAll('operation').length!==1||p.getAll('requestId').length!==1||!token(requestId)||(!studentOps.has(operation)&&![assessment,'admin/command'].includes(operation)))return fail('INVALID_INPUT');
-     id=requestId;return await receipt(operation==='admin/command'?assessment:operation);
+     id=requestId;return await receipt(operation==='admin/command'&&!fullAdmin?assessment:operation);
     }
     return fail('UNAVAILABLE',404);
    }
@@ -50,6 +57,13 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
    if(studentOps.has(op)){
     const result=await centre.command(request,op,command);
     return result?.ok===true?await receipt(op):fail(result?.code);
+   }
+   if(op==='admin/command'&&fullAdmin){
+    const mapped=mapAdminAction(command);
+    if(mapped?.ok!==true)return fail(mapped?.code);
+    if(!isCommand(mapped.command)||mapped.command.requestId!==id||mapped.command.expectedVersion!==command.expectedVersion||(!centreAdminOps.has(mapped.operation)&&mapped.operation!==assessment))return fail('UNAVAILABLE');
+    const result=mapped.operation===assessment?await learning.command(request,assessment,mapped.command):await centre.command(request,mapped.operation,mapped.command);
+    return result?.ok===true?await receipt('admin/command'):fail(result?.code);
    }
    if(op==='admin/command'){
     const input=command.input;
