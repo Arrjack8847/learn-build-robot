@@ -2,7 +2,6 @@
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=='absent';
 const level=x=>Number.isInteger(x)&&x>=1&&x<=6;
 const count=x=>Number.isSafeInteger(x)&&x>=0;
-const text=x=>typeof x==='string'&&x.trim().length>0;
 const reply=(r,source)=>r?.ok===true&&['verified','fixture'].includes(source)&&r.source===source&&token(r.version)&&count(r.serverNow)&&r.value&&typeof r.value==='object';
 const unique=(rows,key)=>new Set(rows.map(key)).size===rows.length;
 export function projectAcademicHistory(r,source,dashboard){
@@ -27,7 +26,12 @@ export function projectAcademicResume(r,source,dashboard,requestedLevel,grantEnd
  const final='/practical/level-'+requestedLevel+'/final-build';if(n.finalBuildPath!==null&&n.finalBuildPath!==final)return null;
  if(n.finalBuildPath)paths.add(final);
  if(n.continuePath!==null&&!paths.has(n.continuePath))return null;
- return {level:requestedLevel,version:r.version,serverNow:r.serverNow,endsAt:v.endsAt,activities,finalBuildPath:n.finalBuildPath,continuePath:n.continuePath};
+ const references=[];
+ if(Array.isArray(v.builds)&&unique(v.builds,x=>x?.id))for(const b of v.builds){
+  const url=wixReferenceUrl(b?.reference?.url);
+  if(b?.state==='started'&&b.level===requestedLevel&&token(b.id)&&count(b.deadlineAt)&&b.deadlineAt>r.serverNow&&url&&Number.isInteger(b.reference.page)&&b.reference.page>0)references.push({attemptId:b.id,url,page:b.reference.page,deadlineAt:Math.min(b.deadlineAt,v.endsAt)});
+ }
+ return {level:requestedLevel,version:r.version,serverNow:r.serverNow,endsAt:v.endsAt,activities,finalBuildPath:n.finalBuildPath,continuePath:n.continuePath,references};
 }
 // Only exact already-authorized Wix source locators may be handed to the protected
 // viewer. This is a format check, NOT a registry membership or access decision.
