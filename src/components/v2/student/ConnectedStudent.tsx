@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {StudentHome,NicknameSignIn,RegistrationStatus,type StudentView,type StudentAdapter} from "./StudentExperience";
 import {mapDashboard} from "./canonical-student";
+import {Onboarding,type OnboardingAdapter} from "./JourneyPanels";
+import {accountError} from "./account-ui.mjs";
 import {createStudentClient,combineReads,type Operation} from "./student-api.mjs";
 import type {SafeGrant} from "../../../lib/v2/read-contracts.mjs";
 type View={student:StudentView;grant:SafeGrant|null};
@@ -22,7 +24,7 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
   try{
    const dashboard=await client.read("student/dashboard",c.signal);
    if(!current())return;
-   if(!dashboard.ok){setScreen({kind:dashboard.code==="UNAUTHENTICATED"?"signed-out":"failed"});return;}
+   if(!dashboard.ok){setNotice(accountError(dashboard.code));setScreen({kind:dashboard.code==="UNAUTHENTICATED"?"signed-out":"failed"});return;}
    if(dashboard.source!=="verified"){setScreen({kind:"failed"});return;}
    const [slots,grant]=await Promise.all([client.read("booking/slots",c.signal).catch(()=>null),client.read("learning/grant",c.signal).catch(()=>null)]);
    // Recheck authenticated dashboard identity/version after supplemental reads.
@@ -82,8 +84,9 @@ export function ConnectedStudent({openProtectedLearning,openParentHelp}:{openPro
 }
 // Read-only resumption from the approved parent-scoped status endpoint.
 // OTP, payment checkout and recovery are not enabled until the service contract is frozen.
-export function ConnectedRegistrationStatus(){
+export function ConnectedRegistrationStatus({expectedAttemptId,onboarding}:{expectedAttemptId?:string;onboarding?:OnboardingAdapter}={}){
  const [status,setStatus]=useState<Parameters<typeof RegistrationStatus>[0]|null>(null),[message,setMessage]=useState("Checking registration…");
- useEffect(()=>{const c=new AbortController();createStudentClient().read("registration/status",c.signal).then(r=>{if(c.signal.aborted)return;if(!r.ok||r.source!=="verified"){setMessage("Registration status unavailable. Verify parent authorization first.");return;}setStatus({attempt:{...r.value,source:r.source},expectedAttemptId:r.value.id});}).catch(()=>{if(!c.signal.aborted)setMessage("Registration status unavailable. Do not start a new payment.");});return()=>c.abort();},[]);
- return status?<RegistrationStatus {...status}/>:<p role="status">{message}</p>;
+ useEffect(()=>{setStatus(null);setMessage("Checking registration…");const c=new AbortController();createStudentClient().read("registration/status",c.signal).then(r=>{if(c.signal.aborted)return;if(!r.ok||r.source!=="verified"||expectedAttemptId&&r.value.id!==expectedAttemptId){setStatus(null);setMessage("Registration status unavailable. Verify parent authorization first.");return;}setStatus({attempt:{...r.value,source:r.source},expectedAttemptId:r.value.id});}).catch(()=>{if(!c.signal.aborted)setMessage("Registration status unavailable. Do not start a new payment.");});return()=>c.abort();},[expectedAttemptId]);
+ // Only a master-supplied, explicitly matched attempt and adapter enables actions.
+ return status&&(!expectedAttemptId||status.expectedAttemptId===expectedAttemptId)?onboarding&&expectedAttemptId?<Onboarding attempt={status.attempt} principalAttemptId={expectedAttemptId} adapter={onboarding}/>:<RegistrationStatus {...status}/>:<p role="status">{message}</p>;
 }
