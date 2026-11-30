@@ -108,3 +108,17 @@ test("explicit resume level permits earlier completed level only with fresh gran
  assert.equal((await f.service().resume("sibling",1)).ok,false);
  f.s.grant.state="revoked";assert.equal((await f.service().resume("student",1)).ok,false);
 });
+
+test("Wix Final Build reference is disclosed only while current attempt and grant are active",async()=>{
+ const f=fixture(),url="https://fe3fa828-9f74-45e8-97f7-8d00cbb7fba0.usrfiles.com/ugd/robot_a.pdf";
+ Object.assign(f.s.catalog.levels[0].variants[0],{title:"Robot",reference:{mode:"wix-link",url,page:2,crop:{x:0,y:0,width:1,height:1},sourceLimited:true}});
+ await f.prerequisites();const v=f.s.ledger.version,input={level:1};
+ const begin=await f.cmd("final-build/begin",input,v,"student","wix-start");assert.equal(begin.value.reference.url,url);
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference.url,url);
+ assert.equal(JSON.stringify((await f.service().history("student")).value).includes(url),false);
+ const grant=f.s.grant.id;f.s.grant.id="new-grant";
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference,undefined);f.s.grant.id=grant;
+ assert.equal((await f.cmd("final-build/submit",{attemptId:begin.value.id},begin.value.version)).value.reference,undefined);
+ assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).value.reference,undefined);
+ f.s.grant.state="revoked";assert.equal((await f.cmd("final-build/begin",input,v,"student","wix-start")).ok,false);
+});
