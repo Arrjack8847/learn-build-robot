@@ -16,7 +16,7 @@ export function resolveAssessmentQuiz(id:string,level:number){
 const originalByUrl=new Map(Object.entries(levelOneToThreeWixPdfUrls).filter(([filename])=>!filename.includes("/")).map(([name,url])=>[url.split("?")[0],name]));
 const refs=new Map(prototypeCrops.references.map(c=>[c.filename,c]));
 export function resolveAssessmentCandidates(level:number,requirement:unknown):Candidate[]{
- if(level>=2&&level<=6)return getVerifiedFinalBuildPool(level).flatMap(p=>p.variants.flatMap(v=>{const r=getVerifiedFinalBuildReference(level,p.id,v),checks=getVerifiedFinalBuildQuestions(level,p.id,v);return r&&checks.length===5?[{projectId:p.id,variantId:v.id,title:p.name,sourceUrl:r.sourceUrl,imageUrl:r.imageUrl,page:r.page,crop:r.crop,checks,sourceLimited:r.referenceMode==="registered-pdf-fallback"}]:[];}));
+ if(level>=2&&level<=6)return getVerifiedFinalBuildPool(level).flatMap(p=>p.variants.flatMap(v=>{const r=getVerifiedFinalBuildReference(level,p.id,v),checks=getVerifiedFinalBuildQuestions(level,p.id,v);return r&&checks.length===5?[{projectId:p.id,variantId:v.id,title:p.name,sourceUrl:r.sourceUrl,imageUrl:r.imageUrl,page:r.page,crop:r.crop,checks,sourceLimited:r.referenceMode==="registered-pdf-fallback"||!!r.referenceNotice}]:[];}));
  if(level!==1||!requirement||typeof requirement!=="object")return [];
  // Four exact owner-approved self-assessment prompts must come from the pinned policy.
  // Do not silently convert the five provisional legacy checklist items into approved content.
