@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { actions, approvedExport, modules, prepareCommand, type Action, type AdminAdapter, type ExportFormat, type Module, type Row, type Snapshot } from "./model";
 import { fixtureAdapter } from "./fixture";
-import { createAdminApiAdapter, type AdminRequest } from "./canonical-admin.mjs";
+import { createAdminApiAdapter, type AdminRequest, type AdminTransportMode } from "./canonical-admin.mjs";
 import { createBrowserAdminJournal } from "./admin-journal.mjs";
 const button = "min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50";
 const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900";
@@ -57,7 +57,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
       } else if (result.value.requestId !== command.value.requestId || !result.value.auditRef) {
         unresolved.current = true; setNeedsReconcile(true); setMessage(copy.UNAVAILABLE);
       } else {
-        setMessage("Server recorded action. Audit reference: " + result.value.auditRef);
+        setMessage((snapshot.mode === "isolated-fixture" ? "Simulated QA action recorded. Fixture audit reference: " : "Server recorded action. Audit reference: ") + result.value.auditRef);
         setSelection(null); setRevision(v => v + 1);
       }
     } catch { unresolved.current = true; setNeedsReconcile(true); setMessage(copy.UNAVAILABLE); }
@@ -70,7 +70,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
       const result = await adapter.reconcile();
       if (!result.ok) { setMessage("Outcome remains uncertain. Do not resubmit."); return; }
       unresolved.current = false; setNeedsReconcile(false); setSelection(null);
-      setMessage("Reconciled committed action. Audit reference: " + result.value.auditRef);
+      setMessage("Reconciled recorded action. Audit reference: " + result.value.auditRef);
       setRevision(v => v + 1);
     } catch { setMessage("Outcome remains uncertain. Do not resubmit."); }
     finally { flight.current = false; setBusy(false); }
@@ -91,6 +91,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
   return <main className="min-h-screen bg-slate-50 text-slate-900">
     <header className="border-b bg-white px-4 py-5 sm:px-8"><p className="text-xs font-bold uppercase tracking-widest text-sky-800">BE STEM READY / STEM MAKERS LAB</p><h1 className="mt-1 text-2xl font-bold">Centre administration</h1><p className="text-sm text-slate-600">{snapshot?.actorLabel ?? "Access not confirmed"}</p></header>
     {snapshot?.mode === "fixture" && <p role="status" className="border-b border-amber-200 bg-amber-50 p-4 text-amber-950">Fictional development preview. No live records, authorization, payments or changes. All actions and exports are blocked.</p>}
+    {snapshot?.mode === "isolated-fixture" && <p role="status" className="border-b border-amber-200 bg-amber-50 p-4 text-amber-950">Protected isolated QA — fictional records and simulated actions only. No real payments, physical inspection acceptance or production changes. Reports remain disabled.</p>}
     <div className="mx-auto grid max-w-7xl gap-4 p-4 md:grid-cols-[240px_minmax(0,1fr)] md:p-6">
       <nav aria-label="Admin modules" className="flex flex-wrap gap-2 self-start rounded-xl border bg-white p-3 md:flex-col">{modules.filter(([key]) => snapshot?.readable.includes(key)).map(([key,label]) => <button key={key} disabled={busy} aria-current={tab === key ? "page" : undefined} className={button + (tab === key ? " border-sky-700 bg-sky-50" : "")} onClick={() => { setTab(key); setQuery(""); setSelection(null); }}>{label}</button>)}</nav>
       <section className="min-w-0 space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">{modules.find(([key]) => key === tab)?.[1]}</h2>{snapshot && <p className="text-xs text-slate-500">{snapshot.mode === "fixture" ? "Fixture version " + snapshot.version + " · " : ""}Server timestamp {snapshot.serverTime}</p>}</div><button className={button} disabled={busy || loading} onClick={() => { setMessage(""); setRevision(v => v + 1); }}>Refresh</button></div>
@@ -115,7 +116,7 @@ export function AdminWorkspace({ adapter }: { adapter: AdminAdapter }) {
 export function AdminFixtureWorkspace() { return <AdminWorkspace adapter={fixtureAdapter} />; }
 
 // Master must supply a protected, CSRF-capable same-origin transport and register the route.
-export function AdminConnectedWorkspace({ request, mountedModules }: { request: AdminRequest; mountedModules?: readonly Module[] }) {
-  const adapter = useMemo(() => createAdminApiAdapter(request, createBrowserAdminJournal(), mountedModules), [request, mountedModules]);
+export function AdminConnectedWorkspace({ request, mountedModules, mode = "verified" }: { request: AdminRequest; mountedModules?: readonly Module[]; mode?: AdminTransportMode }) {
+  const adapter = useMemo(() => createAdminApiAdapter(request, createBrowserAdminJournal(mode), mountedModules, mode), [request, mountedModules, mode]);
   return <AdminWorkspace adapter={adapter} />;
 }

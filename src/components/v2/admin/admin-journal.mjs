@@ -1,8 +1,9 @@
 // Same-tab recovery only: this is not authorization, deduplication or a server audit.
-const KEY = "stem.v2.admin.pending";
+import { adminJournalKey } from "./admin-scope.mjs";
 const operation = "admin/command";
 const token = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
-export function createAdminCommandJournal(storage) {
+export function createAdminCommandJournal(storage, mode = "verified") {
+  const KEY = adminJournalKey(mode);
   let fault = false;
   const blocked = () => ({state:"blocked"});
   function state() {
@@ -49,10 +50,10 @@ export function createMemoryAdminJournal() {
   });
 }
 // Lazy access avoids reading browser storage during SSR. Unavailable storage fails closed.
-export function createBrowserAdminJournal() {
+export function createBrowserAdminJournal(mode = "verified") {
   return createAdminCommandJournal({
     getItem: key => window.sessionStorage.getItem(key),
     setItem: (key,value) => window.sessionStorage.setItem(key,value),
     removeItem: key => window.sessionStorage.removeItem(key)
-  });
+  }, mode);
 }
