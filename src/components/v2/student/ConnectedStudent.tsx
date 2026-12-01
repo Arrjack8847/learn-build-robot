@@ -107,13 +107,14 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
  useEffect(()=>{void refresh();return()=>{epoch.current++;request.current?.abort();};},[refresh]);
  // The server, not successful button dispatch, supplies the next registration
  // step. A status refresh is read-only and does not resend checkout or OTP.
+ const reconcileCheckout = onboarding?.reconcileCheckout;
  const bound:OnboardingAdapter|undefined=onboarding&&expectedAttemptId?{
   ...onboarding,
   verifyEmail:async code=>{await onboarding.verifyEmail(code);await refresh();},
   consent:async version=>{await onboarding.consent(version);await refresh();},
   resume:async()=>{await onboarding.resume();await refresh();},
   complete:async payload=>{await onboarding.complete(payload);await refresh();},
-  reconcileCheckout:onboarding.reconcileCheckout?async()=>{await onboarding.reconcileCheckout!();await refresh();}:undefined
+  ...(reconcileCheckout?{reconcileCheckout:async()=>{await reconcileCheckout();await refresh();}}:{})
  }:undefined;
  return <section className="mx-auto max-w-2xl space-y-3 p-4">
  {status&&(!expectedAttemptId||status.expectedAttemptId===expectedAttemptId)?bound&&expectedAttemptId?<Onboarding attempt={status.attempt} principalAttemptId={expectedAttemptId} adapter={bound}/>:<RegistrationStatus {...status}/>:<p role="status" className="break-words">{message}</p>}
