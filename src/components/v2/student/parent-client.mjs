@@ -39,11 +39,10 @@ export function createParentClient(fetcher=v2Fetch,mode='verified'){
   completeRegistration:(input,signal)=>{
    if(!exact(input,['attemptId','expectedVersion','fullName','dob','nickname','pin'])||!token(input.attemptId)||!token(input.expectedVersion)||
     typeof input.fullName!=='string'||!input.fullName.trim()||input.fullName.length>160||
-    typeof input.dob!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.dob)||
+    typeof input.dob!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(input.dob)||
     typeof input.nickname!=='string'||!input.nickname.trim()||input.nickname.length>80||!digits(input.pin))throw Error('INVALID_INPUT');
    return registration('complete',input,signal);
   },
-  requestOtp:
   requestOtp:(address,signal)=>{if(!email(address))throw Error('INVALID_INPUT');return request('otp/request',{email:address},status(['CODE_SENT']),signal);},
   verifyOtp:(address,code,signal)=>{if(!email(address)||!digits(code))throw Error('INVALID_INPUT');return request('otp/verify',{email:address,code},status(['VERIFIED']),signal);},
   status:signal=>request('status',{},status(['VERIFIED','NOT_VERIFIED']),signal),
