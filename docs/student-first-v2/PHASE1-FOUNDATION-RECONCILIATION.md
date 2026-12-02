@@ -41,11 +41,12 @@ This is an isolated implementation branch. It is not a preview candidate, deploy
 5. Parent entry now conforms to the existing `OnboardingAdapter` contract: the email code and consent version are passed in the shapes expected by `JourneyPanels.tsx`; unsupported JSX props were removed.
 6. Parent registration begin now safely replays an existing identity-bound awaiting-payment attempt rather than creating a duplicate or returning a false conflict; renewal attempts remain excluded.
 7. The local shared composition now mounts the existing student notification-preference service instead of returning an undefined handler from the auth runtime.
-8. The Phase 1 regression workflow includes shared local composition and notification-preference tests. No workflow run has been observed yet.
+8. The Phase 1 regression workflow includes shared local composition and notification-preference tests. A new contract test also binds the existing six-level curriculum catalog and learning-ledger factory into the canonical first-enrollment validator.
+9. No workflow run has been observed yet.
 
 ## Phase 1 acceptance work remaining
 
-- Execute the new request-mutation/fence regression, idempotent registration replay test and existing registration, parent, shared-composition, notification, student, admin and academic suites in a real Node.js environment.
+- Execute the new request-mutation/fence regression, idempotent registration replay test, real curriculum-to-enrollment contract test and existing registration, parent, shared-composition, notification, student, admin and academic suites in a real Node.js environment.
 - Run full `npm run check` and resolve all remaining TypeScript errors without weakening strict compiler settings.
 - Inspect and reconcile remaining OperationalPanel/admin adapter contracts based on compiler evidence.
 - Run the consolidated V2 regression set and preserve exact passed/failed/skipped counts.
