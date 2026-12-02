@@ -106,7 +106,12 @@ const notification={
   lookup:async({operationId,target})=>{const r=noticeReceipts.get(operationId);return r&&JSON.stringify(r.target)===JSON.stringify(target)?{...r.receipt}:null;}
  }
 };
-const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement},notification}};
+// Academic policy shares the fictional catalogue and existing ledger factory.
+const initializeAcademic=({studentId:id})=>id===studentId?{ledger:createLearningLedger(id,randomUUID()),catalog:catalog()}:null;
+const resolvePeriod=async({paidAt})=>Number.isSafeInteger(paidAt)&&paidAt>0?{startAt:paidAt,endAtExclusive:paidAt+86400000}:null;
+// Unapproved course paths and document metadata remain unavailable.
+const learningOptions={resolveCoursePath:()=>null,lookupWixDocument:()=>null,draftCheckpointApproved:false};
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement},notification,studentPolicy:{initializeAcademic,resolvePeriod,resolveAdmin:async()=>null,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000}}},learningOptions,centreOptions:{timerPolicy:'student-start',allowAdjustment:()=>true}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');
