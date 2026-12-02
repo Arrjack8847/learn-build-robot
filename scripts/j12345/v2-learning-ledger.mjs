@@ -174,6 +174,45 @@ export function createLearningService({authority,boundary,isCommand,principalSco
   },{evidenceId});
  }
  async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?{...ok(projection(c.ledger,c.catalog)),version:c.ledger.version,serverNow:c.now}:fail("FORBIDDEN")};});}
+ async function readDashboard(actor){
+  return run(actor,"history",c=>{
+   const p=principalScope(c.principal,"student"),s=c.ledger,student=c.student,catalog=c.catalog;
+   if(!validContext(c)||p?.studentId!==s.studentId||student?.id!==s.studentId||typeof student.fullName!=="string"||!Array.isArray(catalog?.levels)||catalog.levels.length!==6)return {result:fail("FORBIDDEN")};
+   const levelRows=Array.from({length:6},(_,index)=>{
+    const n=index+1,assigned=catalog.levels.find(x=>x.level===n),activities=assigned?.activities??[];
+    if(!assigned||assigned.approved!==true||!token(assigned.version)||!Array.isArray(activities))return null;
+    const ids=new Set(activities.map(x=>x.id));
+    const progress=s.progress.filter(x=>x.level===n&&x.contentVersion===assigned.version&&ids.has(x.activityId)&&x.completed===true);
+    const learningCompleted=progress.filter(x=>x.mode==="learning").length;
+    const buildingCompleted=progress.filter(x=>x.mode==="building").length;
+    const quizActivities=activities.filter(x=>x.mode==="quiz");
+    const quizPassed=s.quizzes.some(q=>q.level===n&&q.contentVersion===assigned.version&&quizActivities.some(a=>a.id===q.activityId)&&q.state==="submitted"&&q.result?.passed===true);
+    const completed=s.completedLevels.some(x=>x.level===n&&x.contentVersion===assigned.version);
+    const status=completed?"Completed":n>current(s)?"Locked":progress.length?"In progress":"Unlocked";
+    return {level:n,status,learningCompleted,buildingCompleted,quizPassed,challengePassed:null};
+   });
+   if(levelRows.some(x=>x===null))return {result:fail("CONTENT_UNAVAILABLE")};
+   const recentQuizzes=s.quizzes.filter(q=>q.state==="submitted"&&q.result&&token(q.activityId)&&Number.isInteger(q.level)&&q.level>=1&&q.level<=6)
+    .sort((a,b)=>(b.submittedAt??0)-(a.submittedAt??0)).slice(0,50).map(q=>{
+     const activity=catalog.levels.find(x=>x.level===q.level)?.activities.find(x=>x.id===q.activityId);
+     return {projectId:typeof activity?.projectId==="string"?activity.projectId:q.activityId,level:q.level,passed:q.result.passed===true,submittedAt:new Date(q.submittedAt).toISOString(),scorePercent:Number.isFinite(q.result.scorePercent)?q.result.scorePercent:q.result.correctCount*20};
+    });
+   const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
+   const studentCode=typeof student.studentCode==="string"&&token(student.studentCode)?student.studentCode:null;
+   const curriculumVersion=token(catalog.version)?catalog.version:null;
+   const curriculumAssignment={levels:catalog.levels.map(x=>({level:x.level,version:x.version}))};
+   const value={
+    studentId:s.studentId,serverNow:c.now,
+    profile:{studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt,progressVersion:s.version},
+    curriculumVersion,curriculumAssignment,capabilities:{challenges:"unavailable",achievements:"unavailable"},
+    levels:levelRows,
+    totals:{learningCompleted:s.progress.filter(x=>x.mode==="learning"&&x.completed===true).length,buildingCompleted:s.progress.filter(x=>x.mode==="building"&&x.completed===true).length,quizAttempts:s.quizzes.filter(x=>x.state==="submitted").length,buildChallenges:0,achievements:0},
+    achievements:[],hasMoreAchievements:false,recentQuizzes,recentChallenges:[],
+    grantStatus:c.grant?"active":c.membership?"policy-pending":"none"
+   };
+   return {result:{...ok(value),version:s.version,serverNow:c.now}};
+  });
+ }
  async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?{...ok(safeQuiz(a)),version:c.ledger.version,serverNow:c.now}:fail("CONTENT_UNAVAILABLE")};});}
  async function resume(actor,requestedLevel){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);if(requestedLevel!==undefined&&requestedLevel!==l)return {result:fail("LEVEL_LOCKED")};return {result:{version:s.version,serverNow:c.now,...ok({level:l,currentLevel:l,version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})}};});}
  // Existing course route and PDF transport consume this decision, never a browser clock.
@@ -188,5 +227,5 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    return {result:{...ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now}),version:c.ledger.version,serverNow:c.now}};
   });
  }
- return {command,commandStatus,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
+ return {command,commandStatus,recordVerifiedActivity,history,readDashboard,quizReview,resume,authorizeCourse};
 }
