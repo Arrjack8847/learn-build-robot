@@ -59,6 +59,24 @@ export function createStudentClient(fetcher=v2Fetch,newId=()=>globalThis.crypto.
   return reply;
  }
  function read(path,signal){if(!readPaths.has(path))throw Error("INVALID_INPUT");return request(path,"GET",undefined,signal);}
+ function dashboard(value,serverNow){
+  const integer=n=>Number.isSafeInteger(n)&&n>=0, date=s=>typeof s==="string"&&Number.isFinite(Date.parse(s));
+  const keysExact=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+  if(!keysExact(value,["studentId","serverNow","profile","curriculumVersion","levels","totals","achievements","hasMoreAchievements","recentQuizzes","recentChallenges","grantStatus"])||!token(value.studentId)||value.serverNow!==serverNow||typeof value.curriculumVersion!=="string"||!value.curriculumVersion||typeof value.hasMoreAchievements!=="boolean"||!["none","authorized","active","expired","other-device","policy-pending"].includes(value.grantStatus))return false;
+  if(!keysExact(value.profile,["studentCode","displayName","accountStatus","enrolledAt","progressVersion"])||![value.profile.studentCode,value.profile.displayName,value.profile.accountStatus].every(x=>typeof x==="string")||!date(value.profile.enrolledAt)||!integer(value.profile.progressVersion))return false;
+  if(!Array.isArray(value.levels)||value.levels.length!==6||new Set(value.levels.map(x=>x?.level)).size!==6||!value.levels.every(x=>keysExact(x,["level","status","learningCompleted","buildingCompleted","quizPassed","challengePassed"])&&Number.isInteger(x.level)&&x.level>=1&&x.level<=6&&typeof x.status==="string"&&integer(x.learningCompleted)&&integer(x.buildingCompleted)&&typeof x.quizPassed==="boolean"&&typeof x.challengePassed==="boolean"))return false;
+  if(!keysExact(value.totals,["learningCompleted","buildingCompleted","quizAttempts","buildChallenges","achievements"])||!Object.values(value.totals).every(integer))return false;
+  if(!Array.isArray(value.achievements)||value.achievements.length>50||!value.achievements.every(x=>keysExact(x,["achievementId","level","awardedAt"])&&typeof x.achievementId==="string"&&integer(x.level)&&date(x.awardedAt)))return false;
+  const attempt=x=>keysExact(x,["projectId","level","passed","submittedAt"])&&typeof x.projectId==="string"&&integer(x.level)&&typeof x.passed==="boolean"&&date(x.submittedAt);
+  if(!Array.isArray(value.recentQuizzes)||value.recentQuizzes.length>50||!value.recentQuizzes.every(x=>attempt(x)&&keysExact(x,["projectId","level","passed","submittedAt","scorePercent"])&&Number.isFinite(x.scorePercent)&&x.scorePercent>=0&&x.scorePercent<=100))return false;
+  if(!Array.isArray(value.recentChallenges)||value.recentChallenges.length>50||!value.recentChallenges.every(x=>attempt(x)&&keysExact(x,["projectId","level","passed","submittedAt","criteriaMet","elapsedSeconds","overtimeSeconds"])&&integer(x.criteriaMet)&&integer(x.elapsedSeconds)&&integer(x.overtimeSeconds)))return false;
+  return true;
+ }
+ async function readDashboard(signal){
+  const r=await read("student/dashboard",signal);
+  if(!r?.ok||r.source!==expectedSource||!dashboard(r.value,r.serverNow))throw Error("UNAVAILABLE");
+  return r;
+ }
  async function signIn(nickname,pin,signal){
   if(typeof nickname!=="string"||!nickname.trim()||typeof pin!=="string"||!/^[0-9]{6}$/.test(pin))throw Error("INVALID_INPUT");
   return request("auth/sign-in","POST",{nickname:nickname.trim(),pin},signal);
@@ -104,7 +122,7 @@ export function createStudentClient(fetcher=v2Fetch,newId=()=>globalThis.crypto.
   if(r.ok&&r.source===expectedSource&&r.value?.status==="committed"&&token(r.value.version)&&token(r.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
   return {status:"unconfirmed",requestId};
  }
- return {read,signIn,signOut,command,academicCommand,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
+ return {read,readDashboard,signIn,signOut,command,academicCommand,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
 }
 export function combineReads(dashboard,slots,grant,mode="verified"){
  if(!["verified","isolated-fixture"].includes(mode))return null;
