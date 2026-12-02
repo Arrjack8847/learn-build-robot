@@ -1,3 +1,4 @@
+import {createAdmissionBoundary} from './admission-boundary.mjs';
 // Server-only composition boundary. No routes, SQLite import or provider activation.
 
 
@@ -12,7 +13,9 @@ export function validateComposition({scope,env,store,authOptions,centreOptions}=
     required(authOptions,['resolveParentProof','resolveParentProofSnapshot','observePayment','resolvePeriod','resolveAdmin','resolveRecoverySnapshot','initializeAcademic','resolveDeviceSnapshot']);
     required(centreOptions,['resolveAdminSnapshot','resolveCentreAdminSnapshot','projectGrant','resolveVerifiedActivityEvidence']);
     if (authOptions.requireCheckoutReceipt !== true || authOptions.requireVerifiedPaymentEvent !== true) throw Error('VERIFIED_PAYMENT_POLICY_REQUIRED');
-    // No independently accepted Wix commit-time guard interface yet.
+    // Option B: admission-time expiry with atomic state-version CAS.
+    required(authOptions,['resolveAdmissionAuthorization']);
+    // Native Wix conditional update and consistent read acceptance remains pending.
     // A caller-supplied capability flag is not evidence of atomicity.
     throw Error('LIVE_AUTHORITY_NOT_ACCEPTED');
   }
@@ -32,4 +35,9 @@ export async function composeV2Services(options) {
   // Do not expose HTTP handlers or mount public routes from this composition.
   return Object.freeze({accounts:auth.accounts,resolvePrincipal:auth.resolvePrincipal,
     resolveSnapshot:auth.resolveSnapshot,centre,academicAuthority:centre.authority});
+}
+
+// Internal integration seam; does not activate live services or mount routes.
+export function composeAdmissionAuthorization({store,clock=Date.now,maxDurationMs,resolveAdmissionAuthorization}) {
+  return createAdmissionBoundary({store,clock,maxDurationMs,resolveAuthorization:resolveAdmissionAuthorization});
 }
