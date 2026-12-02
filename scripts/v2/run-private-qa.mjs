@@ -4,6 +4,7 @@ import {chmodSync,lstatSync,mkdtempSync,readFileSync,realpathSync,writeFileSync}
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {signatures} from '../hitpay/j3-node-transport.mjs';
 import {openDevAuthority} from './backend/dev-authority.mjs';
 import {createLearningLedger} from '../j12345/v2-learning-ledger.mjs';
 import {loadPrivateQaBundle} from './private-qa-bundle.mjs';
@@ -51,7 +52,32 @@ const parentPolicy={
  authorizeRecoveryView:()=>false,resolveRecoverySnapshot:()=>null
 };
 // Shared configuration is assembled incrementally; legacy launcher remains until all required adapters exist.
-const sharedOptions={httpOptions:{parentCrypto,parentPolicy}};
+// Fictional provider receipts are scoped to this process; no network transport.
+const sandboxEnv={HITPAY_API_BASE_URL:'https://api.sandbox.hit-pay.com',HITPAY_BUSINESS_ID:'qa-business',HITPAY_WEBHOOK_SALT:randomBytes(32).toString('hex')};
+const checkoutReceipts=new Map(),settlements=new Map();
+const checkoutOrigin='https://sandbox.hit-pay.com';
+const isAllowedCheckoutUrl=value=>{
+ try{const u=new URL(value);return u.origin===checkoutOrigin&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/qa\/[0-9a-f-]{36}$/.test(u.pathname);}catch{return false;}
+};
+const checkout={
+ isAllowedCheckoutUrl,
+ create:async input=>{
+  if(input.attemptId!==attemptId||input.environment!=='sandbox'||input.kind!=='manual-membership'||input.amountMinor!==36000||input.currency!=='MYR'||!/^[0-9a-f-]{36}$/.test(input.operationId))return null;
+  if(checkoutReceipts.has(input.operationId))return null;
+  const providerRef=randomUUID(),receipt={...input,providerRef,checkoutUrl:checkoutOrigin+'/qa/'+providerRef};
+  checkoutReceipts.set(input.operationId,receipt);return {...receipt};
+ },
+ lookup:async input=>{
+  const r=checkoutReceipts.get(input.operationId);
+  return r&&Object.keys(input).every(k=>r[k]===input[k])?{...r}:null;
+ }
+};
+const lookupSettlement=async ({operationId,checkoutProviderRef,businessId,eventKeys})=>{
+ const r=checkoutReceipts.get(operationId),s=settlements.get(operationId);
+ if(!r||!s||r.providerRef!==checkoutProviderRef||businessId!==sandboxEnv.HITPAY_BUSINESS_ID||!eventKeys.includes(s.evidenceRef))return null;
+ return {...s};
+};
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement}}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');
@@ -60,7 +86,7 @@ const prepareFictionalAccounts=async accounts=>{
 };
 let app;
 try{
- app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,prepareFictionalAccounts,...bundle});
+ app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,prepareFictionalAccounts,...bundle});
  // Local-only ephemeral browser admission details. Never publish or screenshot this file.
  const ticket=join(dir,'browser-admission.json');
  writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,nickname:'QAStudent',pin},null,2),{flag:'wx',mode:0o600});
