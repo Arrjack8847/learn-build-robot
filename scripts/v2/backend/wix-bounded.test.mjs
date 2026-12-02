@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWixAdmissionStorage} from './wix-request-storage.mjs';
+const request={identity:'fictional',operation:'booking',requestId:'r1',payloadDigest:'a'.repeat(64),mutationVersion:'mutation1'};
+function fixture(options={}){
+ const state=Object.fromEntries('attempts students periods payments outbox rates sessions refunds audit bookings strikes commands waitlist offers attendance grants'.split(' ').map(k=>[k,[]]));
+ let row={schemaVersion:1,stateVersion:'initial',stateJson:JSON.stringify(state)},writes=0,reads=0,auth=0,signal;
+ const transport={async readStrong(args){reads++;if(options.hangRead){signal=args.signal;return new Promise(()=>{})}return structuredClone(row)},async conditionalReplace(args){writes++;signal=args.signal;if(options.conflict)return {status:'conflict'};row=structuredClone(args.next);if(options.hangWrite)return new Promise(()=>{});return {status:'committed',version:row.stateVersion}}};
+ return {open:()=>createWixAdmissionStorage({transport,collection:'fixture',recordId:'fictional',scope:'isolated-wix-preview',maxMs:50,maxAttempts:2,authorize:()=>{auth++;return true}}),counts:()=>({writes,reads,auth}),signal:()=>signal};
+}
+test('proposed version and signal separate; replay recovers original version after later commit',async()=>{const f=fixture(),a=f.open();const r=await a.executeRequest({...request,build:(s,v,m,signal)=>{assert.equal(v,'initial');assert.equal(m,'mutation1');assert.ok(signal instanceof AbortSignal);return s}});assert.equal(r.version,'mutation1');await a.executeRequest({...request,requestId:'r2',mutationVersion:'mutation2',build:s=>s});const replay=await f.open().executeRequest({...request,build:()=>assert.fail('replay')});assert.equal(replay.status,'already-committed');assert.equal(replay.version,'mutation1')});
+test('hung write aborts locally, never retries, and reconciles committed receipt',async()=>{const f=fixture({hangWrite:true}),a=f.open();const r=await a.executeRequest({...request,build:s=>s});assert.deepEqual(r,{status:'unconfirmed',version:'mutation1'});assert.equal(f.counts().writes,1);assert.ok(f.signal().aborted);assert.deepEqual(await a.reconcile(r.version),{status:'committed',version:'mutation1'})});
+test('hung admission read denies without write and reconciliation stays unconfirmed',async()=>{const f=fixture({hangRead:true}),a=f.open();assert.equal((await a.executeRequest({...request,build:()=>assert.fail('builder')})).status,'denied');assert.equal(f.counts().writes,0);assert.ok(f.signal().aborted);assert.equal((await a.reconcile('mutation1')).status,'unconfirmed')});
+test('conflict retries bounded and freshly authorized',async()=>{const f=fixture({conflict:true});assert.equal((await f.open().executeRequest({...request,build:s=>s})).status,'conflict');assert.equal(f.counts().writes,2);assert.equal(f.counts().auth,2)});
