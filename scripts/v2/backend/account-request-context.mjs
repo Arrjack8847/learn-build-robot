@@ -9,7 +9,10 @@ export function createAccountRequestResolver({requestId,key,authorize}){
   if(!operations.has(operation)||!Array.isArray(args))return null;
   const identity=await authorize({operation,args});
   if(typeof identity!=='string'||!identity)return null;
-  return {identity,operation,requestId:mac('request',[requestId,operation]),payload:{fingerprint:mac('payload',[operation,args])}};
+  // One HTTP sign-in may revoke both an old session and the newly created
+  // session during cleanup. Give each target its own opaque replay key.
+  const requestScope=operation==='sign-out'?[requestId,operation,mac('sign-out-target',args)]:[requestId,operation];
+  return {identity,operation,requestId:mac('request',requestScope),payload:{fingerprint:mac('payload',[operation,args])}};
  };
  // Domain-separated deterministic bearer; only the digest is persisted.
  resolve.sessionToken=(studentId,credentialVersion)=>createHmac('sha256',secret).update(JSON.stringify(['session-token',requestId,studentId,credentialVersion])).digest('base64url');

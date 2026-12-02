@@ -113,7 +113,7 @@ function RegistrationBody({expectedAttemptId,onboarding}:{expectedAttemptId?:str
   consent:async version=>{await onboarding.consent(version);await refresh();},
   resume:async()=>{await onboarding.resume();await refresh();},
   complete:async payload=>{await onboarding.complete(payload);await refresh();},
-  reconcileCheckout:onboarding.reconcileCheckout?async()=>{await onboarding.reconcileCheckout!();await refresh();}:undefined
+  ...(onboarding.reconcileCheckout?{reconcileCheckout:async()=>{await onboarding.reconcileCheckout!();await refresh();}}:{})
  }:undefined;
  return <section className="mx-auto max-w-2xl space-y-3 p-4">
  {status&&(!expectedAttemptId||status.expectedAttemptId===expectedAttemptId)?bound&&expectedAttemptId?<Onboarding attempt={status.attempt} principalAttemptId={expectedAttemptId} adapter={bound}/>:<RegistrationStatus {...status}/>:<p role="status" className="break-words">{message}</p>}
