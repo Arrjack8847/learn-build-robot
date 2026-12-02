@@ -71,3 +71,20 @@ export function createAuthHttpHandler({accounts,origin,clock=Date.now,source}){
   }catch{return refuse(503,'UNAVAILABLE')}
  }
 }
+
+ // Construct a fresh authorized runtime for each validated HTTP request.
+ export function createWixAuthHttpRuntime({env,origin,clock=Date.now,resolveRequestContext,...options}){
+ if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.V2_LOCAL_AUTHORITY==='isolated-local-test'||!env.VERCEL_URL||origin!=='https://'+env.VERCEL_URL||typeof resolveRequestContext!=='function')throw Error('PREVIEW_SCOPE_REQUIRED');
+ return async function handle(request){
+ const deny=(status,code)=>new Response(JSON.stringify({ok:false,code,requestId:randomUUID(),serverNow:clock()}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+ const url=new URL(request.url);
+ if(url.origin!==origin||url.search||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-student-auth')!=='1')return deny(403,'FORBIDDEN');
+ if(!['/api/v2/auth/sign-in','/api/v2/auth/sign-out'].includes(url.pathname))return deny(404,'UNAVAILABLE');
+ try{
+ const context=await resolveRequestContext({request,path:url.pathname});
+ if(!context)return deny(403,'FORBIDDEN');
+ const runtime=await prepareWixAuthRuntime({...options,env,origin,clock,accountRequestContext:context});
+ return await createAuthHttpHandler({accounts:runtime.accounts,origin,clock,source:'wix'})(request);
+ }catch{return deny(503,'UNAVAILABLE')}
+ };
+ }
