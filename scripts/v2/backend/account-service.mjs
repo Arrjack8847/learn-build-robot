@@ -37,10 +37,10 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  async function begin(actor,attemptId,fence){
   if(!id(attemptId))return fail("INVALID_REQUEST");
   return tx('begin',[actor,attemptId],async(s,now)=>{const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
-   const a=s.attempts.find(x=>x.id===attemptId);if(a)return read(a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion?{ok:true,attempt:view(a)}:fail("FORBIDDEN"));
+   const a=s.attempts.find(x=>x.id===attemptId);if(a)return read(a.kind!=="renewal"&&a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion?{ok:true,attempt:view(a)}:fail("FORBIDDEN"));
    if(s.attempts.some(x=>x.studentId===p.studentId)||s.students.some(x=>x.id===p.studentId))return read(fail("CONFLICT"));
    const row={id:attemptId,parentId:p.parentId,studentId:p.studentId,consentVersion:p.consentVersion,status:"awaiting-payment",amountMinor:36000,currency:"MYR"};s.attempts.push(row);return write({ok:true,attempt:view(row)},parentFence(actor,p));
-  },undefined,fenced(fence,'begin',attemptId,actor));
+  },async()=>{const live=await fenced(fence,'begin',attemptId,actor).read(),p=await proof(actor,attemptId,clock()),a=live.state.attempts.find(x=>x.id===attemptId);return p&&a&&a.kind!=='renewal'&&a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion&&a.status==='awaiting-payment'?{ok:true,attempt:view(a)}:fail('PROVIDER_UNVERIFIED');},fenced(fence,'begin',attemptId,actor));
  }
  async function beginRenewal(actor,attemptId){
   if(!id(attemptId))return fail("INVALID_REQUEST");
