@@ -56,7 +56,7 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
     if(roster?.ok!==true||!Array.isArray(roster.students))return reject(roster?.error==='FORBIDDEN'?'FORBIDDEN':'POLICY_PENDING');
     const snap=await store.read(),fresh=await readIdentity(actor);
     const proof=consent.resolveProofSnapshot(actor,snap.state,clock());
-    if(!fresh||fresh.accountId!==identity.accountId||!proof||proof.parentId!==roster.students[0]?.parentId&&roster.students.length>0)return reject('RECONCILIATION_REQUIRED');
+    if(!fresh||fresh.accountId!==identity.accountId||!proof||proof.verified!==true)return reject('RECONCILIATION_REQUIRED');
     return success({status:'FAMILY_READY',students:roster.students},snap.version);
    }
    if(action==='recovery/complete'){
