@@ -9,6 +9,9 @@ export function validateComposition({scope,env,store,authOptions,centreOptions}=
   required(store,['read','compareAndSet']);
   if (scope === 'live-preview') {
     if (env.V2_LOCAL_AUTHORITY === 'isolated-local-test') throw Error('FIXTURE_CONFIGURATION_FORBIDDEN');
+    required(authOptions,['resolveParentProof','resolveParentProofSnapshot','observePayment','resolvePeriod','resolveAdmin','resolveRecoverySnapshot','initializeAcademic','resolveDeviceSnapshot']);
+    required(centreOptions,['resolveAdminSnapshot','resolveCentreAdminSnapshot','projectGrant','resolveVerifiedActivityEvidence']);
+    if (authOptions.requireCheckoutReceipt !== true || authOptions.requireVerifiedPaymentEvent !== true) throw Error('VERIFIED_PAYMENT_POLICY_REQUIRED');
     // No independently accepted Wix commit-time guard interface yet.
     // A caller-supplied capability flag is not evidence of atomicity.
     throw Error('LIVE_AUTHORITY_NOT_ACCEPTED');
