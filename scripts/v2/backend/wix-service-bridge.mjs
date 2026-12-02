@@ -18,7 +18,8 @@ export function createAdmittedMutationBridge({storage}){
     if(guard!==undefined&&(typeof guard!=='function'||guard(_current)!==true))throw missing;
     return structuredClone(proposed);
    }});
-   if(['committed','already-committed'].includes(result?.status)&&receiptVersion!==undefined&&result.version!==receiptVersion)return {status:'unconfirmed',version:result.version};
+   if(result?.status==='committed'&&receiptVersion!==undefined&&result.version!==receiptVersion)return {status:'unconfirmed',version:result.version};
+   if(result?.status==='already-committed'&&(typeof result.version!=='string'||!result.version))return {status:'unconfirmed'};
    return ['committed','already-committed','conflict','denied','unconfirmed'].includes(result?.status)?result:{status:'unconfirmed'};
   }catch(error){
    if(error===stale)return {status:'conflict'};
