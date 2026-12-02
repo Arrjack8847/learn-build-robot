@@ -11,6 +11,20 @@ const adminModules=new Set(['bookings','sessions','assessments']);
 const token=x=>isVersion(x)&&x!=='absent';
 const statuses={INVALID_INPUT:400,UNAUTHENTICATED:401,FORBIDDEN:403,CONFLICT:409,LEVEL_LOCKED:403,GRANT_EXPIRED:403,MEMBERSHIP_REQUIRED:403,CONTENT_UNAVAILABLE:503,POLICY_PENDING:409,PROVIDER_UNVERIFIED:503,UNAVAILABLE:503,RECONCILIATION_REQUIRED:503};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+export function mapCanonicalAdminAction(command){
+ if(!command||!exact(command,['requestId','expectedVersion','input'])||!token(command.requestId)||!token(command.expectedVersion))return {ok:false,code:'INVALID_INPUT'};
+ const i=command.input,action=i?.action;
+ if(!['checkIn','extend','shorten','terminate','pass','fail'].includes(action))return {ok:false,code:'POLICY_PENDING'};
+ const adjustable=action==='extend'||action==='shorten';
+ const fields=adjustable?['action','targetId','reason','minutes']:['action','targetId','reason'];
+ if(!exact(i,fields)||!token(i.targetId)||typeof i.reason!=='string'||!i.reason.trim()||i.reason.length>500||(adjustable&&(!Number.isSafeInteger(i.minutes)||i.minutes<=0)))return {ok:false,code:'INVALID_INPUT'};
+ const input=action==='checkIn'?{bookingId:i.targetId,reason:i.reason.trim()}:
+  adjustable?{grantId:i.targetId,minutes:action==='shorten'?-i.minutes:i.minutes,reason:i.reason.trim()}:
+  action==='terminate'?{grantId:i.targetId,reason:i.reason.trim()}:
+  {attemptId:i.targetId,decision:action,reason:i.reason.trim()};
+ return {ok:true,operation:action==='checkIn'?'admin/attendance/confirm':adjustable||action==='terminate'?(action==='terminate'?'admin/grant/revoke':'admin/grant/adjust'):'admin/final-build/decide',
+  command:{requestId:command.requestId,expectedVersion:command.expectedVersion,input}};
+}
 async function body(request){
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??'')||!request.body)throw Error('INVALID_INPUT');
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
@@ -20,7 +34,8 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
- const fullAdmin=typeof mapAdminAction==='function';
+ const actionMapper=typeof mapAdminAction==='function'?mapAdminAction:mapCanonicalAdminAction;
+ const fullAdmin=typeof centre.readAdminModule==='function';
  const academicReceipts=typeof learning.commandStatus==='function';
  if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
  return async function dispatch(request){
@@ -86,7 +101,7 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
     return result?.ok===true?await receipt(op):fail(result?.code);
    }
    if(op==='admin/command'&&fullAdmin){
-    const mapped=mapAdminAction(command);
+    const mapped=actionMapper(command);
     if(mapped?.ok!==true)return fail(mapped?.code);
     if(!isCommand(mapped.command)||mapped.command.requestId!==id||mapped.command.expectedVersion!==command.expectedVersion||(!centreAdminOps.has(mapped.operation)&&mapped.operation!==assessment))return fail('UNAVAILABLE');
     const result=mapped.operation===assessment?await learning.command(request,assessment,mapped.command):await centre.command(request,mapped.operation,mapped.command);
