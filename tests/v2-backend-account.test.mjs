@@ -28,3 +28,10 @@ test("early renewal overlapping period remains blocked",async()=>{
  const q=f.parent("renewal","s1");await f.service.beginRenewal(q,"renewal");f.pay(q,"pay2");
  eq((await f.service.reconcile("renewal")).error,"CONFLICT");eq((await f.store.read()).state.periods.length,1);
 });
+
+test("authenticated student profile exposes only persisted metadata and enrollment time",async()=>{
+ const f=fixture(),p=f.parent("profile","student-profile");await f.register(p,"ProfileStudent","payment-profile");
+ const login=await f.service.signIn({nickname:"profilestudent",pin:"123456"});eq(login.ok,true);
+ const result=await f.service.readProfile(login.token);eq(result.ok,true);eq(result.profile.studentId,"student-profile");eq(result.profile.displayName,"Fixture Student");eq(result.profile.studentCode,null);eq(typeof result.profile.enrolledAt,"string");eq(result.profile.accountStatus,"active");
+ await f.service.signOut(login.token);eq((await f.service.readProfile(login.token)).error,"UNAUTHENTICATED");
+});
