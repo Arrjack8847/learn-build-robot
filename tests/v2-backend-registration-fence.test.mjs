@@ -9,7 +9,7 @@ import {createAccountService} from '../scripts/v2/backend/account-service.mjs';
 import {createProviderEffects} from '../scripts/v2/backend/provider-effects.mjs';
 import {createPaymentInbox} from '../scripts/v2/backend/payment-inbox.mjs';
 import {createRegistrationService} from '../scripts/v2/backend/registration-http.mjs';
-import {createRegistrationFence} from '../scripts/v2/backend/registration-fence.mjs';
+import {createRegistrationFence,registrationStore} from '../scripts/v2/backend/registration-fence.mjs';
 const scope='isolated-local-test', actor='a'.repeat(43), other='b'.repeat(43), now=1800000000000,url='https://sandbox.example/checkout/fixture',ref='11111111-1111-4111-8111-111111111111';
 async function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'bsr-registration-fence-')),db=openDevAuthority({scope,file:join(dir,'authority.db')});t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
@@ -65,5 +65,5 @@ test('registration fence preserves the admitted request-mutation receipt path an
  assert.equal(writes,1);
  assert.equal(version,'v2');
  assert.equal(state.attempts.length,1);
- assert.equal((await registrationStore(store,fence,'begin','a1',actor)).read().then(x=>x.version),'v2');
+ assert.equal((await registrationStore(store,fence,'begin','a1',actor).read()).version,'v2');
 });
