@@ -57,5 +57,5 @@ export function createWixAdmissionStorage({transport,collection,recordId,scope,m
  }}).catch(e=>{if(replay&&e.message==='REQUEST_ALREADY_COMMITTED')return {status:'already-committed',requestId};throw e});
  return result;
  }
- return Object.freeze({read,reconcile,execute:admission.execute,executeRequest});
+ return Object.freeze({read,reconcile,execute:executeRequest,executeRequest});
 }
