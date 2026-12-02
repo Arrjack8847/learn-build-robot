@@ -1,9 +1,10 @@
+import {academicInput,academicReceipt,isAcademicOperation} from './academic-mutation.mjs';
 // V2.1 browser transport. No service implementation, credentials storage or fallback.
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=="absent";
 const instant=x=>Number.isSafeInteger(x)&&x>=0;
 const readPaths=new Set(["student/dashboard","booking/slots","learning/grant","registration/status"]);
 const keys={"booking/create":"slotId","booking/cancel":"bookingId","booking/waitlist/join":"slotId","booking/waitlist/accept":"offerId","learning/start":"grantId"};
-export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified"){
+export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified",academicMounted=false){
  // Only an explicitly injected QA transport may accept fixture receipts. No
  // browser route, URL parameter or default fetch can enable this mode.
  if(mode!=="verified"&&(mode!=="isolated-fixture"||fetcher===globalThis.fetch))throw Error("INVALID_SCOPE");
@@ -20,7 +21,7 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
     if(raw===null){if(pending.size)throw Error("JOURNAL_MISSING");}
     else{
      const record=JSON.parse(raw);
-     if(!record||Array.isArray(record)||Object.keys(record).length!==2||!Object.hasOwn(keys,record.operation)||!token(record.requestId))throw Error("JOURNAL_INVALID");
+     if(!record||Array.isArray(record)||Object.keys(record).length!==2||!(Object.hasOwn(keys,record.operation)||isAcademicOperation(record.operation))||!token(record.requestId))throw Error("JOURNAL_INVALID");
      const existing=pending.values().next().value;
      if(existing&&(existing.operation!==record.operation||existing.requestId!==record.requestId))throw Error("JOURNAL_CHANGED");
      pending.set(record.requestId,{operation:record.operation,requestId:record.requestId});
@@ -76,15 +77,33 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   }catch{}
   return {status:"unconfirmed",requestId};
  }
+ async function academicCommand(operation,input,version,signal){
+  if(academicMounted!==true||!journal)throw Error("POLICY_PENDING");
+  const payload=academicInput(operation,input);
+  if(!payload||!token(version)||signal?.aborted)throw Error("INVALID_INPUT");
+  if(journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
+  const requestId=newId();if(!token(requestId))throw Error("INVALID_INPUT");
+  const record={operation,requestId};
+  if(!persist(record))throw Error("RECONCILIATION_REQUIRED");
+  pending.set(requestId,record);
+  try{
+   const reply=await request(operation,"POST",{requestId,expectedVersion:version,input:payload},signal);
+   if(signal?.aborted)return {status:"unconfirmed",requestId};
+   if(academicReceipt(reply,expectedSource,requestId)&&settle(requestId))return {status:"committed",requestId};
+   return await reconcile(requestId,signal);
+  }catch{return {status:"unconfirmed",requestId};}
+ }
  async function reconcile(requestId,signal){
   if(journalState()==="unavailable")throw Error("RECONCILIATION_REQUIRED");
   const p=pending.get(requestId);if(!p)throw Error("INVALID_INPUT");
+  if(isAcademicOperation(p.operation)&&(academicMounted!==true||!journal||signal?.aborted))return {status:"unconfirmed",requestId};
   const query=new URLSearchParams({operation:p.operation,requestId});
   const r=await request("commands/status?"+query,"GET",undefined,signal);
+  if(isAcademicOperation(p.operation)){if(!signal?.aborted&&academicReceipt(r,expectedSource,requestId)&&settle(requestId))return {status:"committed",requestId};return {status:"unconfirmed",requestId};}
   if(r.ok&&r.source===expectedSource&&r.value?.status==="committed"&&token(r.value.version)&&token(r.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
   return {status:"unconfirmed",requestId};
  }
- return {read,signIn,signOut,command,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
+ return {read,signIn,signOut,command,academicCommand,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
 }
 export function combineReads(dashboard,slots,grant,mode="verified"){
  if(!["verified","isolated-fixture"].includes(mode))return null;
