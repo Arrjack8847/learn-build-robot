@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 export function createAdmittedMutationBridge({storage}){
  for(const name of ['read','executeRequest','reconcile'])if(typeof storage?.[name]!=='function')throw Error('WIX_STORAGE_REQUIRED:'+name);
  const read=()=>storage.read();
- async function commit({identity,operation,expectedVersion,state,receiptVersion,requestId,payloadDigest}){
+ async function commit({identity,operation,expectedVersion,state,receiptVersion,requestId,payloadDigest,guard}){
   if(![identity,operation,expectedVersion].every(x=>typeof x==='string'&&x.length>0)||!state||typeof state!=='object')throw Error('INVALID_MUTATION');
   if(receiptVersion!==undefined&&(typeof receiptVersion!=='string'||!receiptVersion))throw Error('INVALID_RECEIPT_VERSION');
   if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(requestId)||typeof payloadDigest!=='string'||!/^[a-f0-9]{64}$/.test(payloadDigest))throw Error('REQUEST_ID_REQUIRED');
@@ -15,6 +15,7 @@ export function createAdmittedMutationBridge({storage}){
     if(typeof admittedVersion!=='string'||!admittedVersion)throw missing;
     if(admittedVersion!==expectedVersion)throw stale;
     if(receiptVersion!==undefined&&mutationVersion!==receiptVersion)throw missing;
+    if(guard!==undefined&&(typeof guard!=='function'||guard(_current)!==true))throw missing;
     return structuredClone(proposed);
    }});
    if(['committed','already-committed'].includes(result?.status)&&receiptVersion!==undefined&&result.version!==receiptVersion)return {status:'unconfirmed',version:result.version};
@@ -53,4 +54,17 @@ export function createAdmittedMutationBridge({storage}){
  export async function composeWixRequestBridge({storageOptions,resolveTrustedRequest}){
  const {createWixAdmissionStorage}=await import('./wix-request-storage.mjs');
  return createRequestMutationBridge({storage:createWixAdmissionStorage(storageOptions),resolveTrustedRequest});
+ }
+
+ // Bind account mutation metadata to a server-owned resolver; never hash raw PINs or tokens.
+ export function createAccountRequestMutation({storage,resolveAccountMutation}){
+ if(typeof resolveAccountMutation!=='function')throw Error('ACCOUNT_MUTATION_RESOLVER_REQUIRED');
+ const bridge=createAdmittedMutationBridge({storage});
+ return async ({operation,args,expectedVersion,state,receiptVersion,guard})=>{
+ const context=await resolveAccountMutation({operation,args});
+ if(!context||context.operation!==operation||!context.identity)return {status:'denied'};
+ // Resolver must supply validated, secret-safe payload (keyed credential fingerprints where needed).
+ const payloadDigest=createHash('sha256').update(canonical(context.payload)).digest('hex');
+ return bridge.commit({identity:context.identity,operation,requestId:context.requestId,payloadDigest,expectedVersion,state,receiptVersion,guard});
+ };
  }
