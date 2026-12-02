@@ -24,7 +24,7 @@ export function createAdmissionAuthority({store,authorize,clock=Date.now,maxMs=5
   const deadline=clock()+maxMs;
   for(let i=0;i<maxAttempts&&clock()<deadline;i++){
    const {ticket,snapshot}=await admit({identity,operation});
-   const state=await build(snapshot.state);
+   const state=await build(snapshot.state,snapshot.version);
    if(clock()>=deadline){tickets.delete(ticket);return {status:'denied'}}
    const result=await commit(ticket,{identity,operation,state});
    if(result.status!=='conflict')return result;
