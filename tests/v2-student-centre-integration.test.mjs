@@ -209,7 +209,7 @@ test("student dashboard binds verified profile, immutable assignment and ledger 
  assert.equal(result.value.profile.displayName,"Fictional Student");
  assert.equal(result.value.profile.studentCode,null);
  assert.equal(typeof result.value.profile.enrolledAt,"string");
- assert.equal(result.value.profile.progressVersion,result.value.profile.progressVersion);
+ assert.equal(typeof result.value.profile.progressVersion,"string");assert.ok(result.value.profile.progressVersion.length>0);
  assert.equal(result.value.curriculumVersion,null);
  assert.equal(result.value.curriculumAssignment.levels.length,6);
  assert.equal(result.value.curriculumAssignment.levels[0].activities.length,3);
