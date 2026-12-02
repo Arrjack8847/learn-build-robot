@@ -1,10 +1,11 @@
+import {v2Fetch} from '../runtime-transport.mjs';
 // Canonical parent HTTP adapter. Browser cookie handling is native; no token reads or storage.
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=='absent';
 const stamp=x=>Number.isSafeInteger(x)&&x>=0;
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
 const email=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&x===x.trim().toLowerCase();
 const digits=x=>typeof x==='string'&&/^\d{6}$/.test(x);
-export function createParentClient(fetcher=globalThis.fetch,mode='verified'){
+export function createParentClient(fetcher=v2Fetch,mode='verified'){
  if(typeof fetcher!=='function'||(mode!=='verified'&&(mode!=='isolated-fixture'||fetcher===globalThis.fetch)))throw Error('INVALID_SCOPE');
  const source=mode==='isolated-fixture'?'fixture':'verified';let inFlight=false;
  async function request(action,input,validate,signal){
