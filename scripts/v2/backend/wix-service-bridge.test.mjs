@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAdmittedMutationBridge} from './wix-service-bridge.mjs';
+import {createAdmittedMutationBridge,createRequestMutationBridge} from './wix-service-bridge.mjs';
 const mutation={requestId:'req1',payloadDigest:'a'.repeat(64),identity:'student',operation:'booking',expectedVersion:'v1',state:{bookings:['new']}};
-const fixture=execute=>createAdmittedMutationBridge({storage:{read:async()=>({version:'v1'}),execute,reconcile:async version=>({status:'committed',version})}});
+const fixture=execute=>createAdmittedMutationBridge({storage:{read:async()=>({version:'v1'}),executeRequest:execute,reconcile:async version=>({status:'committed',version})}});
 test('matching admitted version permits prepared mutation',async()=>{const bridge=fixture(async ({identity,operation,build})=>{assert.equal(identity,'student');assert.equal(operation,'booking');assert.deepEqual(build({},'v1'),mutation.state);return {status:'committed',version:'v2'}});assert.deepEqual(await bridge.commit(mutation),{status:'committed',version:'v2'})});
 test('stale prepared mutation is rejected on retry',async()=>{let writes=0;const bridge=fixture(async ({build})=>{build({},'v1');build({},'v2');writes++;});assert.deepEqual(await bridge.commit(mutation),{status:'conflict'});assert.equal(writes,0)});
 test('missing admitted version fails closed',async()=>{const bridge=fixture(async ({build})=>{build({});throw Error('unreachable')});assert.deepEqual(await bridge.commit(mutation),{status:'denied'})});
@@ -10,3 +10,5 @@ test('ambiguous write preserves reconciliation version without retry',async()=>{
 test('stable request fields forwarded and replay preserved',async()=>{const bridge=fixture(async ({requestId,payloadDigest})=>{assert.equal(requestId,'req1');assert.equal(payloadDigest,'a'.repeat(64));return {status:'already-committed',requestId}});assert.deepEqual(await bridge.commit(mutation),{status:'already-committed',requestId:'req1'})});
 test('receipt mismatch denies before mutation',async()=>{const bridge=fixture(async ({build})=>{build({},'v1','other');throw Error('unreachable')});assert.deepEqual(await bridge.commit({...mutation,receiptVersion:'v2'}),{status:'denied'})});
 test('missing request identity rejects before storage',async()=>{const bridge=fixture(async()=>{throw Error('unreachable')});await assert.rejects(bridge.commit({...mutation,requestId:undefined}),/REQUEST_ID_REQUIRED/)});
+test('legacy execute-only storage rejected',()=>assert.throws(()=>createAdmittedMutationBridge({storage:{read(){},execute(){},reconcile(){}}}),/WIX_STORAGE_REQUIRED:executeRequest/));
+test('trusted context overrides prepared metadata and canonical digest is stable',async()=>{const calls=[];let payload={b:2,a:1};const bridge=createRequestMutationBridge({storage:{read(){},reconcile(){},async executeRequest(args){calls.push(args);return {status:'already-committed'}}},resolveTrustedRequest:async()=>({identity:'trusted',operation:'booking',requestId:'stable',payload})});await bridge.commit({},mutation);payload={a:1,b:2};await bridge.commit({},mutation);assert.equal(calls[0].identity,'trusted');assert.equal(calls[0].requestId,'stable');assert.equal(calls[0].payloadDigest,calls[1].payloadDigest);assert.notEqual(calls[0].payloadDigest,mutation.payloadDigest)});
