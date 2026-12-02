@@ -1,0 +1,31 @@
+// Server-only composition boundary. No routes, SQLite import or provider activation.
+import {createLocalAuthRuntime} from './auth-runtime.mjs';
+import {createLocalCentreRuntime} from './centre-runtime.mjs';
+
+const required = (value, names) => {
+  for (const name of names) if (typeof value?.[name] !== 'function') throw Error('DEPENDENCY_REQUIRED:'+name);
+};
+export function validateComposition({scope,env,store,authOptions,centreOptions}={}) {
+  if (!['isolated-local-test','live-preview'].includes(scope) || env?.VERCEL_ENV !== 'preview' || env.VERCEL_TARGET_ENV === 'production') throw Error('PREVIEW_SCOPE_REQUIRED');
+  required(store,['read','compareAndSet']);
+  if (scope === 'live-preview') {
+    if (env.V2_LOCAL_AUTHORITY === 'isolated-local-test') throw Error('FIXTURE_CONFIGURATION_FORBIDDEN');
+    // No independently accepted Wix commit-time guard interface yet.
+    // A caller-supplied capability flag is not evidence of atomicity.
+    throw Error('LIVE_AUTHORITY_NOT_ACCEPTED');
+  }
+  if (env.V2_LOCAL_AUTHORITY !== 'isolated-local-test') throw Error('LOCAL_SCOPE_REQUIRED');
+  required(authOptions,['resolveParentProof','observePayment','resolvePeriod','resolveAdmin']);
+  if (!centreOptions || typeof centreOptions !== 'object') throw Error('CENTRE_CONFIGURATION_REQUIRED');
+}
+export async function composeV2Services(options) {
+  validateComposition(options);
+  const {scope,env,store,origin,clock=Date.now,authOptions,centreOptions}=options;
+  if (typeof clock !== 'function') throw Error('CLOCK_REQUIRED');
+  // Bind the same authority instance to both runtimes; options cannot override it.
+  const auth=await createLocalAuthRuntime({...authOptions,env,origin,store,clock});
+  const centre=createLocalCentreRuntime({...centreOptions,scope,store,auth,clock});
+  // Do not expose HTTP handlers or mount public routes from this composition.
+  return Object.freeze({accounts:auth.accounts,resolvePrincipal:auth.resolvePrincipal,
+    resolveSnapshot:auth.resolveSnapshot,centre,academicAuthority:centre.authority});
+}
