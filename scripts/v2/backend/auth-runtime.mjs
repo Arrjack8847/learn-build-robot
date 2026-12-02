@@ -24,31 +24,7 @@ async function createAuthCore({env,origin,store,clock=Date.now,limits,resolvePar
 export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot}){
  if(env?.V2_LOCAL_AUTHORITY!=='isolated-local-test'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
  const {accounts,resolveSnapshot,resolvePrincipal}=await createAuthCore({env,origin,store,clock,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot});
- async function handle(request){
-  const requestId=randomUUID(),now=clock();
-  const response=(status,body,setCookie)=>{const h=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});if(setCookie)h.set('Set-Cookie',setCookie);return new Response(JSON.stringify({...body,requestId,serverNow:now}),{status,headers:h})};
-  const refuse=(status,code)=>response(status,{ok:false,code});
-  const failure=r=>{const code=codes.has(r.error)?r.error:'INVALID_INPUT';return refuse(code==='UNAUTHENTICATED'?401:code==='FORBIDDEN'?403:code==='INVALID_INPUT'?400:code==='CONFLICT'?409:503,code)};
-  const url=new URL(request.url);
-  if(url.origin!==origin||url.search||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-student-auth')!=='1')return refuse(403,'FORBIDDEN');
-  try{
-   if(url.pathname==='/api/v2/auth/sign-in'){
-    let body;try{body=await readBody(request)}catch{return refuse(400,'INVALID_INPUT')}
-    if(!exact(body,['nickname','pin'])||typeof body.nickname!=='string'||typeof body.pin!=='string'||!/^\d{6}$/.test(body.pin))return refuse(400,'INVALID_INPUT');
-    const old=getToken(request),result=await accounts.signIn(body);if(!result.ok)return failure(result);
-    if(!validToken(result.token))return refuse(503,'UNAVAILABLE');
-    if(old&&await accounts.resolve(old)){const revoked=await accounts.signOut(old);if(!revoked.ok){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}}
-    const p=await accounts.resolve(result.token);if(!p){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}
-    const age=Math.floor((result.expiresAt-clock())/1000);if(age<1){await accounts.signOut(result.token);return refuse(503,'UNAVAILABLE')}
-    return response(200,{ok:true,value:{status:'signed-in'},version:p.version,source:'fixture'},cookie(result.token,age));
-   }
-   if(url.pathname==='/api/v2/auth/sign-out'){
-    const t=getToken(request);if(!t)return refuse(401,'UNAUTHENTICATED');const p=await accounts.resolve(t);if(!p)return refuse(401,'UNAUTHENTICATED');const result=await accounts.signOut(t);if(!result.ok)return failure(result);
-    return response(200,{ok:true,value:{status:'signed-out'},version:p.version,source:'fixture'},cookie('',0));
-   }
-   return refuse(404,'UNAVAILABLE');
-  }catch{return refuse(503,'UNAVAILABLE')}
- }
+ const handle=createAuthHttpHandler({accounts,origin,clock,source:'fixture'});
  return {handle,resolvePrincipal,resolveSnapshot,accounts};
 }
 
@@ -64,3 +40,34 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
  const requestMutation=createAccountRequestMutation({storage,resolveAccountMutation});
  return createAuthCore({...options,store:storage,requestMutation,deriveSessionToken:resolveAccountMutation.sessionToken});
  }
+
+// Shared HTTP boundary; live callers must supply a request-scoped authorized account service.
+export function createAuthHttpHandler({accounts,origin,clock=Date.now,source}){
+ if(!['fixture','wix'].includes(source)||typeof clock!=='function'||typeof origin!=='string'||!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('AUTH_HTTP_CONFIGURATION_REQUIRED');
+ for(const name of ['signIn','signOut','resolve'])if(typeof accounts?.[name]!=='function')throw Error('AUTH_HTTP_DEPENDENCY_REQUIRED');
+ return async function handle(request){
+  const requestId=randomUUID(),now=clock();
+  const response=(status,body,setCookie)=>{const h=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});if(setCookie)h.set('Set-Cookie',setCookie);return new Response(JSON.stringify({...body,requestId,serverNow:now}),{status,headers:h})};
+  const refuse=(status,code)=>response(status,{ok:false,code});
+  const failure=r=>{const code=codes.has(r.error)?r.error:'INVALID_INPUT';return refuse(code==='UNAUTHENTICATED'?401:code==='FORBIDDEN'?403:code==='INVALID_INPUT'?400:code==='CONFLICT'?409:503,code)};
+  const url=new URL(request.url);
+  if(url.origin!==origin||url.search||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-student-auth')!=='1')return refuse(403,'FORBIDDEN');
+  try{
+   if(url.pathname==='/api/v2/auth/sign-in'){
+    let body;try{body=await readBody(request)}catch{return refuse(400,'INVALID_INPUT')}
+    if(!exact(body,['nickname','pin'])||typeof body.nickname!=='string'||typeof body.pin!=='string'||!/^\d{6}$/.test(body.pin))return refuse(400,'INVALID_INPUT');
+    const old=getToken(request),result=await accounts.signIn(body);if(!result.ok)return failure(result);
+    if(!validToken(result.token))return refuse(503,'UNAVAILABLE');
+    if(old&&old!==result.token&&await accounts.resolve(old)){const revoked=await accounts.signOut(old);if(!revoked.ok){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}}
+    const p=await accounts.resolve(result.token);if(!p){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}
+    const age=Math.floor((result.expiresAt-clock())/1000);if(age<1){await accounts.signOut(result.token);return refuse(503,'UNAVAILABLE')}
+    return response(200,{ok:true,value:{status:'signed-in'},version:p.version,source},cookie(result.token,age));
+   }
+   if(url.pathname==='/api/v2/auth/sign-out'){
+    const t=getToken(request);if(!t)return refuse(401,'UNAUTHENTICATED');const p=await accounts.resolve(t);if(!p)return refuse(401,'UNAUTHENTICATED');const result=await accounts.signOut(t);if(!result.ok)return failure(result);
+    return response(200,{ok:true,value:{status:'signed-out'},version:p.version,source},cookie('',0));
+   }
+   return refuse(404,'UNAVAILABLE');
+  }catch{return refuse(503,'UNAVAILABLE')}
+ }
+}
