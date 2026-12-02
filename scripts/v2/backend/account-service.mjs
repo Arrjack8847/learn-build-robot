@@ -148,6 +148,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const session=snap.state.sessions.find(x=>x.digest===digest&&!x.revoked&&time(now)&&now<x.expiresAt);
    const student=session&&snap.state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);
    if(!student)return fail("UNAUTHENTICATED");
+   if(typeof student.fullName!=="string"||!student.fullName.trim())return fail("UNAVAILABLE");
    const live=await store.read(),at=clock();
    if(live.version!==snap.version||!live.state.sessions.some(x=>x.digest===digest&&!x.revoked&&x.studentId===student.id&&x.credentialVersion===student.credentialVersion&&time(at)&&at<x.expiresAt)||!live.state.students.some(x=>x.id===student.id&&x.credentialVersion===student.credentialVersion))return fail("UNAVAILABLE");
    const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
