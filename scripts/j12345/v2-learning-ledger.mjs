@@ -200,7 +200,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
    const studentCode=typeof student.studentCode==="string"&&token(student.studentCode)?student.studentCode:null;
    const curriculumVersion=token(catalog.version)?catalog.version:null;
-   const curriculumAssignment={levels:catalog.levels.map(x=>({level:x.level,version:x.version}))};
+   const curriculumAssignment={levels:Array.from({length:6},(_,index)=>catalog.levels.find(x=>x.level===index+1)).map(x=>({level:x.level,version:x.version,activities:x.activities.map(a=>({id:a.id,mode:a.mode,...(typeof a.projectId==='string'?{projectId:a.projectId}:{})}))}))};
    const value={
     studentId:s.studentId,serverNow:c.now,
     profile:{studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt,progressVersion:s.version},
