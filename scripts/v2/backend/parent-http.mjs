@@ -24,7 +24,7 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
   try{
    const u=new URL(request.url),prefix='/api/v2/parent/';
    if(u.origin!==origin||u.search||!u.pathname.startsWith(prefix)||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-parent-auth')!=='1')return reject('FORBIDDEN');
-   const action=u.pathname.slice(prefix.length);if(!['otp/request','otp/verify','status','logout','consent','recovery/status','recovery/complete'].includes(action))return reply(404,fail('UNAVAILABLE'));
+   const action=u.pathname.slice(prefix.length);if(!['otp/request','otp/verify','status','logout','consent','family/status','recovery/status','recovery/complete'].includes(action))return reply(404,fail('UNAVAILABLE'));
    let input;try{input=await body(request);}catch{return reject('INVALID_INPUT');}
    const actor=get(request);
    const readIdentity=async t=>{const p=t&&await sessionAccess.resolveIdentity(t);return p?.accountType==='student-email-proof-v2'&&/^[a-f0-9]{64}$/.test(p.accountId)?p:null;};
@@ -49,6 +49,15 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
     const r=await consent.recordConsent(actor,input);if(r?.ok!==true)return reject(failures.has(r?.code)?r.code:'RECONCILIATION_REQUIRED');
     const snap=await store.read(),proof=consent.resolveProofSnapshot(actor,snap.state,clock());if(!proof||proof.attemptId!==input.attemptId||proof.consentVersion!==input.consentVersion||!token(snap.version))return reject('RECONCILIATION_REQUIRED');
     return success({status:'CONSENT_RECORDED',attemptId:proof.attemptId,consentVersion:proof.consentVersion},snap.version);
+   }
+   if(action==='family/status'){
+    if(!exact(input,[]))return reject('INVALID_INPUT');
+    const roster=await accounts.listAuthorizedStudents(actor);
+    if(roster?.ok!==true||!Array.isArray(roster.students))return reject(roster?.error==='FORBIDDEN'?'FORBIDDEN':'POLICY_PENDING');
+    const snap=await store.read(),fresh=await readIdentity(actor);
+    const proof=consent.resolveProofSnapshot(actor,snap.state,clock());
+    if(!fresh||fresh.accountId!==identity.accountId||!proof||proof.parentId!==roster.students[0]?.parentId&&roster.students.length>0)return reject('RECONCILIATION_REQUIRED');
+    return success({status:'FAMILY_READY',students:roster.students},snap.version);
    }
    if(action==='recovery/complete'){
     if(!exact(input,['proofId','pin'])||!token(input.proofId)||typeof input.pin!=='string'||!/^\d{6}$/.test(input.pin))return reject('INVALID_INPUT');
