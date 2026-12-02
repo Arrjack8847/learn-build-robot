@@ -83,7 +83,30 @@ const lookupSettlement=async ({operationId,checkoutProviderRef,businessId,eventK
  if(!r||!s||r.providerRef!==checkoutProviderRef||businessId!==sandboxEnv.HITPAY_BUSINESS_ID||!eventKeys.includes(s.evidenceRef))return null;
  return {...s};
 };
-const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement}}};
+// Explicit fictional notification policy: optional notices require existing preference gate.
+const noticePolicyVersion='qa-notice-v1',noticeKinds=['booking-reminder'];
+const noticeReceipts=new Map();
+const resolveNotice=(row,state,now)=>{
+ if(row.studentId!==studentId||!noticeKinds.includes(row.kind)||!Number.isSafeInteger(now))return null;
+ return {bindingVersion:noticePolicyVersion,studentId,kind:row.kind,recipient:fictionalRecipient};
+};
+const notification={
+ resolvePolicy:({principal})=>principal?.role==='student'&&principal.studentId===studentId?{version:noticePolicyVersion,optionalKinds:[...noticeKinds]}:null,
+ classify:({row})=>row.studentId===studentId&&noticeKinds.includes(row.kind)?{mode:'optional',policyVersion:noticePolicyVersion}:null,
+ selectDue:({row,state,now})=>!!resolveNotice(row,state,now)&&Number.isSafeInteger(row.dueAt)&&row.dueAt<=now,
+ provider:{
+  resolve:resolveNotice,
+  isDue:(row,state,now)=>!!resolveNotice(row,state,now)&&Number.isSafeInteger(row.dueAt)&&row.dueAt<=now,
+  send:async({operationId,target})=>{
+   if(!/^[0-9a-f-]{36}$/.test(operationId)||target?.recipient!==fictionalRecipient||target.studentId!==studentId||target.bindingVersion!==noticePolicyVersion||!noticeKinds.includes(target.kind)||noticeReceipts.has(operationId))return null;
+   const receipt={operationId,providerRef:randomUUID(),status:'accepted'};
+   writeFileSync(join(dir,'notice-'+operationId+'.json'),JSON.stringify({target,receipt}),{flag:'wx',mode:0o600});
+   noticeReceipts.set(operationId,{target:structuredClone(target),receipt});return {...receipt};
+  },
+  lookup:async({operationId,target})=>{const r=noticeReceipts.get(operationId);return r&&JSON.stringify(r.target)===JSON.stringify(target)?{...r.receipt}:null;}
+ }
+};
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement},notification}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');
