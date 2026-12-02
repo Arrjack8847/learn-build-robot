@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAdmissionAuthority} from './wix-admission.mjs';
+function fixture(){let now=0,row={version:'initial',state:{active:true}},writes=0;const store={read:async()=>structuredClone(row),async replaceAdmitted({expected,state,version}){writes++;if(expected!==row.version)return {status:'conflict'};row={version,state};return {status:'committed',version}}};return {store,authority:createAdmissionAuthority({store,clock:()=>now,authorize:({snapshot,now})=>snapshot.state.active&&now<100}),time:n=>now=n,revoke:()=>row={version:'revoked',state:{active:false}},writes:()=>writes}}
+const request={identity:'fictional',operation:'booking'};
+test('admitted operation can finish after expiry',async()=>{const f=fixture();const {ticket}=await f.authority.admit(request);f.time(101);assert.equal((await f.authority.commit(ticket,{...request,state:{active:true}})).status,'committed');await assert.rejects(f.authority.admit(request),/ADMISSION_DENIED/)});
+test('revocation wins version conflict',async()=>{const f=fixture();const {ticket}=await f.authority.admit(request);f.revoke();assert.equal((await f.authority.commit(ticket,{...request,state:{active:true}})).status,'conflict');await assert.rejects(f.authority.admit(request),/ADMISSION_DENIED/)});
+test('ticket cannot replay',async()=>{const f=fixture();const {ticket}=await f.authority.admit(request);await f.authority.commit(ticket,{...request,state:{active:true}});assert.equal((await f.authority.commit(ticket,{...request,state:{active:true}})).status,'denied');assert.equal(f.writes(),1)});
+test('identity substitution rejected',async()=>{const f=fixture();const {ticket}=await f.authority.admit(request);assert.equal((await f.authority.commit(ticket,{...request,identity:'other',state:{}})).status,'denied');assert.equal(f.writes(),0)});
+test('execution window bounded',async()=>{const f=fixture();const {ticket}=await f.authority.admit(request);f.time(5000);assert.equal((await f.authority.commit(ticket,{...request,state:{}})).status,'denied');assert.equal(f.writes(),0)});
