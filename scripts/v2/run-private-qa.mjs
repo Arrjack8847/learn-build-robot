@@ -1,5 +1,5 @@
 // Owner-local synthetic application launcher. Never execute through an unapproved Terminal queue.
-import {randomBytes,randomInt,randomUUID,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomInt,randomUUID,timingSafeEqual,createHmac} from 'node:crypto';
 import {chmodSync,lstatSync,mkdtempSync,readFileSync,realpathSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -24,6 +24,34 @@ const admin=request=>admit(request,'admin')?{role:'admin',actorId:'qa-operator',
 const anchor=performance.now(),clock=()=>Math.floor(Date.parse('2026-11-30T08:00:00+08:00')+performance.now()-anchor);
 const catalog=()=>({levels:Array.from({length:6},(_,i)=>({level:i+1,title:'Fictional Level '+(i+1),version:'qa-catalog-v1',approved:true,activities:[{id:'learn'+i,mode:'learning',maxPosition:10},{id:'build'+i,mode:'building',maxPosition:10},{id:'quiz'+i,mode:'quiz',questions:Array.from({length:5},(_,j)=>({id:'q'+j,prompt:'Fictional question '+j,choices:['a','b','c','d'],correctIndex:0,explanation:'QA review'}))}],variants:[{id:'robot'+i,registered:true}]}))});
 const pin=String(randomInt(0,1000000)).padStart(6,'0'),studentId=randomUUID(),attemptId=randomUUID(),parentId=randomUUID();
+// Local-only parent adapter; no external mail transport or real recipient.
+const fictionalRecipient='parent@example.test',parentKey=randomBytes(32);
+const digest=(...parts)=>createHmac('sha256',parentKey).update(JSON.stringify(parts)).digest('hex');
+const parentCrypto={
+ identityDigest:(...parts)=>digest('identity',...parts),
+ codeDigest:(...parts)=>digest('code',...parts),
+ sessionDigest:token=>digest('session',token),
+ newVersion:randomUUID,sessionToken:()=>randomBytes(32).toString('base64url'),
+ sixDigits:()=>String(randomInt(0,1000000)).padStart(6,'0'),
+ constantTimeEqual:(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'))
+};
+let mailWindow=0,mailCount=0;
+const parentPolicy={
+ selectRecipient:(request,email)=>admit(request,'student')&&email===fictionalRecipient,
+ reserveEmail:(request,email)=>{
+  if(!admit(request,'student')||email!==fictionalRecipient)return false;
+  const now=clock();if(now-mailWindow>=3600000){mailWindow=now;mailCount=0;}
+  if(mailCount>=5)return false;mailCount++;return true;
+ },
+ mailerFor:async email=>email===fictionalRecipient?{sendParentCode:async(recipient,code,ttl,challengeId)=>{
+  if(recipient!==fictionalRecipient||!/^[0-9]{6}$/.test(code)||ttl!==300000)throw Error('INVALID_FICTIONAL_MAIL');
+  writeFileSync(join(dir,'parent-otp-'+randomUUID()+'.json'),JSON.stringify({recipient,code,expiresAt:clock()+ttl,challengeId}),{flag:'wx',mode:0o600});
+ }}:null,
+ selectApprovedConsent:({identity,input})=>identity.accountId===parentCrypto.identityDigest('parent-preview-session',fictionalRecipient)&&input.attemptId===attemptId&&input.consentVersion==='qa-consent-v1'?{approved:true,attemptId,parentId,studentId,consentVersion:'qa-consent-v1'}:null,
+ authorizeRecoveryView:()=>false,resolveRecoverySnapshot:()=>null
+};
+// Shared configuration is assembled incrementally; legacy launcher remains until all required adapters exist.
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');
