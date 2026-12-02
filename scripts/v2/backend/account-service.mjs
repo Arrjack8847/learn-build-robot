@@ -18,7 +18,13 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   for(let i=0;i<8;i++){
    try{const snap=await authority.read(),s=clone(snap.state),now=clock();if(!time(now))return fail("INVALID_TIME");
     const result=await fn(s,now);if(!result.write)return result.value;
-    const saved=requestMutation&&authority===store?await requestMutation({operation,args,expectedVersion:snap.version,state:s,guard:result.guard,receiptVersion:result.receiptVersion}):await authority.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status==='already-committed'&&recoverReplay)return await recoverReplay(saved);if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
+    const saved=requestMutation
+     ? authority===store
+       ? await requestMutation({operation,args,expectedVersion:snap.version,state:s,guard:result.guard,receiptVersion:result.receiptVersion})
+       : typeof authority.commit==='function'
+         ? await authority.commit(snap.version,s,({expectedVersion,guard})=>requestMutation({operation,args,expectedVersion,state:s,guard:current=>guard(current)&&(result.guard?.(current)??true),receiptVersion:result.receiptVersion}))
+         : {status:'denied'}
+     : await authority.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status==='already-committed'&&recoverReplay)return await recoverReplay(saved);if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
    }catch{return fail("PROVIDER_UNVERIFIED")}
   }return fail("CONFLICT");
  }
