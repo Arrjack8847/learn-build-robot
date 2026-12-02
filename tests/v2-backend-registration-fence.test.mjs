@@ -37,3 +37,33 @@ test('cross-student checkout and cross-attempt capability reuse denied before pr
 test('uncertain committed provider reservation prohibits send; subsequent lookup never recreates',async t=>{const f=await fixture(t);await f.command('begin');f.setUncertain();assert.equal((await f.command('checkout/open')).ok,false);assert.equal(f.counts().create,0);assert.equal((await f.store.read()).state.providerEffects[0].state,'reserved');assert.equal((await f.command('checkout/open')).ok,false);assert.equal(f.counts().create,0);});
 test('actual payment inbox and atomic completion commit account, enrollment, outbox once; revocation rollback',async t=>{const f=await fixture(t);await f.pay();f.setCasHook(()=>f.setRevoked(true));assert.equal((await f.command('complete',details)).ok,false);let s=(await f.store.read()).state;assert.equal(s.students.length,0);assert.equal(s.learningLedgers,undefined);assert.equal(s.attempts[0].status,'paid');f.setCasHook(()=>{});f.setRevoked(false);assert.equal((await f.command('complete',details)).value.status,'complete');s=(await f.store.read()).state;assert.equal(s.students.length,1);assert.equal(s.learningLedgers.length,1);assert.equal(s.catalogAssignments.length,1);assert.equal(s.payments.length,1);assert.equal(s.periods.length,1);assert.equal(s.outbox.filter(x=>x.kind==='registration-confirmed').length,1);assert.equal((await f.command('complete',details)).ok,false);});
 test('strict factory rejects unfenced injected services and wrong store',async t=>{const f=await fixture(t);assert.throws(()=>createRegistrationService({...f.cfg,accounts:{}}),/FENCED_AUTHORITIES_REQUIRED/);assert.throws(()=>createRegistrationService({...f.cfg,store:{...f.store}}),/FENCED_AUTHORITIES_REQUIRED/);});
+
+test('registration fence preserves the admitted request-mutation receipt path and advances its version',async t=>{
+ const state={attempts:[],students:[],periods:[],payments:[],outbox:[],rates:[],sessions:[],refunds:[],audit:[],bookings:[],strikes:[],commands:[],waitlist:[],offers:[],attendance:[],grants:[],providerEffects:[],paymentInbox:[]};
+ let version='v1',writes=0;
+ const store={
+  async read(){return {version,state:structuredClone(state)};},
+  async compareAndSet(expected,next,newVersion='v2',guard=()=>true){
+   if(expected!==version||guard(state)!==true)return {status:'conflict'};
+   for(const key of Object.keys(state))delete state[key];
+   Object.assign(state,structuredClone(next));version=newVersion;return {status:'committed',version};
+  }
+ };
+ const proof={attemptId:'a1',parentId:'p1',studentId:'s1',consentVersion:'c1',verified:true,expiresAt:2000};
+ const requestMutation=async ({expectedVersion,state:next,guard})=>{writes++;return store.compareAndSet(expectedVersion,next,'v2',guard);};
+ const accounts=createAccountService({store,requestMutation,clock:()=>1000,newId:()=> 'new-id',limits:{global:3,nickname:3,windowMs:1000,sessionMs:1000},dummyCredential:'dummy',
+  crypto:{hashPin:async()=> 'hash',verifyPin:async()=>true,rateDigest:()=> 'digest',sessionToken:()=> 'token',sessionDigest:()=> 'digest'},
+  resolveParentProof:async actor=>actor=== 'a'.repeat(43)?proof:null,
+  resolveParentProofSnapshot:(actor,s)=>actor=== 'a'.repeat(43)?s.proof??proof:null,
+  observePayment:async()=>null,resolvePeriod:async()=>null,resolveAdmin:async()=>null
+ });
+ const actor='a'.repeat(43);
+ const fence=createRegistrationFence({store,expectedVersion:'v1',action:'begin',attemptId:'a1',actor,authorize:()=>true});
+ assert.equal(accounts.supportsRegistrationFence(store),true);
+ const result=await accounts.begin(actor,'a1',fence);
+ assert.equal(result.ok,true);
+ assert.equal(writes,1);
+ assert.equal(version,'v2');
+ assert.equal(state.attempts.length,1);
+ assert.equal((await registrationStore(store,fence,'begin','a1',actor)).read().then(x=>x.version),'v2');
+});
