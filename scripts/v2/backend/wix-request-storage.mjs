@@ -47,10 +47,10 @@ export function createWixAdmissionStorage({transport,collection,recordId,scope,m
  if(!token(requestId)||typeof payloadDigest!=='string'||!/^[a-f0-9]{64}$/.test(payloadDigest))throw Error('REQUEST_ID_REQUIRED');
  const key=createHash('sha256').update(JSON.stringify([identity,operation,requestId])).digest('hex');
  let replay;
- const result=await admission.execute({identity,operation,build:async state=>{
+ const result=await admission.execute({identity,operation,build:async (state,version)=>{
  const existing=state.audit.find(a=>a?.kind==='storage-request'&&a.requestKey===key);
  if(existing){if(existing.payloadDigest!==payloadDigest)throw Error('REQUEST_PAYLOAD_CONFLICT');replay=existing;throw Error('REQUEST_ALREADY_COMMITTED')}
- const next=await build(state);
+ const next=await build(state,version);
  if(next.audit.some(a=>a?.kind==='storage-request'&&a.requestKey===key))throw Error('REQUEST_RECEIPT_RESERVED');
  next.audit.push({kind:'storage-request',requestKey:key,payloadDigest});
  return next;
