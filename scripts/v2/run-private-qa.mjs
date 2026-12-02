@@ -95,6 +95,12 @@ const checkout={
   return r&&Object.keys(input).every(k=>r[k]===input[k])?{...r}:null;
  }
 };
+const deliverFixtureEvent=async(operationId,providerRef)=>{
+ const receipt=checkoutReceipts.get(operationId);
+ if(!receipt||receipt.providerRef!==providerRef||!settlements.has(operationId))return null;
+ const event=JSON.parse(readFileSync(join(dir,'payment-event-'+operationId+'.json'),'utf8'));
+ return {raw:Buffer.from(event.raw,'base64'),signature:event.signature};
+};
 const lookupSettlement=async ({operationId,checkoutProviderRef,businessId,eventKeys})=>{
  const r=checkoutReceipts.get(operationId),s=settlements.get(operationId);
  if(!r||!s||r.providerRef!==checkoutProviderRef||businessId!==sandboxEnv.HITPAY_BUSINESS_ID||!eventKeys.includes(s.evidenceRef))return null;
@@ -128,7 +134,7 @@ const initializeAcademic=({studentId:id})=>id===studentId?{ledger:createLearning
 const resolvePeriod=async({paidAt})=>Number.isSafeInteger(paidAt)&&paidAt>0?{startAt:paidAt,endAtExclusive:paidAt+86400000}:null;
 // Unapproved course paths and document metadata remain unavailable.
 const learningOptions={resolveCoursePath:()=>null,lookupWixDocument:()=>null,draftCheckpointApproved:false};
-const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement},notification,studentPolicy:{initializeAcademic,resolvePeriod,resolveAdmin:async()=>null,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000}}},learningOptions,centreOptions:{timerPolicy:'student-start',allowAdjustment:()=>true}};
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement,deliverFixtureEvent},notification,studentPolicy:{initializeAcademic,resolvePeriod,resolveAdmin:async()=>null,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000}}},learningOptions,centreOptions:{timerPolicy:'student-start',allowAdjustment:()=>true}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');
