@@ -66,5 +66,20 @@ export async function composeIsolatedV2Http(options){
  const centre=createLocalCentreRuntime({...centreOptions,scope,store,auth:http.auth,clock});
  const academic=createV2LearningBindings({...learningOptions,scope,centre,contracts,clock});
  const dispatch=createV2LocalDispatcher({scope,origin,auth:http.auth,centre,learning:academic.learning,authorizeCourse:academic.authorizeCourse,readWixDocument:academic.readWixDocument,approveRequest,readDashboard,mapAdminAction,clock});
- return Object.freeze({...http,centre,academic,dispatch});
+ const dispatchShared=async request=>{
+  const unavailable=()=>new Response(JSON.stringify({ok:false,code:'UNAVAILABLE'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
+  try{
+   const url=new URL(request.url),prefix='/api/v2/';
+   if(url.origin!==origin||!url.pathname.startsWith(prefix)||request.signal.aborted)return unavailable();
+   const op=url.pathname.slice(prefix.length);
+   let handler;
+   if(op.startsWith('parent/registration/'))handler=http.handleRegistration;
+   else if(op.startsWith('parent/'))handler=http.handleParent;
+   else if(op==='student/notification-preferences')handler=http.handleNotificationPreferences;
+   else return await dispatch(request);
+   if(await approveRequest(request,op)!==true||request.signal.aborted||typeof handler!=='function')return unavailable();
+   return await handler(request);
+  }catch{return unavailable();}
+ };
+ return Object.freeze({...http,centre,academic,dispatch:dispatchShared});
 }
