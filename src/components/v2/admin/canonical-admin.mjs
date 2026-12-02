@@ -2,7 +2,7 @@
 // Master supplies a protected same-origin, CSRF-capable request function. No route is mounted here.
 import { modules, actions } from "./model.ts";
 import { createMemoryAdminJournal } from "./admin-journal.mjs";
-import { adminScope } from "./admin-scope.mjs";
+import { adminScope, validOperationsPage } from "./admin-scope.mjs";
 const moduleKeys = modules.map(([key]) => key);
 const enabled = new Set(["checkIn","extend","shorten","terminate","pass","fail"]);
 const token = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
@@ -20,7 +20,7 @@ function envelope(body, source) {
       body.ok === false && str(body.code));
 }
 function page(body, module, source) {
-  if (!envelope(body, source) || body.ok !== true) return null;
+  if (!envelope(body, source) || body.ok !== true || !validOperationsPage(body,module)) return null;
   const v = body.value;
   if (!str(v.actorLabel) || !v.actorLabel.trim() || !Array.isArray(v.readable) ||
       v.readable.some(k => !moduleKeys.includes(k)) || !v.readable.includes(module) ||

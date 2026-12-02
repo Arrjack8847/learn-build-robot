@@ -27,8 +27,8 @@ export function createWixRestTransport({env,recordId,request=fetch,clock=Date.no
   check(collection,id);
   if(typeof expected!=='string'||!expected||typeof next?.stateVersion!=='string'||next.stateVersion===expected||next.schemaVersion!==1||typeof next.stateJson!=='string')throw Error('INVALID_WIX_MUTATION');
   try{
-   const r=await call(ROOT+'/'+encodeURIComponent(id),'PUT',{dataCollectionId:collection,dataItem:{data:next},condition:{filter:{stateVersion:{$eq:expected}}}},deadline,signal);
-   if(r.status===428){const error=await r.json();if(error?.details?.applicationError?.code==='WDE0193')return {status:'conflict'};return {status:'unconfirmed'}}
+   const r=await call(ROOT+'/'+encodeURIComponent(id),'PUT',{dataCollectionId:collection,dataItem:{id,data:next},condition:{filter:{stateVersion:{$eq:expected}}}},deadline,signal);
+   if([409,412,428].includes(r.status)){const error=await r.json().catch(()=>null);if(error?.details?.applicationError?.code==='WDE0193')return {status:'conflict'};return {status:'unconfirmed'}}
    if(!r.ok)return {status:'unconfirmed'};
    const row=await data(r,collection,id);
    return row.stateVersion===next.stateVersion&&row.schemaVersion===next.schemaVersion&&row.stateJson===next.stateJson?{status:'committed',version:row.stateVersion}:{status:'unconfirmed'};
