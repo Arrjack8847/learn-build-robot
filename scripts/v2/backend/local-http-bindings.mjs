@@ -5,6 +5,7 @@ import {createPaymentInbox} from './payment-inbox.mjs';
 import {createProviderEffects} from './provider-effects.mjs';
 import {createNotificationPreferenceGate} from './student-notifications.mjs';
 import {createNotificationBatchRunner} from './notification-batch.mjs';
+import {createStudentNotificationPreferences,createStudentNotificationHttp} from './student-notifications.mjs';
 const parentCookie=request=>{const rows=(request?.headers?.get('cookie')??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith('__Host-bsr-v2-parent-proof='));const t=rows.length===1?rows[0].slice('__Host-bsr-v2-parent-proof='.length):'';return /^[A-Za-z0-9_-]{43}$/.test(t)?t:null;};
 export async function createLocalHttpBindings({scope,env,origin,store,clock=Date.now,parentCrypto,parentPolicy={},studentPolicy={},payment={},registrationPolicy={},notification={}}){
  if(scope!=='isolated-local-test'||env?.V2_LOCAL_AUTHORITY!==scope||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_PREVIEW_REQUIRED');
@@ -16,6 +17,8 @@ export async function createLocalHttpBindings({scope,env,origin,store,clock=Date
  const auth=await createLocalAuthRuntime({env,origin,store,clock,limits:studentPolicy.limits,resolvePeriod:studentPolicy.resolvePeriod,resolveAdmin:studentPolicy.resolveAdmin,initializeAcademic:studentPolicy.initializeAcademic,resolveParentProof:parent.resolveParentProof,resolveParentProofSnapshot:parent.resolveParentProofSnapshot,resolveRecoverySnapshot:parent.resolveRecoverySnapshot,observePayment:inbox.observe,requireCheckoutReceipt:true,requireVerifiedPaymentEvent:true,resolveNotificationPolicy:notification.resolvePolicy});
  const handleParent=parent.createHandler({origin,accounts:auth.accounts});
  const handleRegistration=parent.createRegistrationHandler({origin,accounts:auth.accounts,effects,approveAction:registrationPolicy.approveAction,isAllowedCheckoutUrl:payment.checkout?.isAllowedCheckoutUrl});
+ const preferences=createStudentNotificationPreferences({store,auth,clock,resolvePolicy:notification.resolvePolicy});
+ const handleNotificationPreferences=createStudentNotificationHttp({scope,origin,service:preferences,clock});
  const batch=notification.maxBatch===undefined?null:createNotificationBatchRunner({scope,store,clock,effects,authorizeTick:notification.authorizeTick,selectDue:gate.selectDue,maxBatch:notification.maxBatch});
- return {auth,handleStudentAuth:auth.handle,handleParent,handleRegistration,handleNotificationPreferences:auth.handleNotificationPreferences,receivePaymentEvent:inbox.receive,runNotificationBatch:batch?.run??null};
+ return {auth,handleStudentAuth:auth.handle,handleParent,handleRegistration,handleNotificationPreferences,receivePaymentEvent:inbox.receive,runNotificationBatch:batch?.run??null};
 }
