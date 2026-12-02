@@ -41,3 +41,13 @@ export async function composeV2Services(options) {
 export function composeAdmissionAuthorization({store,clock=Date.now,maxDurationMs,resolveAdmissionAuthorization}) {
   return createAdmissionBoundary({store,clock,maxDurationMs,resolveAuthorization:resolveAdmissionAuthorization});
 }
+
+ // Prepare the request authority without enabling live business services.
+ export async function prepareWixRequestAuthority({env,storageOptions,resolveTrustedRequest}={}){
+ if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.V2_LOCAL_AUTHORITY==='isolated-local-test')throw Error('PREVIEW_SCOPE_REQUIRED');
+ required(storageOptions,['authorize']);
+ if(storageOptions.scope!=='isolated-wix-preview')throw Error('WIX_PREVIEW_SCOPE_REQUIRED');
+ if(typeof resolveTrustedRequest!=='function')throw Error('TRUSTED_REQUEST_RESOLVER_REQUIRED');
+ const {composeWixRequestBridge}=await import('./wix-service-bridge.mjs');
+ return composeWixRequestBridge({storageOptions,resolveTrustedRequest});
+ }
