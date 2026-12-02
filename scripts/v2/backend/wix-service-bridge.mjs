@@ -10,13 +10,14 @@ export function createAdmittedMutationBridge({storage}){
   const proposed=structuredClone(state);
   const stale=new Error('STALE_PREPARED_MUTATION'),missing=new Error('INVALID_ADMITTED_VERSION');
   try{
-   const result=await storage.executeRequest({identity,operation,requestId,payloadDigest,build:(_current,admittedVersion,mutationVersion)=>{
+   const result=await storage.executeRequest({identity,operation,requestId,payloadDigest,...(receiptVersion===undefined?{}:{mutationVersion:receiptVersion}),build:(_current,admittedVersion,mutationVersion,signal)=>{
+    if(signal?.aborted)throw missing;
     if(typeof admittedVersion!=='string'||!admittedVersion)throw missing;
     if(admittedVersion!==expectedVersion)throw stale;
     if(receiptVersion!==undefined&&mutationVersion!==receiptVersion)throw missing;
     return structuredClone(proposed);
    }});
-   if(result?.status==='committed'&&receiptVersion!==undefined&&result.version!==receiptVersion)return {status:'unconfirmed',version:result.version};
+   if(['committed','already-committed'].includes(result?.status)&&receiptVersion!==undefined&&result.version!==receiptVersion)return {status:'unconfirmed',version:result.version};
    return ['committed','already-committed','conflict','denied','unconfirmed'].includes(result?.status)?result:{status:'unconfirmed'};
   }catch(error){
    if(error===stale)return {status:'conflict'};
