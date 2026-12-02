@@ -2,6 +2,7 @@
 // All services are injected from the same existing authority. No session, database or provider here.
 import {randomUUID} from 'node:crypto';
 import {isCommand,isVersion} from '../../src/lib/v2/contracts.mjs';
+import {mapAdminAction as mapCentreAdminAction} from './backend/admin-centre.mjs';
 const studentOps=new Set(['booking/create','booking/cancel','booking/waitlist/join','booking/waitlist/accept','learning/start']);
 const academicOps=new Set(['learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit']);
 const academicReads=new Set(['learning/history','learning/resume','learning/quiz-review','learning/course-access']);
@@ -11,20 +12,6 @@ const adminModules=new Set(['bookings','sessions','assessments']);
 const token=x=>isVersion(x)&&x!=='absent';
 const statuses={INVALID_INPUT:400,UNAUTHENTICATED:401,FORBIDDEN:403,CONFLICT:409,LEVEL_LOCKED:403,GRANT_EXPIRED:403,MEMBERSHIP_REQUIRED:403,CONTENT_UNAVAILABLE:503,POLICY_PENDING:409,PROVIDER_UNVERIFIED:503,UNAVAILABLE:503,RECONCILIATION_REQUIRED:503};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
-export function mapCanonicalAdminAction(command){
- if(!command||!exact(command,['requestId','expectedVersion','input'])||!token(command.requestId)||!token(command.expectedVersion))return {ok:false,code:'INVALID_INPUT'};
- const i=command.input,action=i?.action;
- if(!['checkIn','extend','shorten','terminate','pass','fail'].includes(action))return {ok:false,code:'POLICY_PENDING'};
- const adjustable=action==='extend'||action==='shorten';
- const fields=adjustable?['action','targetId','reason','minutes']:['action','targetId','reason'];
- if(!exact(i,fields)||!token(i.targetId)||typeof i.reason!=='string'||!i.reason.trim()||i.reason.length>500||(adjustable&&(!Number.isSafeInteger(i.minutes)||i.minutes<=0)))return {ok:false,code:'INVALID_INPUT'};
- const input=action==='checkIn'?{bookingId:i.targetId,reason:i.reason.trim()}:
-  adjustable?{grantId:i.targetId,minutes:action==='shorten'?-i.minutes:i.minutes,reason:i.reason.trim()}:
-  action==='terminate'?{grantId:i.targetId,reason:i.reason.trim()}:
-  {attemptId:i.targetId,decision:action,reason:i.reason.trim()};
- return {ok:true,operation:action==='checkIn'?'admin/attendance/confirm':adjustable||action==='terminate'?(action==='terminate'?'admin/grant/revoke':'admin/grant/adjust'):'admin/final-build/decide',
-  command:{requestId:command.requestId,expectedVersion:command.expectedVersion,input}};
-}
 async function body(request){
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??'')||!request.body)throw Error('INVALID_INPUT');
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
@@ -34,7 +21,7 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
- const actionMapper=typeof mapAdminAction==='function'?mapAdminAction:mapCanonicalAdminAction;
+ const actionMapper=typeof mapAdminAction==='function'?mapAdminAction:mapCentreAdminAction;
  const fullAdmin=typeof centre.readAdminModule==='function';
  const academicReceipts=typeof learning.commandStatus==='function';
  if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
