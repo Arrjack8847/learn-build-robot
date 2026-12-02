@@ -17,3 +17,14 @@ test('stale version, wrong attempt, unknown policy and malformed command rejecte
 test('paid state without processed settlement cannot release completion or fabricate success',async t=>{const f=fixture(t);await f.command('begin');f.mutate(s=>s.attempts[0].status='paid');assert.equal((await f.command('status')).code,'FORBIDDEN');assert.equal((await f.command('complete',{fullName:'Fixture',dob:'2014-01-01',nickname:'fixture',pin:'123456'})).code,'FORBIDDEN');assert.equal(f.read().state.students.length,0);});
 test('revocation after provider operation blocks checkout URL disclosure',async t=>{const f=fixture(t);await f.command('begin');await f.command('checkout/open');const s=createRegistrationService({...f.config,effects:{reconcileCheckout:async(...args)=>{const r=await f.config.effects.reconcileCheckout(...args);f.revoke();return r;}}});const r=await s.command({},actor,'checkout/recover',{attemptId:'a1',expectedVersion:f.read().version});assert.equal(r.code,'RECONCILIATION_REQUIRED');assert.ok(!JSON.stringify(r).includes(url));});
 test('native HTTP protects origin and cookie; no-store fixture response; rejects duplicate cookies',async t=>{const f=fixture(t),handle=createRegistrationHttp({scope:'isolated-local-test',origin,service:f.service}),headers={origin,'sec-fetch-site':'same-origin','x-stem-parent-auth':'1','content-type':'application/json',cookie:'__Host-bsr-v2-parent-proof='+actor};const req=h=>new Request(origin+'/api/v2/parent/registration/status',{method:'POST',headers:h,body:JSON.stringify({attemptId:'a1'})});assert.equal((await handle(req({...headers,origin:'https://foreign.example'}))).status,403);assert.equal((await handle(req({...headers,cookie:headers.cookie+'; '+headers.cookie}))).status,401);const r=await handle(req(headers));assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await r.json()).source,'fixture');});
+
+test('repeated registration begin returns the same awaiting-payment attempt without creating another account or attempt',async t=>{
+ const f=fixture(t);
+ const first=await f.command('begin');
+ const second=await f.command('begin');
+ assert.equal(first.ok,true);
+ assert.equal(second.ok,true);
+ assert.equal(second.value.attemptId,'a1');
+ assert.equal(f.read().state.attempts.length,1);
+ assert.equal(f.counts().creates,0);
+});
