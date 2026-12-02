@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {isCommand,isVersion} from '../../src/lib/v2/contracts.mjs';
 const studentOps=new Set(['booking/create','booking/cancel','booking/waitlist/join','booking/waitlist/accept','learning/start']);
 const academicOps=new Set(['learning/checkpoint','quiz/begin','quiz/submit','final-build/begin','final-build/submit']);
+const academicReads=new Set(['learning/history','learning/resume','learning/quiz-review','learning/course-access']);
 const assessment='admin/final-build/decide';
 const centreAdminOps=new Set(['admin/attendance/confirm','admin/grant/adjust','admin/grant/revoke']);
 const adminModules=new Set(['bookings','sessions','assessments']);
@@ -15,7 +16,7 @@ async function body(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16384){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(part.value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{reader.releaseLock();}
 }
-export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard,clock=Date.now}){
+export function createV2LocalDispatcher({scope,origin,auth,centre,learning,approveRequest,mapAdminAction,readDashboard,authorizeCourse,readWixDocument,clock=Date.now}){
  if(scope!=='isolated-local-test'||typeof origin!=='string'||new URL(origin).origin!==origin||!origin.startsWith('https://')||typeof approveRequest!=='function'||typeof auth?.handle!=='function'||typeof centre?.command!=='function'||typeof centre?.commandStatus!=='function'||typeof learning?.command!=='function')throw Error('REVIEWED_LOCAL_BINDINGS_REQUIRED');
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
@@ -36,9 +37,27 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
    // The caller supplies the existing trusted local admission boundary, including admin protection.
    // Browser fields never establish an admin principal; services must still reauthorize each action.
    if(await approveRequest(request,op)!==true)return fail('FORBIDDEN');
-   if(url.search&&op!=='commands/status')return fail('INVALID_INPUT');
+   if(url.search&&op!=='commands/status'&&!(method==='GET'&&academicReads.has(op)))return fail('INVALID_INPUT');
    if(method==='POST'&&['auth/sign-in','auth/sign-out'].includes(op))return await auth.handle(request);
    if(method==='GET'){
+    if(academicReads.has(op)){
+     const p=url.searchParams,only=(...keys)=>[...p.keys()].length===keys.length&&keys.every(k=>p.getAll(k).length===1);
+     let r;
+     if(op==='learning/history'&&only()&&typeof learning.history==='function')r=await learning.history(request);
+     else if(op==='learning/resume'&&only('level')&&/^[1-6]$/.test(p.get('level'))&&typeof learning.resume==='function')r=await learning.resume(request,Number(p.get('level')));
+     else if(op==='learning/quiz-review'&&only('attemptId')&&token(p.get('attemptId'))&&typeof learning.quizReview==='function')r=await learning.quizReview(request,p.get('attemptId'));
+     else if(op==='learning/course-access'&&(only('path')||only('path','documentId'))){
+      const path=p.get('path');
+      if(!/^\/(?:projects|quiz)\/[a-z0-9_-]{1,128}$/.test(path)&&!/^\/practical\/[a-z0-9_-]{1,128}\?mode=(?:learning|building)$/.test(path)&&!/^\/practical\/level-[1-6]\/final-build$/.test(path))return fail('INVALID_INPUT');
+      if(p.has('documentId')){
+       if(!/^pdf-\d{4}$/.test(p.get('documentId'))||typeof readWixDocument!=='function')return fail('POLICY_PENDING');
+       r=await readWixDocument(request,p.get('documentId'),path);
+      }else if(typeof authorizeCourse==='function')r=await authorizeCourse(request,path);
+      else return fail('POLICY_PENDING');
+     }else return fail('INVALID_INPUT');
+     if(request.signal.aborted)return fail('FORBIDDEN');
+     return r?.ok===true&&Number.isSafeInteger(r.serverNow)&&r.serverNow>=0?ok(r.value,r.version,r.serverNow):fail(r?.code);
+    }
     if(op==='student/dashboard'&&typeof readDashboard==='function'){
      const r=await readDashboard(request);
      if(r?.ok!==true)return fail(r?.code);
