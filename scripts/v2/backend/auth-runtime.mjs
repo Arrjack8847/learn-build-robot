@@ -36,10 +36,28 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
  if(options.requireCheckoutReceipt!==true||options.requireVerifiedPaymentEvent!==true)throw Error('VERIFIED_PAYMENT_POLICY_REQUIRED');
  const {createAccountRequestMutation}=await import('./wix-service-bridge.mjs');
  const {createAccountRequestResolver}=await import('./account-request-context.mjs');
- const resolveAccountMutation=createAccountRequestResolver(accountRequestContext??{});
+ const resolveAccountMutation=options.accountRequestAuthority?.resolveAccountMutation??createAccountRequestResolver(accountRequestContext??{});
+ if(typeof resolveAccountMutation!=='function'||typeof resolveAccountMutation.sessionToken!=='function')throw Error('ACCOUNT_CONTEXT_REQUIRED');
  const requestMutation=createAccountRequestMutation({storage,resolveAccountMutation});
  return createAuthCore({...options,store:storage,requestMutation,deriveSessionToken:resolveAccountMutation.sessionToken});
  }
+
+// Compose only the student auth boundary for a single validated request. The
+// injected transport remains constrained by the caller's preview configuration.
+export async function prepareWixStudentAuthRequest({request,env,origin,storageOptions,clock=Date.now,...options}){
+ if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.V2_LOCAL_AUTHORITY==='isolated-local-test'||!env.VERCEL_URL||origin!=='https://'+env.VERCEL_URL)throw Error('PREVIEW_SCOPE_REQUIRED');
+ const url=new URL(request.url),path=url.pathname,requestId=request.headers.get('idempotency-key');
+ if(url.origin!==origin||url.search||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-student-auth')!=='1'||!requestId||!/^[A-Za-z0-9_-]{1,128}$/.test(requestId)||!['/api/v2/auth/sign-in','/api/v2/auth/sign-out'].includes(path))throw Error('INVALID_AUTH_REQUEST');
+ if(!/^[a-fA-F0-9]{64}$/.test(env.V2_REQUEST_AUTH_SECRET??''))throw Error('REQUEST_AUTH_SECRET_REQUIRED');
+ const key=Buffer.from(env.V2_REQUEST_AUTH_SECRET,'hex');if(new Set(key).size<8||env.V2_REQUEST_AUTH_SECRET.toLowerCase()===env.STUDENT_AUTH_SECRET?.toLowerCase())throw Error('WEAK_REQUEST_AUTH_SECRET');
+ const body=path.endsWith('sign-in')?await readBody(request.clone()):null;
+ const {createWixAuthRequestAuthority}=await import('./wix-auth-request-authority.mjs');
+ const authority=createWixAuthRequestAuthority({requestId,key,crypto:createStudentAuthCrypto(env),path,body,sessionToken:getToken(request)});
+ const {createWixAdmissionStorage}=await import('./wix-request-storage.mjs');
+ const storage=createWixAdmissionStorage({...storageOptions,authorize:authority.authorizeAdmission,clock});
+ const runtime=await prepareWixAuthRuntime({...options,env,origin,clock,storage,accountRequestAuthority:authority});
+ return Object.freeze({...runtime,handle:createAuthHttpHandler({accounts:runtime.accounts,origin,clock,source:'wix'})});
+}
 
 // Shared HTTP boundary; live callers must supply a request-scoped authorized account service.
 export function createAuthHttpHandler({accounts,origin,clock=Date.now,source}){
@@ -61,11 +79,11 @@ export function createAuthHttpHandler({accounts,origin,clock=Date.now,source}){
     if(old&&old!==result.token&&await accounts.resolve(old)){const revoked=await accounts.signOut(old);if(!revoked.ok){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}}
     const p=await accounts.resolve(result.token);if(!p){await accounts.signOut(result.token);return refuse(503,'RECONCILIATION_REQUIRED')}
     const age=Math.floor((result.expiresAt-clock())/1000);if(age<1){await accounts.signOut(result.token);return refuse(503,'UNAVAILABLE')}
-    return response(200,{ok:true,value:{status:'signed-in'},version:p.version,source},cookie(result.token,age));
+    return response(200,{ok:true,value:{status:'signed-in'},version:p.version,source:source==='wix'?'verified':source},cookie(result.token,age));
    }
    if(url.pathname==='/api/v2/auth/sign-out'){
     const t=getToken(request);if(!t)return refuse(401,'UNAUTHENTICATED');const p=await accounts.resolve(t);if(!p)return refuse(401,'UNAUTHENTICATED');const result=await accounts.signOut(t);if(!result.ok)return failure(result);
-    return response(200,{ok:true,value:{status:'signed-out'},version:p.version,source},cookie('',0));
+    return response(200,{ok:true,value:{status:'signed-out'},version:p.version,source:source==='wix'?'verified':source},cookie('',0));
    }
    return refuse(404,'UNAVAILABLE');
   }catch{return refuse(503,'UNAVAILABLE')}

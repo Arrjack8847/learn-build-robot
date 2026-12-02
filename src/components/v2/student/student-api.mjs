@@ -46,7 +46,9 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   return true;
  }
  async function request(path,method,body,signal){
-  const response=await fetcher("/api/v2/"+path,{method,credentials:"same-origin",cache:"no-store",redirect:"error",headers:{Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json"}:{}),...(path==="auth/sign-in"||path==="auth/sign-out"?{"X-STEM-Student-Auth":"1"}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal});
+  const auth=path==="auth/sign-in"||path==="auth/sign-out",id=auth?newId():null;
+  if(auth&&!token(id))throw Error("INVALID_INPUT");
+  const response=await fetcher("/api/v2/"+path,{method,credentials:"same-origin",cache:"no-store",redirect:"error",headers:{Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json"}:{}),...(auth?{"X-STEM-Student-Auth":"1","Idempotency-Key":id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal});
   if(!response.headers.get("content-type")?.toLowerCase().includes("application/json"))throw Error("UNAVAILABLE");
   const reply=await response.json();
   if(!reply||typeof reply.ok!=="boolean"||!token(reply.requestId)||!instant(reply.serverNow))throw Error("UNAVAILABLE");
