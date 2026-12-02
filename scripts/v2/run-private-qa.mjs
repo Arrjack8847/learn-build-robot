@@ -65,7 +65,13 @@ const checkout={
   if(input.attemptId!==attemptId||input.environment!=='sandbox'||input.kind!=='manual-membership'||input.amountMinor!==36000||input.currency!=='MYR'||!/^[0-9a-f-]{36}$/.test(input.operationId))return null;
   if(checkoutReceipts.has(input.operationId))return null;
   const providerRef=randomUUID(),receipt={...input,providerRef,checkoutUrl:checkoutOrigin+'/qa/'+providerRef};
-  checkoutReceipts.set(input.operationId,receipt);return {...receipt};
+  // Prepare a signed fictional event for owner-local delivery after checkout acceptance.
+  const raw=Buffer.from(JSON.stringify({id:providerRef,business_id:sandboxEnv.HITPAY_BUSINESS_ID,reference_number:'bes-v2-'+input.operationId}));
+  const signature=createHmac('sha256',sandboxEnv.HITPAY_WEBHOOK_SALT).update(raw).digest('hex');
+  const evidenceRef=signatures.digest(raw);
+  const settlement={authenticated:true,businessId:sandboxEnv.HITPAY_BUSINESS_ID,environment:'sandbox',kind:'manual-membership',amountMinor:36000,currency:'MYR',state:'succeeded',refundedMinor:0,providerRef:randomUUID(),checkoutOperationId:input.operationId,checkoutProviderRef:providerRef,evidenceRef,paidAt:clock()};
+  writeFileSync(join(dir,'payment-event-'+input.operationId+'.json'),JSON.stringify({raw:raw.toString('base64'),signature}),{flag:'wx',mode:0o600});
+  checkoutReceipts.set(input.operationId,receipt);settlements.set(input.operationId,settlement);return {...receipt};
  },
  lookup:async input=>{
   const r=checkoutReceipts.get(input.operationId);
