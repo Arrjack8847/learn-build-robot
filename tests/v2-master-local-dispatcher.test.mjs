@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createV2LocalDispatcher,mapCanonicalAdminAction} from '../scripts/v2/local-dispatcher.mjs';
+import {createV2LocalDispatcher} from '../scripts/v2/local-dispatcher.mjs';
+import {mapAdminAction} from '../scripts/v2/backend/admin-centre.mjs';
 const origin='https://isolated.example',requestId='request-1',version='version-1';
 const command={requestId,expectedVersion:version,input:{slotId:'slot-1'}};
 const committed={status:'committed',version,auditRef:'audit-1'};
@@ -43,7 +44,7 @@ test('extended admin denies unsafe mapping and never turns an unknown receipt in
 
 test('canonical admin mapper binds only the three mounted module actions',()=>{
  const base={requestId,expectedVersion:version};
- assert.deepEqual(mapCanonicalAdminAction({...base,input:{action:'checkIn',targetId:'booking-1',reason:'Arrived'}}),{ok:true,operation:'admin/attendance/confirm',command:{...base,input:{bookingId:'booking-1',reason:'Arrived'}}});
+ assert.deepEqual(mapAdminAction({...base,input:{action:'checkIn',targetId:'booking-1',reason:'Arrived'}}),{ok:true,operation:'admin/attendance/confirm',command:{...base,input:{bookingId:'booking-1',reason:'Arrived'}}});
  assert.deepEqual(mapCanonicalAdminAction({...base,input:{action:'extend',targetId:'grant-1',reason:'Approved',minutes:10}}),{ok:true,operation:'admin/grant/adjust',command:{...base,input:{grantId:'grant-1',minutes:10,reason:'Approved'}}});
  assert.deepEqual(mapCanonicalAdminAction({...base,input:{action:'shorten',targetId:'grant-1',reason:'Approved',minutes:5}}),{ok:true,operation:'admin/grant/adjust',command:{...base,input:{grantId:'grant-1',minutes:-5,reason:'Approved'}}});
  assert.deepEqual(mapCanonicalAdminAction({...base,input:{action:'terminate',targetId:'grant-1',reason:'Approved'}}),{ok:true,operation:'admin/grant/revoke',command:{...base,input:{grantId:'grant-1',reason:'Approved'}}});
