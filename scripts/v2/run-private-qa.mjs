@@ -36,6 +36,23 @@ const parentCrypto={
  sixDigits:()=>String(randomInt(0,1000000)).padStart(6,'0'),
  constantTimeEqual:(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'))
 };
+// Recovery approval is explicitly provisioned by the local fixture, never by browser input.
+const recoveryApproval={proofId:randomUUID(),parentId,studentId,policyVersion:'qa-recovery-v1',purpose:'pin-recovery',approved:true};
+const resolveRecoverySnapshot=(actor,state,now)=>{
+ if(typeof actor!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(actor)||!Number.isSafeInteger(now))return null;
+ const sessionDigest=parentCrypto.sessionDigest(actor),accountId=parentCrypto.identityDigest('parent-preview-session',fictionalRecipient);
+ const sessions=(state.parentEmailSessions??[]).filter(x=>x.sessionDigest===sessionDigest);
+ if(sessions.length!==1)return null;
+ const session=sessions[0],expiresAt=typeof session.expiresAt==='number'?session.expiresAt:Date.parse(session.expiresAt),createdAt=typeof session.createdAt==='number'?session.createdAt:Date.parse(session.createdAt);
+ if(session.accountType!=='student-email-proof-v2'||session.accountId!==accountId||session.revokedAt!==null||!Number.isSafeInteger(expiresAt)||expiresAt-createdAt!==300000||now<createdAt||now>=expiresAt)return null;
+ const consents=(state.parentConsents??[]).filter(x=>x.sessionDigest===sessionDigest);
+ if(consents.length!==1)return null;
+ const c=consents[0];
+ if(c.accountId!==accountId||c.sessionVersion!==session.stateVersion||c.verified!==true||c.parentId!==parentId||c.studentId!==studentId||c.attemptId!==attemptId||c.consentVersion!=='qa-consent-v1'||!Number.isSafeInteger(c.expiresAt)||c.expiresAt<=now||c.expiresAt>expiresAt)return null;
+ const students=state.students.filter(x=>x.id===studentId&&x.parentId===parentId);
+ if(students.length!==1||!students[0].credentialVersion||(state.recoveryReceipts??[]).some(x=>x.proofId===recoveryApproval.proofId))return null;
+ return {...recoveryApproval,credentialVersion:students[0].credentialVersion,expiresAt:c.expiresAt};
+};
 let mailWindow=0,mailCount=0;
 const parentPolicy={
  selectRecipient:(request,email)=>admit(request,'student')&&email===fictionalRecipient,
@@ -49,7 +66,7 @@ const parentPolicy={
   writeFileSync(join(dir,'parent-otp-'+randomUUID()+'.json'),JSON.stringify({recipient,code,expiresAt:clock()+ttl,challengeId}),{flag:'wx',mode:0o600});
  }}:null,
  selectApprovedConsent:({identity,input})=>identity.accountId===parentCrypto.identityDigest('parent-preview-session',fictionalRecipient)&&input.attemptId===attemptId&&input.consentVersion==='qa-consent-v1'?{approved:true,attemptId,parentId,studentId,consentVersion:'qa-consent-v1'}:null,
- authorizeRecoveryView:()=>false,resolveRecoverySnapshot:()=>null
+ authorizeRecoveryView:(actor,state,now,proofId)=>{const p=resolveRecoverySnapshot(actor,state,now);return p&&p.proofId===proofId?{proofId,state:'ready',expiresAt:p.expiresAt}:null;},resolveRecoverySnapshot
 };
 // Shared configuration is assembled incrementally; legacy launcher remains until all required adapters exist.
 // Fictional provider receipts are scoped to this process; no network transport.
@@ -123,7 +140,7 @@ try{
  app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,prepareFictionalAccounts,...bundle});
  // Local-only ephemeral browser admission details. Never publish or screenshot this file.
  const ticket=join(dir,'browser-admission.json');
- writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,nickname:'QAStudent',pin},null,2),{flag:'wx',mode:0o600});
+ writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,nickname:'QAStudent',pin,recoveryProofId:recoveryApproval.proofId},null,2),{flag:'wx',mode:0o600});
  console.log('Private fictional QA listening at '+app.origin+'; owner-local admission file: '+ticket);
  const stop=async()=>{try{await app.close();}finally{store.close();}};process.once('SIGINT',stop);process.once('SIGTERM',stop);
 }catch(error){if(app)await app.close();store.close();throw error;}
