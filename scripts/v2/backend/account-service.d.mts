@@ -18,7 +18,7 @@ export function createAccountService(deps:AccountDeps):{
  supportsRegistrationFence(store:AccountDeps['store']):boolean;
  beginRenewal(actor:unknown,attemptId:string):Promise<Result<{attempt:AttemptView}>>;
  begin(actor:unknown,attemptId:string,fence?:RegistrationFence):Promise<Result<{attempt:AttemptView}>>;
- resume(actor:unknown,attemptId:string):Promise<Result<{attempt:AttemptView}>>;
+ resume(actor:unknown,attemptId:string,fence?:RegistrationFence):Promise<Result<{attempt:AttemptView}>>;
  reconcile(attemptId:string,fence?:RegistrationFence):Promise<Result<{paymentId:string;periodId:string}>>;
  complete(actor:unknown,input:{attemptId:string;fullName:string;dob:string;nickname:string;pin:string},fence?:RegistrationFence):Promise<Result<{attempt:AttemptView}>>;
  signIn(input:{nickname:string;pin:string}):Promise<Result<{token:string;expiresAt:number}>>;
