@@ -29,7 +29,7 @@ export function createWixAdmissionStorage({transport,collection,recordId,scope,m
  validate(state);
  // Preserve all historical audit entries and append a storage receipt in the same aggregate CAS.
  if(state.audit.length<current.state.audit.length||current.state.audit.some((a,i)=>JSON.stringify(a)!==JSON.stringify(state.audit[i])))throw Error('AUDIT_HISTORY_CHANGED');
- if(state.audit.some(a=>a?.storageMutationVersion===version))throw Error('DUPLICATE_MUTATION_VERSION');
+ if(current.state.audit.some(a=>a?.storageMutationVersion===version))throw Error('DUPLICATE_MUTATION_VERSION');
  const next=structuredClone(state);
  next.audit.push({id:version,storageMutationVersion:version,identity,operation,kind:'storage-admission'});
  const stateJson=validate(next);
@@ -43,18 +43,19 @@ export function createWixAdmissionStorage({transport,collection,recordId,scope,m
  }
  const admission=createAdmissionAuthority({store:{read,replaceAdmitted},authorize,clock,maxMs,maxAttempts});
  // Request keys must be stable across retries and process restarts.
- async function executeRequest({identity,operation,requestId,payloadDigest,build}){
+ async function executeRequest({identity,operation,requestId,payloadDigest,build,mutationVersion}){
  if(!token(requestId)||typeof payloadDigest!=='string'||!/^[a-f0-9]{64}$/.test(payloadDigest))throw Error('REQUEST_ID_REQUIRED');
+ if(mutationVersion!==undefined&&!token(mutationVersion))throw Error('INVALID_VERSION');
  const key=createHash('sha256').update(JSON.stringify([identity,operation,requestId])).digest('hex');
  let replay;
- const result=await admission.execute({identity,operation,build:async (state,version,signal)=>{
+ const result=await admission.execute({identity,operation,mutationVersion,build:async (state,version,proposedVersion,signal)=>{
  const existing=state.audit.find(a=>a?.kind==='storage-request'&&a.requestKey===key);
  if(existing){if(existing.payloadDigest!==payloadDigest)throw Error('REQUEST_PAYLOAD_CONFLICT');replay=existing;throw Error('REQUEST_ALREADY_COMMITTED')}
- const next=await build(state,version,signal);
+ const next=await build(state,version,proposedVersion,signal);
  if(next.audit.some(a=>a?.kind==='storage-request'&&a.requestKey===key))throw Error('REQUEST_RECEIPT_RESERVED');
- next.audit.push({kind:'storage-request',requestKey:key,payloadDigest});
+ next.audit.push({kind:'storage-request',requestKey:key,payloadDigest,mutationVersion:proposedVersion});
  return next;
- }}).catch(e=>{if(replay&&e.message==='REQUEST_ALREADY_COMMITTED')return {status:'already-committed',requestId};throw e});
+ }}).catch(e=>{if(replay&&e.message==='REQUEST_ALREADY_COMMITTED')return token(replay.mutationVersion)?{status:'already-committed',requestId,version:replay.mutationVersion}:{status:'unconfirmed',requestId};throw e});
  return result;
  }
  return Object.freeze({read,reconcile,execute:executeRequest,executeRequest});
