@@ -16,8 +16,7 @@ const grantView=(g,v)=>({id:g.id,version:v,startsAt:g.startsAt,endsAt:g.endsAt,s
 const errors=new Set(['UNAUTHENTICATED','FORBIDDEN','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','MEMBERSHIP_REQUIRED']);
 const errorCode=e=>errors.has(e)?e:e==='CAPACITY'||e==='SPACE_AVAILABLE'||e==='NO_ELIGIBLE_WAITER'?'CONFLICT':'INVALID_INPUT';
 const inputs={'booking/create':['slotId'],'booking/cancel':['bookingId'],'booking/waitlist/join':['slotId'],'booking/waitlist/accept':['offerId'],'admin/attendance/confirm':['bookingId'],'learning/start':['grantId'],'admin/grant/adjust':['grantId','minutes','reason'],'admin/grant/revoke':['grantId','reason']};
-export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
- if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
+function createCentreCore({store,auth,clock=Date.now,resolveAdmin=async()=>null,selectWaiter,timerPolicy,allowAdjustment,resolveAdminSnapshot,resolveCentreAdminSnapshot,projectGrant,resolveVerifiedActivityEvidence,scope}){
  const assessment=createAssessmentAuthority({store,clock,resolveAdminSnapshot});
  const readGrant=createGrantReader({store,auth,clock,projectGrant});
  const centrePrincipal=p=>p?.role==='admin'&&token(p.actorId)&&token(p.version)&&p.permissions?.includes('centre:operate')?{principal:p}:null;
@@ -112,4 +111,10 @@ export function createLocalCentreRuntime({store,auth,clock=Date.now,resolveAdmin
   });return saved.status==='committed'?{status:'committed',result:result.result}:{status:saved.status};
  }};
  return {slots,command,commandStatus,readGrant,authority,adminAssessments:assessment.read,readAdminModule};
+}
+
+// Preserve the isolated fixture entry point; live construction remains disabled.
+export function createLocalCentreRuntime(options){
+ if(options?.scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
+ return createCentreCore(options);
 }
