@@ -1,6 +1,7 @@
+import {createHash} from 'node:crypto';
 // Server-owned prepared aggregate mutation bridge. Never expose to browser callers.
 export function createAdmittedMutationBridge({storage}){
- for(const name of ['read','execute','reconcile'])if(typeof storage?.[name]!=='function')throw Error('WIX_STORAGE_REQUIRED:'+name);
+ for(const name of ['read','executeRequest','reconcile'])if(typeof storage?.[name]!=='function')throw Error('WIX_STORAGE_REQUIRED:'+name);
  const read=()=>storage.read();
  async function commit({identity,operation,expectedVersion,state,receiptVersion,requestId,payloadDigest}){
   if(![identity,operation,expectedVersion].every(x=>typeof x==='string'&&x.length>0)||!state||typeof state!=='object')throw Error('INVALID_MUTATION');
@@ -9,7 +10,7 @@ export function createAdmittedMutationBridge({storage}){
   const proposed=structuredClone(state);
   const stale=new Error('STALE_PREPARED_MUTATION'),missing=new Error('INVALID_ADMITTED_VERSION');
   try{
-   const result=await storage.execute({identity,operation,requestId,payloadDigest,build:(_current,admittedVersion,mutationVersion)=>{
+   const result=await storage.executeRequest({identity,operation,requestId,payloadDigest,build:(_current,admittedVersion,mutationVersion)=>{
     if(typeof admittedVersion!=='string'||!admittedVersion)throw missing;
     if(admittedVersion!==expectedVersion)throw stale;
     if(receiptVersion!==undefined&&mutationVersion!==receiptVersion)throw missing;
@@ -26,3 +27,23 @@ export function createAdmittedMutationBridge({storage}){
  async function reconcile(version){if(typeof version!=='string'||!version)throw Error('INVALID_VERSION');return storage.reconcile(version)}
  return Object.freeze({read,commit,reconcile});
 }
+
+ // Canonical JSON for server-validated plain request data.
+ function canonical(value){
+ if(value===null||typeof value==='string'||typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value)))return JSON.stringify(value);
+ if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+ if(value&&Object.getPrototypeOf(value)===Object.prototype)return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
+ throw Error('INVALID_CANONICAL_PAYLOAD');
+ }
+ // Resolver must authenticate the request and validate the operation and payload server-side.
+ export function createRequestMutationBridge({storage,resolveTrustedRequest}){
+ if(typeof resolveTrustedRequest!=='function')throw Error('TRUSTED_REQUEST_RESOLVER_REQUIRED');
+ const bridge=createAdmittedMutationBridge({storage});
+ return Object.freeze({read:bridge.read,reconcile:bridge.reconcile,async commit(request,prepared){
+ const context=await resolveTrustedRequest(request);
+ if(!context||!context.identity||!context.operation)return {status:'denied'};
+ const {identity,operation,requestId,payload}=context;
+ const payloadDigest=createHash('sha256').update(canonical(payload)).digest('hex');
+ return bridge.commit({...prepared,identity,operation,requestId,payloadDigest});
+ }});
+ }
