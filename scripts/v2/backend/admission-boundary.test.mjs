@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAdmissionBoundary} from './admission-boundary.mjs';
+function fixture(){let now=10,version='v1',state={active:true},writes=0;const store={read:async()=>({version,state:structuredClone(state)}),compareAndSet:async(expected,next,v,guard)=>{if(expected!==version)return {status:'conflict'};if(!guard(state))return {status:'unconfirmed'};state=next;version=v;writes++;return {status:'committed'}}};const boundary=createAdmissionBoundary({store,clock:()=>now,maxDurationMs:10,resolveAuthorization:(_r,s,t)=>s.active?{identity:'student',allowed:true,expiresAt:12}:null});return {boundary,time:t=>now=t,revoke:()=>{state.active=false;version='revoked'},writes:()=>writes}}
+const mutation={operation:'booking',identity:'student',state:{active:true},nextVersion:'v2',guard:s=>s.active};
+test('admitted operation can finish after expiry within bound',async()=>{const f=fixture(),a=await f.boundary.admit({},'booking');f.time(13);assert.equal((await f.boundary.commit(a.ticket,mutation)).status,'committed');assert.equal(f.writes(),1)});
+test('new admission after expiry is denied',async()=>{const f=fixture();f.time(12);await assert.rejects(f.boundary.admit({},'booking'),/FORBIDDEN/)});
+test('revocation committed first defeats stale write',async()=>{const f=fixture(),a=await f.boundary.admit({},'booking');f.revoke();assert.equal((await f.boundary.commit(a.ticket,mutation)).status,'conflict');await assert.rejects(f.boundary.admit({},'booking'),/FORBIDDEN/);assert.equal(f.writes(),0)});
+test('ticket cannot be replayed',async()=>{const f=fixture(),a=await f.boundary.admit({},'booking');await f.boundary.commit(a.ticket,mutation);assert.equal((await f.boundary.commit(a.ticket,mutation)).status,'unconfirmed');assert.equal(f.writes(),1)});
+test('operation and identity substitution rejected',async()=>{for(const change of [{operation:'refund'},{identity:'other'}]){const f=fixture(),a=await f.boundary.admit({},'booking');assert.equal((await f.boundary.commit(a.ticket,{...mutation,...change})).status,'unconfirmed');assert.equal(f.writes(),0)}});
+test('execution deadline enforced',async()=>{const f=fixture(),a=await f.boundary.admit({},'booking');f.time(20);assert.equal((await f.boundary.commit(a.ticket,mutation)).status,'unconfirmed');assert.equal(f.writes(),0)});
