@@ -192,11 +192,14 @@ export function createLearningService({authority,boundary,isCommand,principalSco
     return {level:n,status,learningCompleted,buildingCompleted,quizPassed,challengePassed:null};
    });
    if(levelRows.some(x=>x===null))return {result:fail("CONTENT_UNAVAILABLE")};
-   const recentQuizzes=s.quizzes.filter(q=>q.state==="submitted"&&q.result&&token(q.activityId)&&Number.isInteger(q.level)&&q.level>=1&&q.level<=6)
-    .sort((a,b)=>(b.submittedAt??0)-(a.submittedAt??0)).slice(0,50).map(q=>{
+   const recentQuizzes=s.quizzes.filter(q=>q.state==="submitted"&&q.result&&token(q.activityId)&&Number.isInteger(q.level)&&q.level>=1&&q.level<=6&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0)
+    .sort((a,b)=>b.submittedAt-a.submittedAt).slice(0,50).map(q=>{
      const activity=catalog.levels.find(x=>x.level===q.level)?.activities.find(x=>x.id===q.activityId);
      return {projectId:typeof activity?.projectId==="string"?activity.projectId:q.activityId,level:q.level,passed:q.result.passed===true,submittedAt:new Date(q.submittedAt).toISOString(),scorePercent:Number.isFinite(q.result.scorePercent)?q.result.scorePercent:q.result.correctCount*20};
     });
+   const recentFinalBuilds=s.builds.filter(a=>Number.isInteger(a.level)&&a.level>=1&&a.level<=6&&token(a.variantId)&&Number.isSafeInteger(a.startedAt)&&a.startedAt>0)
+    .sort((a,b)=>(b.submittedAt??b.startedAt)-(a.submittedAt??a.startedAt)).slice(0,50)
+    .map(a=>({level:a.level,variantId:a.variantId,state:a.state,startedAt:new Date(a.startedAt).toISOString(),deadlineAt:new Date(a.deadlineAt).toISOString(),submittedAt:Number.isSafeInteger(a.submittedAt)?new Date(a.submittedAt).toISOString():null,passed:a.state==="passed"}));
    const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
    const studentCode=typeof student.studentCode==="string"&&token(student.studentCode)?student.studentCode:null;
    const curriculumVersion=token(catalog.version)?catalog.version:null;
