@@ -1,0 +1,5 @@
+export type RegistrationView={source:'verified'|'fixture';version:string;serverNow:number;attemptId:string;consentVersion:string;status:'not-started'|'awaiting-payment'|'paid'|'complete';amountMinor:number|null;currency:'MYR';checkoutState:'none'|'reserved'|'accepted';checkoutAllowed:boolean;checkoutUrl?:string};
+export type RegistrationDetails={fullName:string;dob:string;nickname:string;pin:string};
+export type RegistrationAction='begin'|'checkout/open'|'checkout/recover'|'checkout/reconcile'|'complete';
+export function registrationView(reply:unknown,source:RegistrationView['source'],attemptId:string,consentVersion:string,action?:'status'|RegistrationAction,isAllowedCheckoutUrl?:(url:string)=>boolean):RegistrationView|null;
+export function createRegistrationClient(options:{fetcher?:typeof fetch;mode?:'verified'|'isolated-fixture';attemptId:string;consentVersion:string;isAllowedCheckoutUrl?:(url:string)=>boolean}):{status(signal?:AbortSignal):Promise<RegistrationView>;act(action:RegistrationAction,view:RegistrationView,details?:RegistrationDetails,signal?:AbortSignal):Promise<RegistrationView>};

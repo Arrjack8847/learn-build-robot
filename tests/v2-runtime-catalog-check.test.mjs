@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {assertRuntimeCatalog,installCatalogSourceHooks} from '../scripts/j12345/v2-runtime-catalog-check.mjs';
+function fixture(){const rows=[],documents=[];let n=0;const levels=[60,60,42,50,45,41].map((count,i)=>Array.from({length:count},()=>{const id='variant-'+n,doc='pdf-'+n,url='https://fixture.invalid/'+n+'.pdf',image=n<231;n++;rows.push([i+1,'project',id,doc,image]);documents.push({id:doc,legacyUrl:url});return {projectId:'project',variantId:id,sourceUrl:url,registered:true,page:1,crop:{x:0,y:0,width:1,height:1},imageUrl:image?'https://static.wixstatic.com/media/a~mv2.webp':null};}));return {levels,audit:{schema:1,rows},inventory:{schema:1,documents}};}
+test('runtime comparison rejects missing variants, swapped documents and lost images even at unchanged source counts',()=>{const f=fixture(),run=()=>assertRuntimeCatalog(f.levels,f.audit,f.inventory);assert.equal(run().variants,298);const first=f.levels[0][0];first.sourceUrl=f.levels[0][1].sourceUrl;assert.throws(run,/DOCUMENT_MISMATCH/);first.sourceUrl=f.inventory.documents[0].legacyUrl;first.imageUrl=null;assert.throws(run,/IMAGE_MISMATCH/);first.imageUrl='https://static.wixstatic.com/media/a~mv2.webp';f.levels[5].pop();assert.throws(run,/LEVEL_COUNTS/);});
+test('source loader executes actual TypeScript aliases and extensionless JSON imports, no mocks',async()=>{const root=mkdtempSync(join(tmpdir(),'catalog-hook-'));mkdirSync(join(root,'src'));writeFileSync(join(root,'src','data.json'),'{"n":6}');writeFileSync(join(root,'src','entry.ts'),"import data from '@/data.json'; const n:number=data.n; export default n;");const hooks=installCatalogSourceHooks(root);try{const m=await import(pathToFileURL(join(root,'src','entry.ts')).href);assert.equal(m.default,6);}finally{hooks.deregister();rmSync(root,{recursive:true,force:true});}});

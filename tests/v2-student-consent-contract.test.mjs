@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {consentPayload} from '../src/components/v2/student/consent-contract.mjs';
+const attempt=()=>({id:'attempt-1',source:'verified',state:'open',consent:'pending',payment:'unpaid'});
+test('verified current attempt produces exact authoritative consent input',()=>{assert.deepEqual(consentPayload(attempt(),'attempt-1','notice-1','notice-1',true),{attemptId:'attempt-1',consentVersion:'notice-1',accepted:true});});
+test('initial protected verification may consent before an account attempt is persisted',()=>{assert.deepEqual(consentPayload(null,'attempt-1','notice-1','notice-1',true,true),{attemptId:'attempt-1',consentVersion:'notice-1',accepted:true});assert.equal(consentPayload(null,'attempt-1','notice-1','notice-1',true),null);assert.equal(consentPayload(null,'attempt-1','notice-1','notice-1',false,true),null);});
+test('changed notice, absent proof or invalid token cannot authorize consent',()=>{for(const [notice,accepted,proof] of [['notice-2','notice-1',true],['notice-1',null,true],['notice-1','notice-1',false],['absent','absent',true],['notice-1','notice-1','true']])assert.equal(consentPayload(attempt(),'attempt-1',notice,accepted,proof),null);});
+test('foreign, fixture, closed, already accepted or payment-advanced attempts cannot resubmit consent',()=>{for(const p of [{id:'sibling'},{source:'fixture'},{state:'expired'},{state:'review'},{state:'complete'},{consent:'verified'},{payment:'pending'},{payment:'verified'}])assert.equal(consentPayload({...attempt(),...p},'attempt-1','notice-1','notice-1',true,true),null);});
