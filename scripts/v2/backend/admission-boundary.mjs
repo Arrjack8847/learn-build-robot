@@ -28,6 +28,8 @@ export function createAdmissionBoundary({store,clock=Date.now,maxDurationMs=5000
   for(let i=0;i<maxAttempts;i++){
    if(clock()-started>=maxDurationMs)return {status:'unconfirmed'};
    const a=await admit(request,operation);
+   const authorization=tickets.get(a.ticket);
+   authorization.deadline=Math.min(authorization.deadline,started+maxDurationMs);
    const mutation=prepare(a.snapshot,a.identity);
    if(!mutation||typeof mutation.then==='function')throw Error('INVALID_MUTATION');
    if(clock()-started>=maxDurationMs){tickets.delete(a.ticket);return {status:'unconfirmed'}}
