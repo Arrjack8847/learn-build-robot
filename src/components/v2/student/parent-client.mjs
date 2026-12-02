@@ -8,10 +8,10 @@ const digits=x=>typeof x==='string'&&/^\d{6}$/.test(x);
 export function createParentClient(fetcher=v2Fetch,mode='verified'){
  if(typeof fetcher!=='function'||(mode!=='verified'&&(mode!=='isolated-fixture'||fetcher===globalThis.fetch)))throw Error('INVALID_SCOPE');
  const source=mode==='isolated-fixture'?'fixture':'verified';let inFlight=false;
- async function request(action,input,validate,signal){
+ async function request(action,input,validate,signal,base=''){
   if(inFlight||signal?.aborted)throw Error('RECONCILIATION_REQUIRED');inFlight=true;
   try{
-   const response=await fetcher('/api/v2/parent/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-STEM-Parent-Auth':'1'},body:JSON.stringify(input),signal});
+   const response=await fetcher('/api/v2/parent/'+base+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-STEM-Parent-Auth':'1'},body:JSON.stringify(input),signal});
    if(signal?.aborted||!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw Error('RECONCILIATION_REQUIRED');
    const r=await response.json();if(signal?.aborted||!r||typeof r.ok!=='boolean'||!token(r.requestId)||!stamp(r.serverNow))throw Error('RECONCILIATION_REQUIRED');
    if(!r.ok){if(!response.ok&&['UNAUTHENTICATED','FORBIDDEN','INVALID_INPUT','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','RATE_LIMIT'].includes(r.code))throw Error(r.code);throw Error('RECONCILIATION_REQUIRED');}
@@ -20,7 +20,30 @@ export function createParentClient(fetcher=v2Fetch,mode='verified'){
   }catch(e){if(['UNAUTHENTICATED','FORBIDDEN','INVALID_INPUT','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','RATE_LIMIT'].includes(e?.message))throw e;throw Error('RECONCILIATION_REQUIRED');}finally{inFlight=false;}
  }
  const status=(allowed)=>(v)=>exact(v,['status'])&&allowed.includes(v.status);
+ const registrationValue=(v,now)=>{
+  if(!v||typeof v!=='object'||Array.isArray(v)||!token(v.attemptId)||!token(v.consentVersion)||
+   !['not-started','awaiting-payment','paid','complete'].includes(v.status)||
+   !Number.isSafeInteger(v.amountMinor)&&v.amountMinor!==null||v.currency!=='MYR'||
+   !['none','reserved','accepted'].includes(v.checkoutState)||typeof v.checkoutAllowed!=='boolean')return false;
+  if(v.checkoutAllowed&&!(v.status==='awaiting-payment'&&v.checkoutState==='none'))return false;
+  if(Object.hasOwn(v,'checkoutUrl')&&(typeof v.checkoutUrl!=='string'||v.checkoutUrl.length>2048||v.checkoutState!=='accepted'))return false;
+  return true;
+ };
+ const registration=(action,input,signal)=>request(action,input,registrationValue,signal,'registration/');
  return {
+  registrationStatus:(attemptId,signal)=>{if(!token(attemptId))throw Error('INVALID_INPUT');return registration('status',{attemptId},signal);},
+  beginRegistration:(attemptId,expectedVersion,signal)=>{if(!token(attemptId)||!token(expectedVersion))throw Error('INVALID_INPUT');return registration('begin',{attemptId,expectedVersion},signal);},
+  openRegistrationCheckout:(attemptId,expectedVersion,signal)=>{if(!token(attemptId)||!token(expectedVersion))throw Error('INVALID_INPUT');return registration('checkout/open',{attemptId,expectedVersion},signal);},
+  recoverRegistrationCheckout:(attemptId,expectedVersion,signal)=>{if(!token(attemptId)||!token(expectedVersion))throw Error('INVALID_INPUT');return registration('checkout/recover',{attemptId,expectedVersion},signal);},
+  reconcileRegistrationCheckout:(attemptId,expectedVersion,signal)=>{if(!token(attemptId)||!token(expectedVersion))throw Error('INVALID_INPUT');return registration('checkout/reconcile',{attemptId,expectedVersion},signal);},
+  completeRegistration:(input,signal)=>{
+   if(!exact(input,['attemptId','expectedVersion','fullName','dob','nickname','pin'])||!token(input.attemptId)||!token(input.expectedVersion)||
+    typeof input.fullName!=='string'||!input.fullName.trim()||input.fullName.length>160||
+    typeof input.dob!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.dob)||
+    typeof input.nickname!=='string'||!input.nickname.trim()||input.nickname.length>80||!digits(input.pin))throw Error('INVALID_INPUT');
+   return registration('complete',input,signal);
+  },
+  requestOtp:
   requestOtp:(address,signal)=>{if(!email(address))throw Error('INVALID_INPUT');return request('otp/request',{email:address},status(['CODE_SENT']),signal);},
   verifyOtp:(address,code,signal)=>{if(!email(address)||!digits(code))throw Error('INVALID_INPUT');return request('otp/verify',{email:address,code},status(['VERIFIED']),signal);},
   status:signal=>request('status',{},status(['VERIFIED','NOT_VERIFIED']),signal),
