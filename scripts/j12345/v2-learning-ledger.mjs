@@ -140,9 +140,24 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    }
    s.version=version();result.version=s.version;
    s.commands.push({scope,role:p.role,op,requestId:cmd.requestId,fingerprint,result:clone(result)});
-   s.audit.push({scope,role:p.role,op,requestId:cmd.requestId,at:c.now});
+   s.audit.push({id:randomUUID(),scope,role:p.role,op,requestId:cmd.requestId,at:c.now,version:s.version});
    return {result,ledger:s};
   },op==="admin/final-build/decide"?{attemptId:cmd.input.attemptId}:null);
+ }
+ // Read-only receipt recovery through the same authenticated ledger authority.
+ async function commandStatus(actor,op,requestId){
+  if(!token(requestId)||requestId==="absent"||!(Object.hasOwn(keys,op)&&op!=="admin/final-build/decide"||op==="quiz/checkpoint"))return {status:"unconfirmed"};
+  const receipt=await run(actor,"history",c=>{
+   const p=principalScope(c.principal,"student");
+   if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};
+   const matches=c.ledger.commands.filter(x=>x.scope===p.studentId&&x.role===p.role&&x.op===op&&x.requestId===requestId);
+   const record=matches.length===1?matches[0]:null;
+   const audits=c.ledger.audit.filter(x=>x.scope===p.studentId&&x.role===p.role&&x.op===op&&x.requestId===requestId);
+   const audit=audits.length===1?audits[0]:null;
+   if(record?.result?.ok!==true||!token(record.result.version)||!token(audit?.id)||audit.version!==record.result.version)return {result:fail("UNAVAILABLE")};
+   return {result:ok({status:"committed",version:audit.version,auditRef:audit.id})};
+  });
+  return receipt?.ok===true?receipt.value:{status:"unconfirmed"};
  }
  // Called only by an authorized server evidence producer, never a browser command.
  async function recordVerifiedActivity(actor,evidenceId,expectedVersion){
@@ -171,5 +186,5 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
   });
  }
- return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
+ return {command,commandStatus,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
 }
