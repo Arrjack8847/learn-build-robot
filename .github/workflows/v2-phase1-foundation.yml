@@ -55,7 +55,9 @@ jobs:
             tests/v2-admin-expanded-adapter.test.mjs \
             tests/v2-admin-expanded-scope.test.mjs \
             tests/v2-admin-operational-bindings.test.mjs \
-            tests/v2-learning-curriculum-integration.test.mjs \
+            tests/v2-backend-academic-enrollment.test.mjs \\
+            tests/v2-learning-curriculum-integration.test.mjs \\
+            tests/v2-learning-six-level-native.test.mjs \\
             tests/v2-learning-shared-authority.test.mjs \
             tests/v2-master-contracts.test.mjs \
             tests/v2-master-read-contracts.test.mjs
