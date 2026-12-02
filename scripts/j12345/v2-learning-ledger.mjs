@@ -11,6 +11,7 @@
 // Catalog and ledger are private immutable snapshots; never pass raw context to client.
 import {selectQuiz,quizQuestions,gradeQuiz,FINAL_BUILD_MS} from "./v2-learning-rules.mjs";
 import {randomUUID,randomInt} from "node:crypto";
+import {safeWixReference} from "./v2-wix-document-policy.mjs";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=code=>({ok:false,code});
 const ok=value=>({ok:true,value});
@@ -23,7 +24,8 @@ const keys={"learning/checkpoint":["resourceId","position"],"quiz/begin":["activ
 const withDiagram=(q,original)=>["large-to-small","small-to-large"].includes(original?.diagram)?{...q,diagram:original.diagram}:q;
 const safeQuestions=questions=>quizQuestions(questions).map((q,i)=>withDiagram(q,questions[i]));
 const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:safeQuestions(a.questions),...(a.draftAnswers?{answers:clone(a.draftAnswers)}:{})}:{result:clone(a.result)})});
-const safeReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
+const legacyReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
+const safeReference=v=>{const ref=safeWixReference(v?.reference);return ref&&typeof v.title==="string"?{title:v.title,reference:ref}:legacyReference(v);};
 const safeBuild=a=>({id:a.id,level:a.level,variantId:a.variantId,version:a.version,state:a.state,startedAt:a.startedAt,deadlineAt:a.deadlineAt,submittedAt:a.submittedAt??null,...(a.state==="started"?safeReference(a):{})});
 export function createLearningLedger(studentId,version){
  if(!token(studentId)||!token(version)||version==="absent")throw Error("INVALID_LEDGER");
@@ -183,7 +185,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(!route||!level(route.level)||route.level>current(c.ledger))return {result:fail("LEVEL_LOCKED")};
    const cat=requirements(c.catalog,route.level);
    if(!cat)return {result:fail("CONTENT_UNAVAILABLE")};
-   return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
+   return {result:{...ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now}),version:c.ledger.version,serverNow:c.now}};
   });
  }
  return {command,commandStatus,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
