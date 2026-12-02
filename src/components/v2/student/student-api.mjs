@@ -1,10 +1,11 @@
+import {v2Fetch} from '../runtime-transport.mjs';
 import {academicInput,academicReceipt,isAcademicOperation} from './academic-mutation.mjs';
 // V2.1 browser transport. No service implementation, credentials storage or fallback.
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=="absent";
 const instant=x=>Number.isSafeInteger(x)&&x>=0;
 const readPaths=new Set(["student/dashboard","booking/slots","learning/grant","registration/status"]);
 const keys={"booking/create":"slotId","booking/cancel":"bookingId","booking/waitlist/join":"slotId","booking/waitlist/accept":"offerId","learning/start":"grantId"};
-export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified",academicMounted=false){
+export function createStudentClient(fetcher=v2Fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified",academicMounted=false){
  // Only an explicitly injected QA transport may accept fixture receipts. No
  // browser route, URL parameter or default fetch can enable this mode.
  if(mode!=="verified"&&(mode!=="isolated-fixture"||fetcher===globalThis.fetch))throw Error("INVALID_SCOPE");
