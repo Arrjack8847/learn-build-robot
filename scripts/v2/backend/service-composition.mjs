@@ -1,6 +1,5 @@
 // Server-only composition boundary. No routes, SQLite import or provider activation.
-import {createLocalAuthRuntime} from './auth-runtime.mjs';
-import {createLocalCentreRuntime} from './centre-runtime.mjs';
+
 
 const required = (value, names) => {
   for (const name of names) if (typeof value?.[name] !== 'function') throw Error('DEPENDENCY_REQUIRED:'+name);
@@ -23,6 +22,8 @@ export async function composeV2Services(options) {
   const {scope,env,store,origin,clock=Date.now,authOptions,centreOptions}=options;
   if (typeof clock !== 'function') throw Error('CLOCK_REQUIRED');
   // Bind the same authority instance to both runtimes; options cannot override it.
+  const {createLocalAuthRuntime}=await import('./auth-runtime.mjs');
+  const {createLocalCentreRuntime}=await import('./centre-runtime.mjs');
   const auth=await createLocalAuthRuntime({...authOptions,env,origin,store,clock});
   const centre=createLocalCentreRuntime({...centreOptions,scope,store,auth,clock});
   // Do not expose HTTP handlers or mount public routes from this composition.
