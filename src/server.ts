@@ -34,6 +34,7 @@ import { handleJ1234Attendance } from "../scripts/j1234/attendance-http.mjs";
 import { handleJ1234Students } from "../scripts/j1234/student-http.mjs";
 import { handleJ4Fixture } from "../scripts/staff/j4-fixture-http.mjs";
 import { handleStaffDesk } from "../scripts/staff/desk-http.mjs";
+import {createV2PreviewHttp} from "../scripts/v2/preview-http.mjs";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -83,6 +84,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const path=new URL(request.url).pathname;
+      if(path.startsWith('/api/v2/'))return createV2PreviewHttp({env:process.env})(request);
       if(__COMBINED_PREVIEW__||isCombinedBranch(process.env)){
         const e=process.env,url=new URL(request.url);
         const denied=()=>new Response(null,{status:404,headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"}});
