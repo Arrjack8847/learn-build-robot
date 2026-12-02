@@ -43,6 +43,21 @@ type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
 
+// Explicit server-owned injection for local integration only. Never inferred from HTTP.
+export function createServerEntryWithIsolatedV2(runtime: {dispatch: (request: Request) => Promise<Response>}, origin: string): ServerEntry {
+  const parsed = new URL(origin);
+  if (parsed.origin !== origin || parsed.protocol !== "https:" || !["localhost","127.0.0.1","[::1]"].includes(parsed.hostname)) throw new Error("LOCAL_ORIGIN_REQUIRED");
+  return {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
+      if (process.env["VERCEL"] || process.env["VERCEL_TARGET_ENV"] === "production" || process.env["V2_LOCAL_AUTHORITY"] !== "isolated-local-test" || process.env["VERCEL_ENV"] !== "preview" || url.origin !== origin) return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+      if (url.pathname.startsWith("/api/v2/")) return runtime.dispatch(request);
+      if (url.pathname.startsWith("/api/")) return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+      return serverEntry.fetch(request,env,ctx);
+    }
+  };
+}
+
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
@@ -80,7 +95,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-export default {
+const serverEntry: ServerEntry = {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const path=new URL(request.url).pathname;
@@ -148,3 +163,5 @@ export default {
     }
   },
 };
+
+export default serverEntry;
