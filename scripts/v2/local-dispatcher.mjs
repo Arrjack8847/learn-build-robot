@@ -20,6 +20,7 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
  // Explicit server-owned mapping enables the reviewed centre modules. The legacy
  // isolated assessment-only transport remains supported for earlier fixtures.
  const fullAdmin=typeof mapAdminAction==='function';
+ const academicReceipts=typeof learning.commandStatus==='function';
  if(fullAdmin&&typeof centre.readAdminModule!=='function')throw Error('REVIEWED_ADMIN_BINDINGS_REQUIRED');
  return async function dispatch(request){
   let id=randomUUID();
@@ -27,7 +28,7 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
   const fail=(code,status)=>{const safe=Object.hasOwn(statuses,code)?code:'UNAVAILABLE';return reply({ok:false,code:safe},status??statuses[safe]);};
   const ok=(value,version,at)=>token(version)?reply({ok:true,value,version,source:'fixture'},200,at):fail('UNAVAILABLE');
   const read=result=>result?.ok===true?ok(result.value,result.version):fail(result?.code);
-  const receipt=async(op)=>{const result=await centre.commandStatus(request,op,id);return result?.status==='committed'&&token(result.version)&&token(result.auditRef)?ok({status:'committed',version:result.version,auditRef:result.auditRef},result.version):fail('RECONCILIATION_REQUIRED');};
+  const receipt=async(op)=>{const result=await (academicOps.has(op)?learning.commandStatus(request,op,id):centre.commandStatus(request,op,id));return result?.status==='committed'&&token(result.version)&&token(result.auditRef)?ok({status:'committed',version:result.version,auditRef:result.auditRef},result.version):fail('RECONCILIATION_REQUIRED');};
   try{
    const url=new URL(request.url),method=request.method;
    if(url.origin!==origin||url.hash||!url.pathname.startsWith('/api/v2/')||request.headers.get('sec-fetch-site')!=='same-origin'||(request.headers.has('origin')&&request.headers.get('origin')!==origin)||(method==='POST'&&request.headers.get('origin')!==origin))return fail('FORBIDDEN');
@@ -50,7 +51,7 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
     if(op==='admin/module/assessments'&&typeof centre.adminAssessments==='function')return read(await centre.adminAssessments(request));
     if(op==='commands/status'){
      const p=url.searchParams,operation=p.get('operation'),requestId=p.get('requestId');
-     if([...p.keys()].length!==2||p.getAll('operation').length!==1||p.getAll('requestId').length!==1||!token(requestId)||(!studentOps.has(operation)&&![assessment,'admin/command'].includes(operation)))return fail('INVALID_INPUT');
+     if([...p.keys()].length!==2||p.getAll('operation').length!==1||p.getAll('requestId').length!==1||!token(requestId)||(!studentOps.has(operation)&&!(academicReceipts&&academicOps.has(operation))&&![assessment,'admin/command'].includes(operation)))return fail('INVALID_INPUT');
      id=requestId;return await receipt(operation==='admin/command'&&!fullAdmin?assessment:operation);
     }
     return fail('UNAVAILABLE',404);
@@ -78,9 +79,10 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
     command={...command,input:{attemptId:input.targetId,decision:input.action,reason:input.reason}};
    }
    const operation=op==='admin/command'?assessment:op;
+   if(academicOps.has(operation)&&!academicReceipts)return fail('POLICY_PENDING');
    const result=await learning.command(request,operation,command);
    if(result?.ok!==true)return fail(result?.code);
-   return operation===assessment?await receipt(assessment):ok(result.value,result.version);
+   return await receipt(operation);
   }catch{return fail('UNAVAILABLE');}
  };
 }
