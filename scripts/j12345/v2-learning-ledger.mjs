@@ -203,14 +203,14 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
    const studentCode=typeof student.studentCode==="string"&&token(student.studentCode)?student.studentCode:null;
    const curriculumVersion=token(catalog.version)?catalog.version:null;
-   const curriculumAssignment={levels:Array.from({length:6},(_,index)=>catalog.levels.find(x=>x.level===index+1)).map(x=>({level:x.level,version:x.version,activities:x.activities.map(a=>({id:a.id,mode:a.mode,...(typeof a.projectId==='string'?{projectId:a.projectId}:{})}))}))};
+   const curriculumAssignment={levels:Array.from({length:6},(_,index)=>catalog.levels.find(x=>x.level===index+1)).map(x=>({level:x.level,version:x.version,activities:x.activities.map(a=>({id:a.id,mode:a.mode,...(token(a.projectId)?{projectId:a.projectId}:{})}))}))};
    const value={
     studentId:s.studentId,serverNow:c.now,
     profile:{studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt,progressVersion:s.version},
     curriculumVersion,curriculumAssignment,capabilities:{challenges:"unavailable",achievements:"unavailable"},
     levels:levelRows,
-    totals:{learningCompleted:s.progress.filter(x=>x.mode==="learning"&&x.completed===true).length,buildingCompleted:s.progress.filter(x=>x.mode==="building"&&x.completed===true).length,quizAttempts:s.quizzes.filter(x=>x.state==="submitted").length,buildChallenges:0,achievements:0},
-    achievements:[],hasMoreAchievements:false,recentQuizzes,recentChallenges:[],
+    totals:{learningCompleted:s.progress.filter(x=>x.mode==="learning"&&x.completed===true).length,buildingCompleted:s.progress.filter(x=>x.mode==="building"&&x.completed===true).length,quizAttempts:s.quizzes.filter(x=>x.state==="submitted").length,finalBuildAttempts:s.builds.length,buildChallenges:0,achievements:0},
+    achievements:[],hasMoreAchievements:false,recentQuizzes,recentFinalBuilds,recentChallenges:[],
     grantStatus:c.grant?"active":c.membership?"policy-pending":"none"
    };
    return {result:{...ok(value),version:s.version,serverNow:c.now}};
