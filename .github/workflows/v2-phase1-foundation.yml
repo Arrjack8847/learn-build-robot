@@ -44,7 +44,9 @@ jobs:
             tests/v2-backend-parent-consent.test.mjs \
             tests/v2-backend-parent-http.test.mjs \
             tests/v2-backend-parent-recovery.test.mjs \
-            tests/v2-backend-registration-fence.test.mjs \
+            tests/v2-backend-local-http-bindings.test.mjs \\
+            tests/v2-backend-student-notifications.test.mjs \\
+            tests/v2-backend-registration-fence.test.mjs \\
             tests/v2-backend-registration-http.test.mjs \
             tests/v2-student-registration-client.test.mjs \
             tests/v2-student-parent-client.test.mjs \
