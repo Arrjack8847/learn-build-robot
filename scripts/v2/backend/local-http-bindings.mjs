@@ -12,9 +12,21 @@ export async function createLocalHttpBindings({scope,env,origin,store,clock=Date
  const {selectApprovedConsent,selectRecipient,reserveEmail,mailerFor,authorizeRecoveryView,resolveRecoverySnapshot}=parentPolicy;
  const parent=createLocalParentBindings({scope,store,crypto:parentCrypto,clock,selectApprovedConsent,selectRecipient,reserveEmail,mailerFor,authorizeRecoveryView,resolveRecoverySnapshot});
  const inbox=createPaymentInbox({scope,env,store,clock,signatures:payment.signatures,lookupSettlement:payment.lookupSettlement});
+ // Deliver only server-generated fixture events through the existing signed inbox.
+ const observePayment=async attemptId=>{
+  if(typeof payment.deliverFixtureEvent==='function'){
+   const snap=await store.read();
+   const matches=(snap.state.providerEffects??[]).filter(e=>e.key==='checkout:'+attemptId&&e.kind==='checkout'&&e.state==='accepted');
+   if(matches.length===1){
+    const event=await payment.deliverFixtureEvent(matches[0].operationId,matches[0].receipt?.providerRef);
+    if(event){const received=await inbox.receive(event.raw,event.signature);if(received?.ok!==true)return null;}
+   }
+  }
+  return inbox.observe(attemptId);
+ };
  const gate=createNotificationPreferenceGate({classify:notification.classify,selectDue:notification.selectDue,notifications:notification.provider});
  const effects=createProviderEffects({scope,store,clock,resolveParent:(request,state,now)=>parent.resolveParentSnapshot(parentCookie(request),state,now),checkout:payment.checkout,notifications:gate.notifications});
- const auth=await createLocalAuthRuntime({env,origin,store,clock,limits:studentPolicy.limits,resolvePeriod:studentPolicy.resolvePeriod,resolveAdmin:studentPolicy.resolveAdmin,initializeAcademic:studentPolicy.initializeAcademic,resolveParentProof:parent.resolveParentProof,resolveParentProofSnapshot:parent.resolveParentProofSnapshot,resolveRecoverySnapshot:parent.resolveRecoverySnapshot,observePayment:inbox.observe,requireCheckoutReceipt:true,requireVerifiedPaymentEvent:true,resolveNotificationPolicy:notification.resolvePolicy});
+ const auth=await createLocalAuthRuntime({env,origin,store,clock,limits:studentPolicy.limits,resolvePeriod:studentPolicy.resolvePeriod,resolveAdmin:studentPolicy.resolveAdmin,initializeAcademic:studentPolicy.initializeAcademic,resolveParentProof:parent.resolveParentProof,resolveParentProofSnapshot:parent.resolveParentProofSnapshot,resolveRecoverySnapshot:parent.resolveRecoverySnapshot,observePayment,requireCheckoutReceipt:true,requireVerifiedPaymentEvent:true,resolveNotificationPolicy:notification.resolvePolicy});
  const handleParent=parent.createHandler({origin,accounts:auth.accounts});
  const handleRegistration=parent.createRegistrationHandler({origin,accounts:auth.accounts,effects,approveAction:registrationPolicy.approveAction,isAllowedCheckoutUrl:payment.checkout?.isAllowedCheckoutUrl});
  const preferences=createStudentNotificationPreferences({store,auth,clock,resolvePolicy:notification.resolvePolicy});
