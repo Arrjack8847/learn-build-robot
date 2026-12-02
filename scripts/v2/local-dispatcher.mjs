@@ -58,8 +58,9 @@ export function createV2LocalDispatcher({scope,origin,auth,centre,learning,appro
      if(request.signal.aborted)return fail('FORBIDDEN');
      return r?.ok===true&&Number.isSafeInteger(r.serverNow)&&r.serverNow>=0?ok(r.value,r.version,r.serverNow):fail(r?.code);
     }
-    if(op==='student/dashboard'&&typeof readDashboard==='function'){
-     const r=await readDashboard(request);
+    if(op==='student/dashboard'&&(typeof readDashboard==='function'||typeof learning.readDashboard==='function')){
+     const reader=typeof readDashboard==='function'?readDashboard:request=>learning.readDashboard(request);
+     const r=await reader(request);
      if(r?.ok!==true)return fail(r?.code);
      if(!Number.isSafeInteger(r.serverNow)||r.serverNow<0||r.value?.serverNow!==r.serverNow)return fail('UNAVAILABLE');
      return ok(r.value,r.version,r.serverNow);
