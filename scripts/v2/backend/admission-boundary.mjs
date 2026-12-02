@@ -21,5 +21,20 @@ export function createAdmissionBoundary({store,clock=Date.now,maxDurationMs=5000
    return ['committed','conflict','unconfirmed'].includes(result?.status)?result:{status:'unconfirmed'};
   }catch{return {status:'unconfirmed'}}
  }
- return Object.freeze({admit,commit});
+ // Only confirmed conflicts permit a new admission. Ambiguous outcomes are terminal.
+ async function execute(request,operation,prepare,{maxAttempts=2}={}){
+  if(typeof prepare!=='function'||!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>3)throw Error('INVALID_EXECUTION_POLICY');
+  const started=clock();
+  for(let i=0;i<maxAttempts;i++){
+   if(clock()-started>=maxDurationMs)return {status:'unconfirmed'};
+   const a=await admit(request,operation);
+   const mutation=prepare(a.snapshot,a.identity);
+   if(!mutation||typeof mutation.then==='function')throw Error('INVALID_MUTATION');
+   if(clock()-started>=maxDurationMs){tickets.delete(a.ticket);return {status:'unconfirmed'}}
+   const result=await commit(a.ticket,{...mutation,operation,identity:a.identity});
+   if(result.status!=='conflict')return result;
+  }
+  return {status:'conflict'};
+ }
+ return Object.freeze({admit,commit,execute});
 }
