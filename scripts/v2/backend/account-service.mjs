@@ -9,26 +9,26 @@ const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
 const time=x=>Number.isSafeInteger(x)&&x>0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function nickname(x){if(typeof x!=="string")throw Error("INVALID_NICKNAME");const n=x.normalize("NFKC").trim().toLowerCase();if(!n||n.length>80||/[\u0000-\u001f\u007f]/.test(n))throw Error("INVALID_NICKNAME");return n}
-function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot}){
+function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,requestMutation}){
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
- async function tx(fn){
+ async function tx(operation,args,fn){
   for(let i=0;i<8;i++){
    try{const snap=await store.read(),s=clone(snap.state),now=clock();if(!time(now))return fail("INVALID_TIME");
     const result=await fn(s,now);if(!result.write)return result.value;
-    const saved=await store.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
+    const saved=requestMutation?await requestMutation({operation,args,expectedVersion:snap.version,state:s,guard:result.guard}):await store.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
    }catch{return fail("PROVIDER_UNVERIFIED")}
   }return fail("CONFLICT");
  }
  const read=value=>({write:false,value}), write=(value,guard)=>({write:true,value,guard});
  const parentFence=(actor,p)=>current=>{if(typeof resolveParentProofSnapshot!=='function')return true;const now=clock(),fresh=resolveParentProofSnapshot(actor,current,now);return !!fresh&&fresh.verified===true&&fresh.attemptId===p.attemptId&&fresh.parentId===p.parentId&&fresh.studentId===p.studentId&&fresh.consentVersion===p.consentVersion&&time(fresh.expiresAt)&&fresh.expiresAt>now;};
- const recover=createPinRecovery({store,crypto,clock,resolveRecoverySnapshot});
+ const recover=createPinRecovery({store,crypto,clock,resolveRecoverySnapshot,requestMutation});
  const proof=async(actor,attemptId,now)=>{const p=await resolveParentProof(actor);return p&&p.attemptId===attemptId&&id(p.parentId)&&id(p.studentId)&&id(p.consentVersion)&&p.verified===true&&time(p.expiresAt)&&p.expiresAt>now?p:null};
  const view=a=>({attemptId:a.id,status:a.status});
  async function begin(actor,attemptId){
   if(!id(attemptId))return fail("INVALID_REQUEST");
-  return tx(async(s,now)=>{const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
+  return tx('begin',[actor,attemptId],async(s,now)=>{const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
    const a=s.attempts.find(x=>x.id===attemptId);if(a)return read(a.parentId===p.parentId&&a.studentId===p.studentId&&a.consentVersion===p.consentVersion?{ok:true,attempt:view(a)}:fail("FORBIDDEN"));
    if(s.attempts.some(x=>x.studentId===p.studentId)||s.students.some(x=>x.id===p.studentId))return read(fail("CONFLICT"));
    const row={id:attemptId,parentId:p.parentId,studentId:p.studentId,consentVersion:p.consentVersion,status:"awaiting-payment",amountMinor:36000,currency:"MYR"};s.attempts.push(row);return write({ok:true,attempt:view(row)},parentFence(actor,p));
@@ -36,7 +36,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  }
  async function beginRenewal(actor,attemptId){
   if(!id(attemptId))return fail("INVALID_REQUEST");
-  return tx(async(s,now)=>{
+  return tx('begin-renewal',[actor,attemptId],async(s,now)=>{
    const p=await proof(actor,attemptId,now);if(!p)return read(fail("FORBIDDEN"));
    const student=s.students.find(x=>x.id===p.studentId&&x.parentId===p.parentId);
    if(!student)return read(fail("FORBIDDEN"));
@@ -53,7 +53,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   // It MUST verify merchant, signature/provider lookup, request binding and settlement.
   let o;try{o=await observePayment(attemptId)}catch{return fail("PROVIDER_UNVERIFIED")}
   if(!o||o.environment!=="sandbox"||o.kind!=="manual-membership"||o.authenticated!==true||o.state!=="succeeded"||o.refundedMinor!==0||o.currency!=="MYR"||!id(o.providerRef)||!id(o.evidenceRef)||!time(o.paidAt))return fail("PROVIDER_UNVERIFIED");
-  return tx(async(s,now)=>{
+  return tx('reconcile-payment',[attemptId,o],async(s,now)=>{
    const a=s.attempts.find(x=>x.id===attemptId);if(!a||o.attemptId!==a.id||o.studentId!==a.studentId||o.parentId!==a.parentId||o.amountMinor!==a.amountMinor||o.paidAt>now)return read(fail("PROVIDER_UNVERIFIED"));
    if((requireCheckoutReceipt===true||requireVerifiedPaymentEvent===true)&&!verifyCheckoutSettlement(s,a,o))return read(fail('PROVIDER_UNVERIFIED'));
    const event=requireVerifiedPaymentEvent===true?verifiedPaymentEvent(s,a,o):null;
@@ -76,7 +76,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  async function complete(actor,{attemptId,fullName,dob,nickname:displayNickname,pin:plain}){
   let normalized;try{normalized=nickname(displayNickname)}catch{return fail("INVALID_NICKNAME")}
   if(!id(attemptId)||!pin(plain)||typeof fullName!=="string"||!fullName.trim()||fullName.length>160||typeof dob!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(dob)||!Number.isFinite(Date.parse(dob))||new Date(dob).toISOString().slice(0,10)!==dob)return fail("INVALID_REQUEST");
-  return tx(async(s,now)=>{
+  return tx('complete-registration',[actor,attemptId,fullName,dob,displayNickname,plain],async(s,now)=>{
    const p=await proof(actor,attemptId,now),a=s.attempts.find(x=>x.id===attemptId);
    if(!p||!a||a.parentId!==p.parentId||a.studentId!==p.studentId||a.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
    if(a.kind==="renewal")return read(fail("FORBIDDEN"));
@@ -93,7 +93,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
  async function signIn({nickname:display,pin:plain}){
   let n;try{n=nickname(display)}catch{return fail("UNAUTHENTICATED")}
   if(!pin(plain))return fail("UNAUTHENTICATED");
-  const reserved=await tx(async(s,now)=>{
+  const reserved=await tx('sign-in-rate',[n,plain],async(s,now)=>{
    const keys=[["global",crypto.rateDigest("global","v2"),limits.global],["nickname",crypto.rateDigest("nickname",n),limits.nickname]];
    for(const [kind,key,max] of keys){const old=s.rates.find(x=>x.key===key);if(old&&now<old.startAt)return read(fail("PROVIDER_UNVERIFIED"));if(old&&now-old.startAt<limits.windowMs&&old.count>=max)return read(fail("UNAUTHENTICATED"));}
    for(const [kind,key] of keys){let old=s.rates.find(x=>x.key===key);if(!old){old={key,startAt:now,count:0};s.rates.push(old)}if(now-old.startAt>=limits.windowMs){old.startAt=now;old.count=0}old.count++}
@@ -103,7 +103,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   const student=reserved.student;let verified;try{verified=await crypto.verifyPin(student?.id??"dummy",plain,student?.pinHash??dummyCredential)}catch{return fail("PROVIDER_UNVERIFIED")}
   if(!verified||!student)return fail("UNAUTHENTICATED");
   const token=crypto.sessionToken(),digest=crypto.sessionDigest(token);
-  return tx(async(s,now)=>{const current=s.students.find(x=>x.id===student.id);if(!current||current.credentialVersion!==student.credentialVersion||s.sessions.some(x=>x.digest===digest))return read(fail("UNAUTHENTICATED"));
+  return tx('sign-in-session',[student.id,student.credentialVersion,n,plain],async(s,now)=>{const current=s.students.find(x=>x.id===student.id);if(!current||current.credentialVersion!==student.credentialVersion||s.sessions.some(x=>x.digest===digest))return read(fail("UNAUTHENTICATED"));
    const expiresAt=now+limits.sessionMs;if(!time(expiresAt))return read(fail("INVALID_TIME"));
    s.sessions.push({digest,studentId:current.id,credentialVersion:current.credentialVersion,expiresAt,revoked:false});return write({ok:true,token,expiresAt});
   });
@@ -112,8 +112,8 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   if(typeof token!=="string"||!token||token.length>256)return null;
   try{const {state:s}=await store.read(),now=clock(),session=s.sessions.find(x=>x.digest===crypto.sessionDigest(token)&&!x.revoked&&time(now)&&now<x.expiresAt);const student=session&&s.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);return student?{id:student.id,role:"student",version:student.credentialVersion}:null}catch{return null}
  }
- async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx(async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
- async function requestRefund(actor,paymentId){return tx(async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
+ async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx('sign-out',[token],async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
+ async function requestRefund(actor,paymentId){return tx('request-refund',[actor,paymentId],async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
  return {begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover,requestRefund};
 }
 export {createAccountService};
