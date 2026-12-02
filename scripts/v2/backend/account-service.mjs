@@ -152,7 +152,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const live=await store.read(),at=clock();
    if(live.version!==snap.version||!live.state.sessions.some(x=>x.digest===digest&&!x.revoked&&x.studentId===student.id&&x.credentialVersion===student.credentialVersion&&time(at)&&at<x.expiresAt)||!live.state.students.some(x=>x.id===student.id&&x.credentialVersion===student.credentialVersion))return fail("UNAVAILABLE");
    const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
-   const studentCode=typeof student.studentCode==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(student.studentCode)?student.studentCode:null;
+   const studentCode=typeof student.studentCode==="string"&&id(student.studentCode)&&student.studentCode!=="absent"?student.studentCode:null;
    return {ok:true,profile:{studentId:student.id,studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt}};
   }catch{return fail("PROVIDER_UNVERIFIED");}
  }
