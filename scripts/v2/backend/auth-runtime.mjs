@@ -54,11 +54,13 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
 
  // Internal preview account composition; no HTTP mounting or fixture fallback.
  export async function prepareWixAuthRuntime(options){
- const {env,storage,resolveAccountMutation}=options;
+ const {env,storage,accountRequestContext}=options;
  if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.V2_LOCAL_AUTHORITY==='isolated-local-test')throw Error('PREVIEW_SCOPE_REQUIRED');
  for(const name of ['resolveParentProofSnapshot','resolveRecoverySnapshot','resolveDeviceSnapshot','resolveParentProof','observePayment','resolvePeriod','resolveAdmin','initializeAcademic'])if(typeof options[name]!=='function')throw Error('DEPENDENCY_REQUIRED:'+name);
  if(options.requireCheckoutReceipt!==true||options.requireVerifiedPaymentEvent!==true)throw Error('VERIFIED_PAYMENT_POLICY_REQUIRED');
  const {createAccountRequestMutation}=await import('./wix-service-bridge.mjs');
+ const {createAccountRequestResolver}=await import('./account-request-context.mjs');
+ const resolveAccountMutation=createAccountRequestResolver(accountRequestContext??{});
  const requestMutation=createAccountRequestMutation({storage,resolveAccountMutation});
  return createAuthCore({...options,store:storage,requestMutation});
  }
