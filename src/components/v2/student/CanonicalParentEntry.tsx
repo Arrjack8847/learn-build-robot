@@ -16,10 +16,10 @@ function VerificationBody({attemptId,onboarding,qaTransport,registration}:Entry)
  useEffect(()=>{const c=new AbortController();lifetime.current=c;return()=>{c.abort();lifetime.current=null;sentEmail.current=null;proof.current=false;};},[]);
  function signal(){const s=lifetime.current?.signal;if(!s||s.aborted)throw Error("FORBIDDEN");return s;}
  function clearProof(){proof.current=false;setProofReady(false);}
- const adapter:OnboardingAdapter={...onboarding,emailProofReady:proofReady,checkoutAllowed:false,
+ const adapter:OnboardingAdapter={...onboarding,emailProofReady:proofReady,
   requestEmail:async email=>{clearProof();sentEmail.current=null;await client.requestOtp(email,signal());sentEmail.current=email;},
-  verifyEmail:async (email,code)=>{clearProof();if(sentEmail.current!==email)throw Error("INVALID_INPUT");const s=signal();await client.verifyOtp(email,code,s);const status=await client.status(s);if(status.value.status!=="VERIFIED"||s.aborted)throw Error("RECONCILIATION_REQUIRED");sentEmail.current=null;proof.current=true;setProofReady(true);},
-  consent:async input=>{if(!proof.current||input.attemptId!==attemptId||input.consentVersion!==onboarding.consentNotice?.version||input.accepted!==true)throw Error("FORBIDDEN");const s=signal(),status=await client.status(s);if(status.value.status!=="VERIFIED"){clearProof();throw Error("UNAUTHENTICATED");}const receipt=await client.consent(input,s);if(s.aborted)throw Error("RECONCILIATION_REQUIRED");setRecorded(receipt.value.consentVersion);clearProof();}
+  verifyEmail:async code=>{clearProof();const email=sentEmail.current;if(!email)throw Error("INVALID_INPUT");const s=signal();await client.verifyOtp(email,code,s);const status=await client.status(s);if(status.value.status!=="VERIFIED"||s.aborted)throw Error("RECONCILIATION_REQUIRED");sentEmail.current=null;proof.current=true;setProofReady(true);},
+  consent:async version=>{if(!proof.current||version!==onboarding.consentNotice?.version)throw Error("FORBIDDEN");const s=signal(),status=await client.status(s);if(status.value.status!=="VERIFIED"){clearProof();throw Error("UNAUTHENTICATED");}const receipt=await client.consent({attemptId,consentVersion:version,accepted:true},s);if(s.aborted)throw Error("RECONCILIATION_REQUIRED");setRecorded(receipt.value.consentVersion);clearProof();}
  };
  return <section className="mx-auto max-w-2xl space-y-3 p-4">
  {mode==="isolated-fixture"&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Protected fictional QA. Use only approved fictional recipients and codes.</p>}

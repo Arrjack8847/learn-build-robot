@@ -45,13 +45,13 @@ export function AwardPreview({view,principal}:{view:{studentId:string;awards:Awa
 }
 // Parent proof and attempt are server-owned; this is not an OTP/payment authority.
 export type OnboardingAdapter={emailProofReady?:boolean;reconcileCheckout?:()=>Promise<void>;consentNotice?:{version:string;text:string};requestEmail:(email:string)=>Promise<void>;verifyEmail:(code:string)=>Promise<void>;consent:(version:string)=>Promise<void>;checkout:(attemptId:string)=>Promise<void>;resume:()=>Promise<void>;complete:(payload:Details&{attemptId:string})=>Promise<void>;recover:()=>Promise<void>};
-export function Onboarding({attempt,principalAttemptId,adapter}:{attempt:Attempt|null;principalAttemptId:string;adapter?:OnboardingAdapter}){
- return <OnboardingBody key={principalAttemptId} attempt={attempt} principalAttemptId={principalAttemptId} {...(adapter?{adapter}:{})}/>;
+export function Onboarding({attempt,principalAttemptId,adapter,initialVerification=false}:{attempt:Attempt|null;principalAttemptId:string;adapter?:OnboardingAdapter;initialVerification?:boolean}){
+ return <OnboardingBody key={principalAttemptId} attempt={attempt} principalAttemptId={principalAttemptId} initialVerification={initialVerification} {...(adapter?{adapter}:{})}/>;
 }
-function OnboardingBody({attempt,principalAttemptId,adapter}:{attempt:Attempt|null;principalAttemptId:string;adapter?:OnboardingAdapter}){
+function OnboardingBody({attempt,principalAttemptId,adapter,initialVerification}:{attempt:Attempt|null;principalAttemptId:string;adapter?:OnboardingAdapter;initialVerification:boolean}){
  const [email,setEmail]=useState(""),[code,setCode]=useState(""),[acceptedVersion,setAcceptedVersion]=useState<string|null>(null),[checkoutRequested,setCheckoutRequested]=useState(false),[details,setDetails]=useState<Details>({name:"",dob:"",nickname:"",pin:""}),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const lock=useRef(false);
- const step=registrationStep(attempt,principalAttemptId);
+ const step=initialVerification&&attempt===null?'consent':registrationStep(attempt,principalAttemptId);
  const live=!!adapter&&(!attempt||attempt.source==="verified"&&attempt.id===principalAttemptId);
  const noticeVersion=adapter?.consentNotice?.version;
  const consentReady=adapter?.emailProofReady===true&&!!noticeVersion&&acceptedVersion===noticeVersion;

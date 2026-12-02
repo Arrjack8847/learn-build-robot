@@ -2,8 +2,8 @@
 // These are not proof issuance, authentication, or provider authorization.
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=="absent";
 const stamp=x=>Number.isSafeInteger(x)&&x>=0;
-export function recoveryPayload(view,expectedProofId,pin,confirmation,elapsed=0){
- if(!view||view.source!=="verified"||view.state!=="ready"||!token(expectedProofId)||view.proofId!==expectedProofId||!stamp(view.serverNow)||!stamp(view.expiresAt)||!Number.isFinite(elapsed)||elapsed<0||view.serverNow+elapsed>=view.expiresAt)return null;
+export function recoveryPayload(view,expectedProofId,pin,confirmation,elapsed=0,mode='verified'){
+ if(!view||view.source!==(mode==='isolated-fixture'?'fixture':'verified')||!['verified','isolated-fixture'].includes(mode)||view.state!=="ready"||!token(expectedProofId)||view.proofId!==expectedProofId||!stamp(view.serverNow)||!stamp(view.expiresAt)||!Number.isFinite(elapsed)||elapsed<0||view.serverNow+elapsed>=view.expiresAt)return null;
  if(typeof pin!=="string"||!/^\d{6}$/.test(pin)||pin!==confirmation)return null;
  return {proofId:expectedProofId,pin};
 }

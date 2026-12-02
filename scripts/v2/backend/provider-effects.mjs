@@ -1,6 +1,7 @@
 // Isolated V2 provider-effect coordinator; same aggregate, no network or route.
 import {createHash,randomUUID} from 'node:crypto';
 import {checkoutConsentMatches} from './checkout-consent.mjs';
+import {registrationStore} from './registration-fence.mjs';
 const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const fail=code=>({ok:false,code});
@@ -10,24 +11,24 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
 export function createProviderEffects({scope,store,clock=Date.now,resolveParent,checkout,notifications}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  function locate(s,key){const matches=(s.providerEffects??[]).filter(r=>r.key===key);if(matches.length>1)throw Error('AMBIGUOUS_EFFECT');return matches[0];}
- async function reserve(kind,key,binding,eligible){
+ async function reserve(kind,key,binding,eligible,authority=store){
   for(let n=0;n<8;n++){
-   const snap=await store.read(),s=snap.state;if(!eligible(s))return {error:fail('FORBIDDEN')};
+   const snap=await authority.read(),s=snap.state;if(!eligible(s))return {error:fail('FORBIDDEN')};
    const prior=locate(s,key);if(prior)return prior.kind===kind&&prior.binding===binding?{prior}:{error:pending()};
    const at=clock();if(!stamp(at))return {error:fail('UNAVAILABLE')};
    const row={key,kind,binding,operationId:randomUUID(),state:'reserved',at};
    s.providerEffects??=[];s.providerEffects.push(row);
-   const saved=await store.compareAndSet(snap.version,s,randomUUID(),eligible);
+   const saved=await authority.compareAndSet(snap.version,s,randomUUID(),eligible);
    if(saved.status==='committed')return {row};if(saved.status!=='conflict')return {error:pending()};
   }return {error:fail('CONFLICT')};
  }
- async function bind(row,receipt,eligible){
+ async function bind(row,receipt,eligible,authority=store){
   for(let n=0;n<8;n++){
-   const snap=await store.read(),s=snap.state,r=locate(s,row.key);
+   const snap=await authority.read(),s=snap.state,r=locate(s,row.key);
    if(!eligible(s)||!r||r.kind!==row.kind||r.operationId!==row.operationId||r.binding!==row.binding)return pending();
    if(r.state==='accepted')return JSON.stringify(r.receipt)===JSON.stringify(receipt)?{ok:true,receipt}:pending();
    if(r.state!=='reserved'||(s.providerEffects??[]).some(x=>x.key!==r.key&&x.kind===r.kind&&x.receipt?.providerRef===receipt.providerRef))return pending();
-   Object.assign(r,{state:'accepted',receipt});const saved=await store.compareAndSet(snap.version,s,randomUUID(),eligible);
+   Object.assign(r,{state:'accepted',receipt});const saved=await authority.compareAndSet(snap.version,s,randomUUID(),eligible);
    if(saved.status==='committed')return {ok:true,receipt};if(saved.status!=='conflict')return pending();
   }return pending();
  }
@@ -35,9 +36,10 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
   if(!exact(raw,['operationId','attemptId','environment','kind','amountMinor','currency','providerRef','checkoutUrl'])||raw.operationId!==row.operationId||raw.attemptId!==attemptId||raw.environment!=='sandbox'||raw.kind!=='manual-membership'||raw.amountMinor!==36000||raw.currency!=='MYR'||!token(raw.providerRef)||typeof raw.checkoutUrl!=='string'||raw.checkoutUrl.length>2048||!checkout.isAllowedCheckoutUrl(raw.checkoutUrl))return null;
   return {providerRef:raw.providerRef,checkoutUrl:raw.checkoutUrl};
  }
- async function checkoutOperation(request,attemptId,reconcile){
+ async function checkoutOperation(request,attemptId,reconcile,fence){
   if(!token(attemptId)||typeof resolveParent!=='function'||typeof checkout?.isAllowedCheckoutUrl!=='function')return fail('PROVIDER_UNVERIFIED');
-  const initial=await store.read(),p=resolveParent(request,initial.state,clock());
+  const authority=registrationStore(store,fence,reconcile?'checkout/recover':'checkout/open',attemptId);
+  const initial=await authority.read(),p=resolveParent(request,initial.state,clock());
   const selected=initial.state.attempts.filter(x=>x.id===attemptId);
   if(selected.length!==1||!checkoutConsentMatches(p,selected[0]))return fail('FORBIDDEN');
   const eligible=s=>{const fresh=resolveParent(request,s,clock()),a=s.attempts.filter(x=>x.id===attemptId);return a.length===1&&checkoutConsentMatches(fresh,a[0])&&fresh.parentId===p.parentId&&fresh.version===p.version&&fresh.attemptId===p.attemptId&&fresh.studentId===p.studentId&&fresh.consentVersion===p.consentVersion&&a[0].status==='awaiting-payment'&&a[0].amountMinor===36000&&a[0].currency==='MYR';};
@@ -47,15 +49,15 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
   const prior=locate(initial.state,key);
   if(reconcile&&!prior)return pending();
   if(prior&&(prior.kind!=='checkout'||prior.binding!==binding))return pending();
-  if(prior?.state==='accepted'){const live=await store.read();return live.version===initial.version&&match(live.state)&&checkout.isAllowedCheckoutUrl(prior.receipt?.checkoutUrl)?{ok:true,value:{checkoutUrl:prior.receipt.checkoutUrl}}:pending();}
+  if(prior?.state==='accepted'){const live=await authority.read();return live.version===initial.version&&match(live.state)&&checkout.isAllowedCheckoutUrl(prior.receipt?.checkoutUrl)?{ok:true,value:{checkoutUrl:prior.receipt.checkoutUrl}}:pending();}
   if(!reconcile&&prior)return pending();
   if(typeof (reconcile?checkout.lookup:checkout.create)!=='function')return fail('PROVIDER_UNVERIFIED');
-  const reserved=reconcile?{row:prior}:await reserve('checkout',key,binding,match);
+  const reserved=reconcile?{row:prior}:await reserve('checkout',key,binding,match,authority);
   if(reserved.error)return reserved.error;if(reserved.prior)return pending();
-  const row=reserved.row;if(!match((await store.read()).state))return pending();
+  const row=reserved.row;if(!match((await authority.read()).state))return pending();
   const raw=await (reconcile?checkout.lookup:checkout.create)({operationId:row.operationId,attemptId,amountMinor:36000,currency:'MYR',environment:'sandbox',kind:'manual-membership'});
   const receipt=checkoutReceipt(raw,row,attemptId);if(!receipt)return pending();
-  const result=await bind(row,receipt,match);return result.ok?{ok:true,value:{checkoutUrl:receipt.checkoutUrl}}:result;
+  const result=await bind(row,receipt,match,authority);return result.ok?{ok:true,value:{checkoutUrl:receipt.checkoutUrl}}:result;
  }
  async function notify(key,reconcile){
   if(typeof key!=='string'||key.length>256||!key||typeof notifications?.resolve!=='function')return fail('PROVIDER_UNVERIFIED');
@@ -74,7 +76,7 @@ export function createProviderEffects({scope,store,clock=Date.now,resolveParent,
   const result=await bind(row,{providerRef:raw.providerRef},match);return result.ok?{ok:true,value:{status:'accepted-by-provider'}}:result;
  }
  const safe=fn=>async(...args)=>{try{return await fn(...args)}catch{return pending()}};
- return {openCheckout:safe((request,id)=>checkoutOperation(request,id,false)),reconcileCheckout:safe((request,id)=>checkoutOperation(request,id,true)),deliverNotice:safe(key=>notify(key,false)),reconcileNotice:safe(key=>notify(key,true))};
+ return {openCheckout:safe((request,id,fence)=>checkoutOperation(request,id,false,fence)),reconcileCheckout:safe((request,id,fence)=>checkoutOperation(request,id,true,fence)),deliverNotice:safe(key=>notify(key,false)),reconcileNotice:safe(key=>notify(key,true)),supportsRegistrationFence:other=>other===store};
 }
 // Optional canonical reconciliation fence. A hosted checkout is not payment proof.
 // The existing account service must independently validate authenticated settlement.

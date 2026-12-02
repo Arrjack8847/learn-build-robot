@@ -33,7 +33,7 @@ export function createParentConsentAuthority({scope,store,crypto,clock=Date.now,
    const prior=(s.parentConsents??[]).filter(x=>x.sessionDigest===identity.sessionDigest);if(prior.length)return prior.length===1&&JSON.stringify(prior[0])===JSON.stringify(row)?{ok:true}:fail('CONFLICT');
    if((s.parentConsents??[]).some(x=>(x.accountId===row.accountId&&x.parentId!==row.parentId)||(x.parentId===row.parentId&&x.accountId!==row.accountId)||(x.attemptId===row.attemptId&&(x.parentId!==row.parentId||x.studentId!==row.studentId||x.consentVersion!==row.consentVersion))))return fail('CONFLICT');
    s.parentConsents??=[];s.parentConsents.push(row);
-   const guard=current=>{const fresh=session(current,actor,clock());return fresh?.sessionDigest===identity.sessionDigest&&fresh?.version===identity.version;};
+   const guard=current=>{const at=clock(),fresh=session(current,actor,at);if(fresh?.sessionDigest!==identity.sessionDigest||fresh?.version!==identity.version)return false;const policy=selectApprovedConsent(structuredClone({state:current,identity:fresh,input,now:at}));return policy?.approved===true&&policy.attemptId===row.attemptId&&policy.parentId===row.parentId&&policy.studentId===row.studentId&&policy.consentVersion===row.consentVersion;};
    const saved=await store.compareAndSet(snap.version,s,randomUUID(),guard);if(saved.status==='committed')return {ok:true};if(saved.status!=='conflict')return fail('RECONCILIATION_REQUIRED');
   }return fail('CONFLICT');}catch{return fail('RECONCILIATION_REQUIRED');}
  }
