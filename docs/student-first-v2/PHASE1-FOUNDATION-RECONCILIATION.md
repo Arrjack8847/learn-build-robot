@@ -34,6 +34,8 @@ This is an isolated implementation branch. It is not a preview candidate, deploy
 
 ## Reconciliation changes published
 
+The starting checkpoint already contains the expanded 12-module admin scope and exact nine-module read-projection validation in `admin-scope.mjs`; this was preserved rather than reimplemented. The operational panel received an explicit null guard for its revision-bound snapshot to make TypeScript narrowing unambiguous.
+
 1. Account-service registration mutations now accept the request-scoped registration fence for begin, payment reconciliation and completion.
 2. Checkout create/recovery operations now use the same fenced store for reservation, readback and receipt binding.
 3. The fence exposes a guarded request-mutation commit path so the Wix admitted-mutation bridge can retain its durable mutation receipt and replay semantics; fenced writes must not silently bypass the request-mutation bridge.
