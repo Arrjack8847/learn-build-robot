@@ -1,6 +1,7 @@
 // UI transport for the frozen V2.1 /api/v2 boundary; not authorization or an API dispatcher.
 // Master supplies a protected same-origin, CSRF-capable request function. No route is mounted here.
 import { modules, actions } from "./model.ts";
+import {v2Fetch} from "../runtime-transport.mjs";
 import { createMemoryAdminJournal } from "./admin-journal.mjs";
 import { adminScope, validOperationsPage } from "./admin-scope.mjs";
 const moduleKeys = modules.map(([key]) => key);
@@ -43,7 +44,7 @@ function receipt(body, requestId, source) {
     (source !== "fixture" || body.version === body.value.version)
       ? {requestId,auditRef:body.value.auditRef} : null;
 }
-export function createAdminApiAdapter(request, journal = createMemoryAdminJournal(), mountedModules = moduleKeys, mode = "verified") {
+export function createAdminApiAdapter(request = v2Fetch, journal = createMemoryAdminJournal(), mountedModules = moduleKeys, mode = "verified") {
   if (typeof request !== "function") throw new TypeError("Protected transport required");
   // Master-selected route readiness only; this never grants an operator permission.
   if (!Array.isArray(mountedModules) || !mountedModules.length ||
