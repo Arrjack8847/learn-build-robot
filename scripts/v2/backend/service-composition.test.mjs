@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateComposition,composeV2Services} from './service-composition.mjs';
+const fixture=()=>({scope:'isolated-local-test',env:{VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test'},store:{read:async()=>{},compareAndSet:async()=>{}},authOptions:{resolveParentProof(){},observePayment(){},resolvePeriod(){},resolveAdmin(){}},centreOptions:{}});
+test('isolated injected authority contract does not require SQLite',()=>assert.doesNotThrow(()=>validateComposition(fixture())));
+test('missing CAS is rejected',()=>{const o=fixture();delete o.store.compareAndSet;assert.throws(()=>validateComposition(o),/DEPENDENCY_REQUIRED:compareAndSet/)});
+test('production target is rejected',()=>{const o=fixture();o.env.VERCEL_TARGET_ENV='production';assert.throws(()=>validateComposition(o),/PREVIEW_SCOPE_REQUIRED/)});
+test('live preview cannot reuse fixture configuration',()=>{const o=fixture();o.scope='live-preview';assert.throws(()=>validateComposition(o),/FIXTURE_CONFIGURATION_FORBIDDEN/)});
+test('live preview fails closed even with claimed capabilities',async()=>{const o=fixture();o.scope='live-preview';delete o.env.V2_LOCAL_AUTHORITY;o.store.atomicGuards=true;await assert.rejects(composeV2Services(o),/LIVE_AUTHORITY_NOT_ACCEPTED/)});
+test('missing payment observer cannot silently fall back',()=>{const o=fixture();delete o.authOptions.observePayment;assert.throws(()=>validateComposition(o),/DEPENDENCY_REQUIRED:observePayment/)});
