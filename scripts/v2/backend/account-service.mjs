@@ -94,7 +94,7 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const pinHash=await crypto.hashPin(a.studentId,plain);const fresh=await proof(actor,attemptId,clock());if(!fresh||fresh.parentId!==p.parentId||fresh.studentId!==p.studentId||fresh.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
    // The initializer is a synchronous, side-effect-free, master-owned factory. Never use client catalog/progress.
    if(initializeAcademic!==undefined){const enrollment=prepareAcademicEnrollment({state:s,studentId:a.studentId,now:clock(),initializeAcademic});if(!enrollment)return read(fail('POLICY_PENDING'));s.learningLedgers??=[];s.catalogAssignments??=[];s.learningLedgers.push(enrollment.ledger);s.catalogAssignments.push(enrollment.assignment);}
-   s.students.push({id:a.studentId,parentId:a.parentId,fullName:fullName.trim(),dob,displayNickname:displayNickname.trim(),normalizedNickname:normalized,pinHash,credentialVersion:newId()});a.status="complete";
+   s.students.push({id:a.studentId,parentId:a.parentId,fullName:fullName.trim(),dob,displayNickname:displayNickname.trim(),normalizedNickname:normalized,pinHash,credentialVersion:newId(),enrolledAt:new Date(now).toISOString()});a.status="complete";
    s.outbox.push({key:`registration:${a.id}`,kind:"registration-confirmed",recipientScope:"parent",parentId:a.parentId,studentId:a.studentId});return write({ok:true,attempt:view(a)},parentFence(actor,p));
   },undefined,fenced(fence,'complete',attemptId,actor));
  }
@@ -141,7 +141,21 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
   try{const {state:s}=await store.read(),now=clock(),session=s.sessions.find(x=>x.digest===crypto.sessionDigest(token)&&!x.revoked&&time(now)&&now<x.expiresAt);const student=session&&s.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);return student?{id:student.id,role:"student",version:student.credentialVersion}:null}catch{return null}
  }
  async function signOut(token){if(typeof token!=="string"||!token||token.length>256)return fail("UNAUTHENTICATED");return tx('sign-out',[token],async s=>{const a=s.sessions.find(x=>x.digest===crypto.sessionDigest(token));if(!a)return read(fail("UNAUTHENTICATED"));if(a.revoked)return read({ok:true});a.revoked=true;return write({ok:true})})}
+ async function readProfile(sessionToken){
+  if(typeof sessionToken!=="string"||!sessionToken||sessionToken.length>256)return fail("UNAUTHENTICATED");
+  try{
+   const snap=await store.read(),now=clock(),digest=crypto.sessionDigest(sessionToken);
+   const session=snap.state.sessions.find(x=>x.digest===digest&&!x.revoked&&time(now)&&now<x.expiresAt);
+   const student=session&&snap.state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);
+   if(!student)return fail("UNAUTHENTICATED");
+   const live=await store.read(),at=clock();
+   if(live.version!==snap.version||!live.state.sessions.some(x=>x.digest===digest&&!x.revoked&&x.studentId===student.id&&x.credentialVersion===student.credentialVersion&&time(at)&&at<x.expiresAt)||!live.state.students.some(x=>x.id===student.id&&x.credentialVersion===student.credentialVersion))return fail("UNAVAILABLE");
+   const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
+   const studentCode=typeof student.studentCode==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(student.studentCode)?student.studentCode:null;
+   return {ok:true,profile:{studentId:student.id,studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt}};
+  }catch{return fail("PROVIDER_UNVERIFIED");}
+ }
  async function requestRefund(actor,paymentId){return tx('request-refund',[actor,paymentId],async(s,now)=>{const admin=await resolveAdmin(actor);if(!admin||!id(admin.id)||admin.permissions?.includes("payment:refund")!==true)return read(fail("FORBIDDEN"));if(!s.payments.some(x=>x.id===paymentId))return read(fail("CONFLICT"));const prior=s.refunds.find(x=>x.paymentId===paymentId);if(prior)return read({ok:true,refundId:prior.id,status:prior.status});const row={id:newId(),paymentId,status:"approved-pending-policy",adminId:admin.id,at:now};s.refunds.push(row);s.audit.push({actorId:admin.id,action:"refund-approval",targetId:row.id,at:now});return write({ok:true,refundId:row.id,status:row.status})})}
- return {supportsRegistrationFence(candidate){return candidate===store;},listAuthorizedStudents,begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,recover,requestRefund};
+ return {supportsRegistrationFence(candidate){return candidate===store;},listAuthorizedStudents,begin,beginRenewal,resume:begin,reconcile,complete,signIn,resolve,signOut,readProfile,recover,requestRefund};
 }
 export {createAccountService};
