@@ -39,11 +39,13 @@ This is an isolated implementation branch. It is not a preview candidate, deploy
 3. The fence exposes a guarded request-mutation commit path so the Wix admitted-mutation bridge can retain its durable mutation receipt and replay semantics; fenced writes must not silently bypass the request-mutation bridge.
 4. Account-service declarations now describe the optional fence parameter and the fence capability probe.
 5. Parent entry now conforms to the existing `OnboardingAdapter` contract: the email code and consent version are passed in the shapes expected by `JourneyPanels.tsx`; unsupported JSX props were removed.
-6. A dedicated Phase 1 regression workflow was added for the isolated branch. No workflow run has been observed yet.
+6. Parent registration begin now safely replays an existing identity-bound awaiting-payment attempt rather than creating a duplicate or returning a false conflict; renewal attempts remain excluded.
+7. The local shared composition now mounts the existing student notification-preference service instead of returning an undefined handler from the auth runtime.
+8. The Phase 1 regression workflow includes shared local composition and notification-preference tests. No workflow run has been observed yet.
 
 ## Phase 1 acceptance work remaining
 
-- Execute the new request-mutation/fence regression and existing registration, parent, student, admin and academic suites in a real Node.js environment.
+- Execute the new request-mutation/fence regression, idempotent registration replay test and existing registration, parent, shared-composition, notification, student, admin and academic suites in a real Node.js environment.
 - Run full `npm run check` and resolve all remaining TypeScript errors without weakening strict compiler settings.
 - Inspect and reconcile remaining OperationalPanel/admin adapter contracts based on compiler evidence.
 - Run the consolidated V2 regression set and preserve exact passed/failed/skipped counts.
