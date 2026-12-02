@@ -9,15 +9,15 @@ const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
 const time=x=>Number.isSafeInteger(x)&&x>0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function nickname(x){if(typeof x!=="string")throw Error("INVALID_NICKNAME");const n=x.normalize("NFKC").trim().toLowerCase();if(!n||n.length>80||/[\u0000-\u001f\u007f]/.test(n))throw Error("INVALID_NICKNAME");return n}
-function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,requestMutation}){
+function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,requestMutation,deriveSessionToken}){
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
- async function tx(operation,args,fn){
+ async function tx(operation,args,fn,recoverReplay){
   for(let i=0;i<8;i++){
    try{const snap=await store.read(),s=clone(snap.state),now=clock();if(!time(now))return fail("INVALID_TIME");
     const result=await fn(s,now);if(!result.write)return result.value;
-    const saved=requestMutation?await requestMutation({operation,args,expectedVersion:snap.version,state:s,guard:result.guard}):await store.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
+    const saved=requestMutation?await requestMutation({operation,args,expectedVersion:snap.version,state:s,guard:result.guard,receiptVersion:result.receiptVersion}):await store.compareAndSet(snap.version,s,undefined,result.guard??(()=>true));if(saved?.status==="conflict")continue;if(saved?.status==='already-committed'&&recoverReplay)return await recoverReplay(saved);if(saved?.status!=="committed")return fail("PROVIDER_UNVERIFIED");return result.value;
    }catch{return fail("PROVIDER_UNVERIFIED")}
   }return fail("CONFLICT");
  }
@@ -98,15 +98,18 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    for(const [kind,key,max] of keys){const old=s.rates.find(x=>x.key===key);if(old&&now<old.startAt)return read(fail("PROVIDER_UNVERIFIED"));if(old&&now-old.startAt<limits.windowMs&&old.count>=max)return read(fail("UNAUTHENTICATED"));}
    for(const [kind,key] of keys){let old=s.rates.find(x=>x.key===key);if(!old){old={key,startAt:now,count:0};s.rates.push(old)}if(now-old.startAt>=limits.windowMs){old.startAt=now;old.count=0}old.count++}
    const student=s.students.find(x=>x.normalizedNickname===n);return write({ok:true,student:student??null});
-  });
+  },async()=>{const {state}=await store.read();return {ok:true,student:state.students.find(x=>x.normalizedNickname===n)??null};});
   if(!reserved.ok)return reserved;
   const student=reserved.student;let verified;try{verified=await crypto.verifyPin(student?.id??"dummy",plain,student?.pinHash??dummyCredential)}catch{return fail("PROVIDER_UNVERIFIED")}
   if(!verified||!student)return fail("UNAUTHENTICATED");
-  const token=crypto.sessionToken(),digest=crypto.sessionDigest(token);
-  return tx('sign-in-session',[student.id,student.credentialVersion,n,plain],async(s,now)=>{const current=s.students.find(x=>x.id===student.id);if(!current||current.credentialVersion!==student.credentialVersion||s.sessions.some(x=>x.digest===digest))return read(fail("UNAUTHENTICATED"));
+  if(requestMutation&&typeof deriveSessionToken!=='function')return fail('PROVIDER_UNVERIFIED');
+  const token=requestMutation?deriveSessionToken(student.id,student.credentialVersion):crypto.sessionToken(),digest=crypto.sessionDigest(token);
+  const receiptVersion=requestMutation?newId():undefined;
+  return tx('sign-in-session',[student.id,student.credentialVersion,n,plain],async(s,now)=>{const current=s.students.find(x=>x.id===student.id);if(!current||current.credentialVersion!==student.credentialVersion)return read(fail("UNAUTHENTICATED"));
+   if(s.sessions.some(x=>x.digest===digest)){if(!requestMutation)return read(fail('UNAUTHENTICATED'));return {...write(fail('UNAUTHENTICATED'),()=>false),receiptVersion};}
    const expiresAt=now+limits.sessionMs;if(!time(expiresAt))return read(fail("INVALID_TIME"));
-   s.sessions.push({digest,studentId:current.id,credentialVersion:current.credentialVersion,expiresAt,revoked:false});return write({ok:true,token,expiresAt});
-  });
+   s.sessions.push({digest,studentId:current.id,credentialVersion:current.credentialVersion,expiresAt,revoked:false,...(receiptVersion?{mutationVersion:receiptVersion}:{})});return {...write({ok:true,token,expiresAt,...(receiptVersion?{version:receiptVersion}:{})}),receiptVersion};
+  },async saved=>{const {state}=await store.read(),now=clock();const session=state.sessions.find(x=>x.digest===digest&&x.studentId===student.id&&x.credentialVersion===student.credentialVersion&&x.mutationVersion===saved.version&&!x.revoked&&time(now)&&now<x.expiresAt);const current=state.students.find(x=>x.id===student.id&&x.credentialVersion===student.credentialVersion);return session&&current?{ok:true,token,expiresAt:session.expiresAt,version:saved.version}:fail('UNAUTHENTICATED');});
  }
  async function resolve(token){
   if(typeof token!=="string"||!token||token.length>256)return null;
