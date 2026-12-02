@@ -47,3 +47,9 @@ export function createAdmittedMutationBridge({storage}){
  return bridge.commit({...prepared,identity,operation,requestId,payloadDigest});
  }});
  }
+
+ // Explicit request-aware factory; no legacy storage fallback.
+ export async function composeWixRequestBridge({storageOptions,resolveTrustedRequest}){
+ const {createWixAdmissionStorage}=await import('./wix-request-storage.mjs');
+ return createRequestMutationBridge({storage:createWixAdmissionStorage(storageOptions),resolveTrustedRequest});
+ }
