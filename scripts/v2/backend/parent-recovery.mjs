@@ -21,7 +21,7 @@ export function createParentProofResolver({scope,sessionAccess,crypto,resolveCon
 }
 // Only an approved, server-owned, purpose-bound recovery proof can authorize a PIN change.
 // This resolver MUST be synchronous and depend on the same authority snapshot for revocation/consumption.
-export function createPinRecovery({store,crypto,clock=Date.now,resolveRecoverySnapshot}){
+export function createPinRecovery({store,crypto,clock=Date.now,resolveRecoverySnapshot,requestMutation}){
  return async function recover(actor,input){
   if(typeof resolveRecoverySnapshot!=='function')return fail('POLICY_PENDING');
   if(!input||Object.keys(input).length!==2||!token(input.proofId)||typeof input.pin!=='string'||!/^\d{6}$/.test(input.pin))return fail('INVALID_REQUEST');
@@ -39,7 +39,8 @@ export function createPinRecovery({store,crypto,clock=Date.now,resolveRecoverySn
    s.recoveryReceipts??=[];s.recoveryReceipts.push({proofId:proof.proofId,studentId:proof.studentId,parentId:proof.parentId,policyVersion:proof.policyVersion,auditRef});
    s.audit.push({id:auditRef,actorId:proof.parentId,role:'parent',action:'pin-recovery',targetId:proof.studentId,at:clock(),version});
    s.outbox.push({key:'recovery:'+proof.proofId,kind:'account-recovered',recipientScope:'parent',parentId:proof.parentId,studentId:proof.studentId});
-   const saved=await store.compareAndSet(live.version,s,randomUUID(),permitted);
+   const receiptVersion=randomUUID();
+   const saved=requestMutation?await requestMutation({operation:'pin-recovery',args:[actor,input.proofId,input.pin],expectedVersion:live.version,state:s,receiptVersion,guard:permitted}):await store.compareAndSet(live.version,s,receiptVersion,permitted);
    return saved.status==='committed'?{ok:true}:fail(saved.status==='conflict'?'CONFLICT':'RECONCILIATION_REQUIRED');
   }catch{return fail('RECONCILIATION_REQUIRED');}
  };
