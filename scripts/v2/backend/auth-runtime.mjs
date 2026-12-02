@@ -14,9 +14,9 @@ async function readBody(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1024){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(r.value,{stream:true})}raw+=decoder.decode();return JSON.parse(raw)}finally{reader.releaseLock()}
 }
-async function createAuthCore({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,resolveDeviceSnapshot,requestMutation}){
+async function createAuthCore({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,resolveDeviceSnapshot,requestMutation,deriveSessionToken}){
  const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
- const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot,requestMutation});
+ const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot,requestMutation,deriveSessionToken});
  const resolveSnapshot=(request,state,now)=>{const t=getToken(request);if(!t||!Number.isSafeInteger(now))return null;const digest=crypto.sessionDigest(t),session=state.sessions.find(x=>x.digest===digest&&!x.revoked&&now<x.expiresAt);const student=session&&state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);if(!student)return null;const deviceId=resolveDeviceSnapshot?resolveDeviceSnapshot(request,state,now,{studentId:student.id,sessionDigest:digest}):crypto.rateDigest('local-session-device',digest);return typeof deviceId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(deviceId)?{principal:{role:'student',studentId:student.id,version:student.credentialVersion},deviceId}:null};
  const resolvePrincipal=async request=>{const t=getToken(request),p=t&&await accounts.resolve(t);return p?{role:'student',studentId:p.id,version:p.version}:null};
  return {accounts,resolveSnapshot,resolvePrincipal};
@@ -62,5 +62,5 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
  const {createAccountRequestResolver}=await import('./account-request-context.mjs');
  const resolveAccountMutation=createAccountRequestResolver(accountRequestContext??{});
  const requestMutation=createAccountRequestMutation({storage,resolveAccountMutation});
- return createAuthCore({...options,store:storage,requestMutation});
+ return createAuthCore({...options,store:storage,requestMutation,deriveSessionToken:resolveAccountMutation.sessionToken});
  }
