@@ -15,7 +15,7 @@ export function OperationalPanel({client,module,revision,busy,onBusy,onRefresh,r
  const recoverable=pending.state==='pending'&&pending.operation!=='admin/command';
  useEffect(()=>{const abort=new AbortController();setView(null);setSelection(null);setLoading(!!module);if(module)void client.read(module,abort.signal).then(r=>{if(abort.signal.aborted)return;if(r.ok)setView({client,revision,data:r.value});else setMessage(errors[r.code]??errors.UNAVAILABLE);}).catch(()=>{if(!abort.signal.aborted)setMessage(errors.UNAVAILABLE);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[client,module,revision]);
  const begin=(offer:Offer)=>{setMessage('');setSelection(offer);setReason('');setConfirmed(false);setDate('');setPrice('');setDocumentId('');setTitle('');setBody('');};
- const current=view?.client===client&&view.revision===revision&&view.data.module===module?view.data:null;
+ const current=view!==null&&view.client===client&&view.revision===revision&&view.data.module===module?view.data:null;
  const run=async(fn:()=>Promise<void>)=>{if(busy||running.current)return;running.current=true;onBusy(true);try{await fn();}catch{setMessage(errors.UNAVAILABLE);}finally{running.current=false;onBusy(false);}};
  const submit=()=>run(async()=>{if(!selection||!current||selection.module!==current.module||selection.version!==current.version||blocked)return;const o=selection;let fields:Record<string,unknown>={};if(o.action==='draft'){
   if(o.module==='memberships')fields={endAtExclusive:parseMalaysiaMinute(date)};
