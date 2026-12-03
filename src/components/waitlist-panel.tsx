@@ -1,0 +1,26 @@
+import {useEffect,useRef,useState} from "react";
+import type {WaitlistAction,WaitlistCommand,WaitlistSnapshot} from "@/lib/parent-onboarding.mjs";
+const time=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",hour:"numeric",minute:"2-digit"});
+const uncertain=new Set(["AUTH_UNAVAILABLE","SCHEDULING_UNAVAILABLE","BOOKING_BUSY","COMMIT_UNCONFIRMED","NOT_AUTHORIZED"]);
+export function WaitlistPanel({action,target,clearTarget,refreshVersion,disabled,onChanged}:{action:WaitlistAction;target:{day:string;hour:number}|null;clearTarget:()=>void;refreshVersion:number;disabled?:boolean;onChanged:()=>void}){
+ const [data,setData]=useState<WaitlistSnapshot|null>(null),[pending,setPending]=useState<WaitlistCommand|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(false);
+ const lock=useRef(false),generation=useRef(0),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;};},[]);
+ async function load(){if(lock.current)return;const g=++generation.current;try{const r=await action();if(!alive.current||g!==generation.current)return;if(!r.ok||!r.waitlist){setData(null);setError(true);return;}setData(r.waitlist);setError(false);}catch{if(alive.current&&g===generation.current){setData(null);setError(true);}}}
+ useEffect(()=>{void load();const t=window.setInterval(()=>{if(document.visibilityState==="visible")void load();},30000);return()=>{window.clearInterval(t);generation.current++;};},[action,refreshVersion]);
+ async function execute(cmd:WaitlistCommand){
+  if(lock.current||disabled)return;
+  lock.current=true;generation.current++;setBusy(true);setPending(cmd);setMessage("");
+  try{const r=await action(cmd);if(!alive.current)return;
+   if(r.ok&&r.waitlist){setData(r.waitlist);setError(false);setPending(null);clearTarget();setMessage(r.status==="ACCEPTED"?"Offer accepted. Your reservation is saved.":r.status==="DECLINED"?"Waiting list entry withdrawn.":r.status==="JOINED"?"Joined the waiting list.":r.status==="ALREADY_JOINED"?"You are already on this waiting list.":"Request confirmed by Wix.");onChanged();return;}
+   if(!uncertain.has(r.status)){setPending(null);clearTarget();onChanged();}
+   setMessage(r.status==="OFFER_CLOSED"?"This offer has expired or is no longer available.":r.status==="SLOT_AVAILABLE"?"A place is available. Refresh and book directly.":r.status==="MEMBERSHIP_REQUIRED"?"Active membership covering the session is required.":r.status==="OVERLAPPING_BOOKING"?"An overlapping reservation already exists.":uncertain.has(r.status)?"Request unconfirmed. Retry the same request.":"Waiting list request could not be completed.");
+  }catch{if(alive.current)setMessage("Request unconfirmed. Retry the same request.");}
+  finally{lock.current=false;if(alive.current)setBusy(false);}
+ }
+ const entries=data?.entries.filter(w=>w.status==="queued"||w.status==="offered")??[];
+ return <section className="mt-4 space-y-3 border-t border-sky-100 pt-4" aria-label="Waiting list"><div className="flex items-center justify-between"><h3 className="font-bold">Robotics waiting list</h3><button type="button" disabled={busy} onClick={()=>void load()} className="text-xs font-bold text-sky-700">Refresh</button></div><p className="text-xs text-slate-600">First come, first served. Offered places are held for up to 30 minutes, or until the session begins. Expired offers have no penalty.</p>
+ {target&&!pending&&<div className="rounded-xl bg-sky-50 p-3 text-sm"><p>Join waiting list for {target.day} · {time.format(Date.parse(target.day+"T00:00:00+08:00")+target.hour*3600000)} MYT?</p><button type="button" disabled={busy||disabled} onClick={()=>void execute({action:"parent-waitlist-join",...target,requestId:crypto.randomUUID()})} className="mt-2 font-bold text-sky-700">Confirm join</button><button type="button" onClick={clearTarget} className="ml-4 text-slate-600">Back</button></div>}
+ {error?<p role="alert" className="text-sm">Waiting list unavailable. Refresh to try again.</p>:!data?<p role="status" className="text-sm">Checking waiting list…</p>:entries.length===0?<p className="text-sm text-slate-600">No active waiting list entries.</p>:entries.map(w=><article key={w.id} className="space-y-2 rounded-xl border border-sky-100 p-3 text-sm"><strong>{w.day} · {time.format(w.startAt)} – {time.format(w.endAt)} MYT</strong><p>{w.status==="offered"&&w.expiresAt!==null&&w.expiresAt>data.serverNow?"Place offered · accept by "+time.format(w.expiresAt)+" MYT":w.status==="offered"?"Offer expired — refresh":"Waiting for a place"}</p>{w.status==="offered"&&w.expiresAt!==null&&w.expiresAt>data.serverNow&&<button type="button" disabled={busy||disabled||!!pending} onClick={()=>void execute({action:"parent-waitlist-accept",offerId:w.id})} className="font-bold text-emerald-700">Accept place</button>}<button type="button" disabled={busy||disabled||!!pending} onClick={()=>void execute({action:"parent-waitlist-decline",offerId:w.id})} className="ml-3 font-bold text-rose-700">Leave waiting list</button></article>)}
+ {pending&&<button type="button" disabled={busy||disabled} onClick={()=>void execute(pending)} className="font-bold text-sky-700">{busy?"Confirming…":"Retry same request"}</button>}{message&&<p role="status" className="text-sm">{message}</p>}</section>;
+}

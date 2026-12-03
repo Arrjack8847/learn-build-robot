@@ -147,7 +147,29 @@ export function createParentConsentSession(request=fetch){
   if(!["BOOKING_RESCHEDULED","ALREADY_COMMITTED"].includes(r.status)||Object.keys(r).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)||b.bookingId===bookingId||b.day!==day||b.startAt!==start||b.endAt!==start+3600000||b.activity!=="robotics"||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,booking:b};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking};
+ async function waitlist(command={action:"parent-waitlist-view"}){
+  if(!token)return fail("NOT_AUTHORIZED");
+  const a=command?.action,validId=x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(x);
+  if(a==="parent-waitlist-view"?Object.keys(command).length!==1:a==="parent-waitlist-join"?Object.keys(command).length!==4||typeof command.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(command.day)||![10,11,13,14,15,16,17,19,20,21].includes(command.hour)||!validId(command.requestId):!["parent-waitlist-accept","parent-waitlist-decline"].includes(a)||Object.keys(command).length!==2||!validId(command.offerId))return fail("INVALID_INPUT");
+  const started=generation,bearer=token,r=await call(command,bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(!["WAITLIST_READY","JOINED","ALREADY_JOINED","ALREADY_COMMITTED","ACCEPTED","DECLINED"].includes(r.status)||Object.keys(r).length!==3||!validWaitlist(r.waitlist))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,waitlist:r.waitlist};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
+
+export function validWaitlist(v){
+ if(!v||Object.keys(v).length!==2||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!Array.isArray(v.entries)||v.entries.length>100)return false;
+ const ids=new Set();
+ return v.entries.every(w=>{
+  if(!w||Object.keys(w).length!==6||typeof w.id!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(w.id)||ids.has(w.id)||typeof w.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(w.day)||!Number.isSafeInteger(w.startAt)||w.startAt<=0||w.endAt!==w.startAt+3600000||w.endAt>=8640000000000000||!["queued","offered","accepted","declined","expired","ineligible"].includes(w.status))return false;
+  if(w.expiresAt!==null&&(!Number.isSafeInteger(w.expiresAt)||w.expiresAt<=0||w.expiresAt>w.startAt))return false;
+  if(w.status==="offered"&&(w.expiresAt===null||w.expiresAt>v.serverNow+1800000))return false;
+  const t=new Date(w.startAt+28800000);if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==w.day||t.getUTCMinutes()||t.getUTCSeconds()||t.getUTCMilliseconds()||![10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours()))return false;
+  ids.add(w.id);return true;
+ });
+}
