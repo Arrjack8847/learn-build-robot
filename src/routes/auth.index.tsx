@@ -1,3 +1,4 @@
+import { normalizeAuthSearch } from "../lib/student-auth-route.mjs";
 import { StudentNicknameLogin } from "../components/student-nickname-login";
 import { StudentRegistration } from "../components/student-registration";
 import { StudentSignIn } from "../components/student-sign-in";
@@ -5,7 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { beginWixLogin, getWixMemberToken, logoutWix, wixConfigured } from "@/lib/wix-auth";
 
-export const Route = createFileRoute("/auth/")({validateSearch:(search:Record<string,unknown>)=>({legacy:search["legacy"]==="1"?"1":undefined,register:search["register"]==="1"?"1":undefined,parent:search["parent"]==="1"?"1":undefined}),component:Entry});
+export const Route = createFileRoute("/auth/")({validateSearch:normalizeAuthSearch,component:Entry});
 declare const __J12345_STUDENT_PREVIEW__:boolean;
 function Entry(){const search=Route.useSearch();if(search.register==="1")return <StudentRegistration/>;if(search.parent==="1")return <StudentSignIn/>;return !__J12345_STUDENT_PREVIEW__&&search.legacy==="1"?<StudentAccount/>:<StudentNicknameLogin/>;}
 
