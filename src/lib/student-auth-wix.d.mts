@@ -1,10 +1,11 @@
+import type {XP} from "./experience-points.mjs";
 import type {Recommendations} from "./learning-recommendations.mjs";
 import type {Performance} from "./performance-analytics.mjs";
 import type {PracticalAttempt} from "./practical-assessment.mjs";
 import type {FinalAttempt} from "./final-assessment.mjs";
 import type {ProjectAccessTarget} from "./project-access.mjs";
 import type {LevelProgress} from "./level-progression.mjs";
-export type Reply={recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -59,3 +60,5 @@ export function captureNicknamePractical(options:{storage:Storage;request?:typeo
 export function captureNicknamePerformance(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
 export function captureNicknameRecommendations(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export function captureNicknameXP(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
