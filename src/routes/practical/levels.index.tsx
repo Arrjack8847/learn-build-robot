@@ -1,3 +1,5 @@
+import {useLevelProgress} from "@/lib/use-level-progress";
+import {m1ProgressEnabled} from "@/lib/m1-progress";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft,Lock,UserRound } from "lucide-react";
 import { getLevelTotals } from "@/data/advancedSyllabus";
@@ -33,6 +35,7 @@ function LevelArtwork({ art, level }: { art: string; level: number }) {
 
 const privatePreview=import.meta.env["VITE_J5_PRIVATE_UI"]==="true";
 function SyllabusLevelsPage() {
+  const {value:progression}=useLevelProgress(m1ProgressEnabled);
   return (
     <main className="relative isolate flex h-[100svh] min-h-0 flex-col overflow-hidden bg-[#f4fbff] text-[#20395c]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,#e3f4ff_0%,#f6fbff_62%,#eaf7ef_100%)]" />
@@ -64,6 +67,7 @@ function SyllabusLevelsPage() {
         <ul aria-label="Choose your syllabus level" className={"mx-auto my-auto grid min-h-0 w-full max-w-[900px] flex-1 grid-cols-2 grid-rows-3 gap-[clamp(7px,1.2svh,16px)] py-[clamp(7px,1.2svh,14px)] "+(privatePreview?"landscape:grid-cols-3 landscape:grid-rows-2":"md:landscape:grid-cols-3 md:landscape:grid-rows-2")}>
           {levels.map((level) => {
             const totals = level.number === 1 ? { categories: 14, entries: 59 } : getLevelTotals(level.number);
+            const academic=progression?.levels[level.number-1];
             const card = (
               <div className="group flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-[clamp(16px,2.6vw,28px)] border border-white/90 px-2 py-[clamp(5px,1svh,12px)] text-center shadow-[0_7px_22px_rgba(54,107,143,.12)] transition-transform duration-200 hover:-translate-y-1 motion-reduce:transform-none" style={{ backgroundColor: level.color }}>
                 <div className="flex min-h-0 w-full flex-1 items-center justify-center">
@@ -73,6 +77,7 @@ function SyllabusLevelsPage() {
                   <span className="text-[clamp(14px,2.15svh,22px)] font-black leading-tight" style={{ color: level.ink }}>Level {level.number}</span>
                   <span className="text-[clamp(10px,1.5svh,14px)] font-semibold leading-tight text-[#48637b]">{level.name}</span>
                   <span className="text-[clamp(9px,1.25svh,12px)] leading-tight text-[#5e7488]">{totals.categories} categories · {totals.entries} projects</span>
+                  {m1ProgressEnabled&&<span className="text-[10px] font-bold text-slate-700">{academic?academic.courseworkPercent+"% coursework · "+academic.status.replaceAll("-"," "):"Checking level progress"}</span>}
                 </div>
               </div>
             );
