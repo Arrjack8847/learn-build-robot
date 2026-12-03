@@ -9,8 +9,48 @@
       "feat/nizar-scheduling-20261127": false,
       "integration/j12345-n12345-20261127": false,
       "integration/main-combined-20261130": false,
-      "integration/v2-phase2-consolidated": false
+      "integration/v2-phase2-consolidated": false,
+      "integration/v2-protected-cloud-review": false
     }
   },
-  "buildCommand": "node scripts/v2/build-phase2-preview.mjs"
+  "buildCommand": "node --test scripts/v2/protected-cloud-review-policy.test.mjs && npx vite build --config scripts/v2/protected-cloud-review-vite.config.mjs --mode v2-protected-cloud-review",
+  "framework": "vite",
+  "outputDirectory": "dist/cloud-review",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/v2/:path*",
+      "destination": "/api/review-hold"
+    },
+    {
+      "source": "/v2/student",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/v2/parent",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/v2/admin",
+      "destination": "/index.html"
+    }
+  ]
 }
