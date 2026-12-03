@@ -6,6 +6,7 @@ import type {createParentConsentSession} from "@/lib/parent-onboarding.mjs";
 type Result=Awaited<ReturnType<ReturnType<typeof createParentConsentSession>["renewal"]>>;
 const date=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
 export function ParentMembershipRenewal({session,enrolled}:{session:ReturnType<typeof createParentConsentSession>;enrolled:boolean}){
+ const [paymentRefresh,setPaymentRefresh]=useState(0);
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false);
  const openHistory=useCallback(()=>session.history,[session]);
  const openAvailability=useCallback(()=>session.availability,[session]);
@@ -15,7 +16,7 @@ export function ParentMembershipRenewal({session,enrolled}:{session:ReturnType<t
  async function run(action:"status"|"create"|"verify"){
   if(locked.current||action==="create"&&(!accepted||!result?.expiresAt||!["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(result.status)))return;
   locked.current=true;const g=++generation.current;setBusy(true);
-  try{const r=await session.renewal(action,action==="create"?result?.expiresAt:undefined);if(g===generation.current){setResult(r);if(action==="create")setAccepted(false);}}finally{if(g===generation.current){locked.current=false;setBusy(false);}}
+  try{const r=await session.renewal(action,action==="create"?result?.expiresAt:undefined);if(g===generation.current){setResult(r);if(action==="verify")setPaymentRefresh(n=>n+1);if(action==="create")setAccepted(false);}}finally{if(g===generation.current){locked.current=false;setBusy(false);}}
  }
  useEffect(()=>{void run("status");return()=>{generation.current++;locked.current=false;};},[session,enrolled]);
  if(result?.status==="MEMBERSHIP_NOT_ENROLLED"||!result)return null;
@@ -25,5 +26,5 @@ export function ParentMembershipRenewal({session,enrolled}:{session:ReturnType<t
  {result.ok&&["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(result.status)&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>I accept this RM360 sandbox renewal.</label><button type="button" disabled={!accepted||busy} onClick={()=>void run("create")} className="w-full rounded-xl bg-sky-600 p-3 text-sm font-bold text-white disabled:opacity-40">Create renewal checkout</button></>}
  {result.ok&&result.status==="RENEWAL_PENDING"&&result.checkoutUrl&&<><p role="status" className="text-sm">Renewal payment pending. Membership has not been extended.</p><a href={result.checkoutUrl} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-sky-600 p-3 text-center text-sm font-bold text-white">Open HitPay sandbox checkout</a></>}
  {!result.ok&&<p role="alert" className="text-sm text-rose-700">{result.status==="RENEWAL_REFRESH_REQUIRED"?"Membership changed. Refresh before creating another checkout.":result.status==="RECONCILIATION_REQUIRED"?"Checkout needs reconciliation. Do not create a duplicate payment.":result.status==="PAYMENT_NOT_COMPLETED"?"Payment not completed. Contact staff if the checkout expired.":"Renewal could not be confirmed. Check again or contact staff."}</p>}
- <button type="button" disabled={busy} onClick={()=>void run("verify")} className="w-full text-sm font-bold text-sky-700 disabled:opacity-40">{busy?"Checking…":"Check renewal payment status"}</button>{result.expiresAt!==undefined&&<><MembershipHistoryPanel key={result.expiresAt} openReader={openHistory}/><BookingAvailabilityPanel key={"booking-"+result.expiresAt} openReader={openAvailability} book={session.book} openUpcomingReader={openUpcoming} cancelBooking={session.cancelBooking} rescheduleBooking={session.rescheduleBooking} waitlist={session.waitlist} openBookingHistory={openBookingHistory}/></>}</section>;
+ <button type="button" disabled={busy} onClick={()=>void run("verify")} className="w-full text-sm font-bold text-sky-700 disabled:opacity-40">{busy?"Checking…":"Check renewal payment status"}</button>{result.expiresAt!==undefined&&<><MembershipHistoryPanel key={result.expiresAt} openReader={openHistory} refreshVersion={paymentRefresh}/><BookingAvailabilityPanel key={"booking-"+result.expiresAt} openReader={openAvailability} book={session.book} openUpcomingReader={openUpcoming} cancelBooking={session.cancelBooking} rescheduleBooking={session.rescheduleBooking} waitlist={session.waitlist} openBookingHistory={openBookingHistory}/></>}</section>;
 }

@@ -1,0 +1,6 @@
+import type {PaymentConfirmation} from "@/lib/payment-confirmations.mjs";
+import {CheckCircle2} from "lucide-react";
+const date=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"});
+export function PaymentConfirmationCard({payment}:{payment:PaymentConfirmation}){
+ return <article aria-label="Verified sandbox payment confirmation" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm"><h4 className="flex items-center gap-2 font-bold text-emerald-900"><CheckCircle2 className="h-5 w-5 shrink-0"/>Sandbox payment confirmed</h4><div className="flex flex-wrap justify-between gap-2"><span>{payment.kind==="initial"?"Initial Robotics membership":"Robotics membership renewal"}</span><strong>RM{(payment.amountMinor/100).toFixed(2)}</strong></div><p>{payment.kind==="initial"?"Membership activated":"Renewal verified"}: {date.format(payment.recordedAt)} MYT</p><p>Applied period: {date.format(payment.startsAt)} – {date.format(payment.expiresAt)} MYT</p><p className="text-xs text-slate-600">Historical Wix sandbox evidence. Not a live refund check, official receipt or real-money payment.</p></article>;
+}
