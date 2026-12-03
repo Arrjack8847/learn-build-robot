@@ -65,3 +65,18 @@ test("R4 Explore Levels uses canonical login href without required typed query p
  const home=readFileSync(new URL("../src/routes/index.tsx",import.meta.url),"utf8");
  assert.equal((home.match(/<a href="\/auth\/">\s*Explore Levels/g)||[]).length,2);
 });
+
+test("R5 dashboard payment controls require separate verified email and account confirmation",()=>{
+ const dashboard=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8");
+ const controls=readFileSync(new URL("../src/components/account-payment-controls.tsx",import.meta.url),"utf8");
+ assert.ok(dashboard.includes('<AccountPaymentControls key={cloudProgress.student.id}/>'));
+ assert.ok(dashboard.includes('openReader={openMembershipHistoryReader}'));
+ assert.ok(controls.includes("session.verify(email,code)"));
+ assert.ok(controls.includes("session.consent(true,notice)"));
+ assert.ok(controls.includes("session.pinRecovery()"));
+ assert.ok(controls.includes('onClick={()=>setStage("ready")}'));
+ assert.ok(controls.includes('stage==="ready"&&'));
+ assert.ok(controls.includes('showBooking={false}'));
+ assert.ok(controls.includes("void session.logout()"));
+ assert.ok(!controls.includes("session.checkout("));
+});
