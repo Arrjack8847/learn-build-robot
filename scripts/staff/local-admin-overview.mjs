@@ -44,7 +44,7 @@ export function localAdminOverviewPlugin(_legacyKey,request=fetch){
   server.middlewares.use(async(req,res,next)=>{
    if(req.url?.split("?")[0]!==PATH)return next();
    const send=(status,body)=>{res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");res.end(JSON.stringify(body));};
-   if(!localAdminRequestAllowed(req,server.config.server.host,true))return send(403,{ok:false,status:"ADMIN_ACCESS_REQUIRED"});
+   if(!localAdminRequestAllowed(req,server.config.server.host,true))return send(403,{ok:false,status:"ADMIN_LOCAL_REQUEST_REFUSED"});
 
    try{
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]??""))return send(400,{ok:false,status:"INVALID_INPUT"});
@@ -60,7 +60,10 @@ export function localAdminOverviewPlugin(_legacyKey,request=fetch){
      const r=await request(URL,{method:"POST",headers:{"Content-Type":"application/json",...(logout?{"x-bsr-admin-session":token}:{})},body:JSON.stringify(input),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
      const data=await r.json();
      if(logout){cookie("",0);return r.ok&&data?.ok===true&&data.status==="ADMIN_SIGNED_OUT"?send(200,{ok:true,status:"ADMIN_SIGNED_OUT"}):send(503,{ok:false,status:"ADMIN_LOGOUT_UNCONFIRMED"});}
-     if(!r.ok){return send(r.status===429?429:r.status===403?403:503,{ok:false,status:r.status===429?"ADMIN_LOGIN_LIMIT":r.status===403?"ADMIN_ACCESS_REQUIRED":"ADMIN_OVERVIEW_UNAVAILABLE"});}
+     if(!r.ok){
+      const status=r.status===429&&data?.status==="ADMIN_LOGIN_LIMIT"?"ADMIN_LOGIN_LIMIT":r.status===403&&data?.status==="ADMIN_CREDENTIALS_INVALID"?"ADMIN_CREDENTIALS_INVALID":r.status===403?"ADMIN_ACCESS_REQUIRED":r.status===503&&["ADMIN_CONFIG_REQUIRED","ADMIN_STORAGE_UNAVAILABLE","ADMIN_SESSION_UNCONFIRMED","ADMIN_AUTH_RUNTIME_UNAVAILABLE"].includes(data?.status)?data.status:"ADMIN_OVERVIEW_UNAVAILABLE";
+      return send(r.status===429?429:r.status===403?403:503,{ok:false,status});
+     }
      if(data?.ok!==true||data.status!=="ADMIN_SIGNED_IN"||Object.keys(data).length!==3||!/^[A-Za-z0-9_-]{43}$/.test(data.token))throw Error("INVALID_ADMIN_SESSION");
      cookie(data.token,14400);return send(200,{ok:true,status:"ADMIN_SIGNED_IN"});
     }
