@@ -1,0 +1,6 @@
+export type HistoryCounts={records:number;attended:number;noShow:number;excused:number;cancelled:number;unresolved:number;learningStarted:number};
+export type PlanningCounts={sessions:number;seats:number;booked:number;held:number;reserved:number;staffed:number;kitAllocations:number;computerAllocations:number;workstationAllocations:number};
+export type CentreAnalytics={policy:"centre-operational-analytics-v1";timeZone:"Asia/Kuala_Lumpur";observedAt:number;days:7|30;history:({day:string}&HistoryCounts)[];totals:HistoryCounts;attendanceRate:number|null;future:({day:string}&PlanningCounts)[];planning:PlanningCounts;bookingFillRate:number|null;reservedFillRate:number|null;staffCoverage:number|null;queued:number;activeOffers:number;instructors:{name:string;role:"lead"|"assistant";active:boolean;assignedHours:number}[];equipment:{kind:"robotics-kit"|"computer"|"workstation";available:number;maintenance:number;retired:number;allocatedHours:number}[]};
+export function validCentreAnalyticsCommand(c:unknown):boolean;
+export function validCentreAnalyticsResponse(c:unknown,r:unknown):boolean;
+export function centreAnalytics(days:7|30,request?:typeof fetch,signal?:AbortSignal):Promise<{ok:true;status:"CENTRE_ANALYTICS";analytics:CentreAnalytics}|{ok:false;status:string}>;
