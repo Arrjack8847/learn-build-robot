@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {createParentClient} from "./parent-client.mjs";
-import {CanonicalRegistration} from "./CanonicalRegistration";
+import {CanonicalRegistration,type RegistrationBindings} from "./CanonicalRegistration";
 import {CanonicalParentRecovery} from "./CanonicalParentEntry";
 import {accountError} from "./account-ui.mjs";
 
@@ -9,7 +9,7 @@ type Context={attemptId:string;consentVersion:string;consentNotice:string;recove
 const field="mt-1 min-h-12 w-full rounded-xl border border-sky-200 bg-white px-3 text-slate-900";
 const button="min-h-12 rounded-xl bg-sky-700 px-4 py-2 font-bold text-white disabled:opacity-40";
 /** The protected QA entry injects its transport. Public routes always use verified mode. */
-export function ParentAccount({qaTransport}:{qaTransport?:typeof fetch}){
+export function ParentAccount({qaTransport,reviewCheckoutBindings}:{qaTransport?:typeof fetch;reviewCheckoutBindings?:RegistrationBindings}){
  const mode=qaTransport?"isolated-fixture":"verified";
  const [client]=useState(()=>createParentClient(qaTransport,mode));
  const [stage,setStage]=useState<"loading"|"email"|"otp"|"family">("loading");
@@ -35,7 +35,7 @@ export function ParentAccount({qaTransport}:{qaTransport?:typeof fetch}){
   {stage==="family"&&<>
    <section><h2 className="text-lg font-bold">Your students</h2>{students.length?<><label className="block font-semibold">Select student<select className={field} value={selected} onChange={e=>setSelected(e.target.value)}>{students.map(s=><option key={s.studentId} value={s.studentId}>{s.displayNickname}</option>)}</select></label>{chosen&&<p className="mt-2">{chosen.displayNickname} · Registration {chosen.registrationStatus}</p>}</>:<p role="status">The authorized family roster is unavailable until consent and registration are confirmed.</p>}</section>
    {context&&!consented&&<section className="space-y-3 rounded-xl border p-4"><h2 className="font-bold">Parent consent</h2><p className="whitespace-pre-wrap">{context.consentNotice}</p><p>Notice version: {context.consentVersion}.</p><label className="flex gap-2"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I accept the parent consent notice shown above.</label><button className={button} disabled={!accepted||busy} onClick={()=>void run(async signal=>{await client.consent({attemptId:context.attemptId,consentVersion:context.consentVersion,accepted:true},signal);setConsented(true);await refresh(signal);})}>Record consent</button></section>}
-   {context&&consented&&<CanonicalRegistration attemptId={context.attemptId} consentVersion={context.consentVersion} bindings={{isAllowedCheckoutUrl:(value:string)=>{if(!qaTransport)return false;try{const url=new URL(value);return url.origin==="https://sandbox.hit-pay.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/qa\/[0-9a-f-]{36}$/.test(url.pathname);}catch{return false;}},openCheckout:async()=>{if(!qaTransport)throw Error("POLICY_PENDING");/* Fictional QA signs and reconciles the event locally; no external navigation. */}}} {...(qaTransport?{qaTransport}:{})}/>}
+   {context&&consented&&<CanonicalRegistration attemptId={context.attemptId} consentVersion={context.consentVersion} bindings={!qaTransport&&reviewCheckoutBindings?reviewCheckoutBindings:{isAllowedCheckoutUrl:(value:string)=>{if(!qaTransport)return false;try{const url=new URL(value);return url.origin==="https://sandbox.hit-pay.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/qa\/[0-9a-f-]{36}$/.test(url.pathname);}catch{return false;}},openCheckout:async()=>{if(!qaTransport)throw Error("POLICY_PENDING");/* Fictional QA signs and reconciles the event locally; no external navigation. */}}} {...(qaTransport?{qaTransport}:{})}/>}
    {context?.recoveryProofId&&<CanonicalParentRecovery proofId={context.recoveryProofId} {...(qaTransport?{qaTransport}:{})}/>}
    <button className="text-sm font-bold text-sky-700 underline" disabled={busy} onClick={()=>void run(refresh)}>Refresh parent status</button>
    <button className="ml-4 text-sm font-bold text-sky-700 underline" disabled={busy} onClick={()=>void run(async signal=>{await client.logout(signal);setContext(null);setConsented(false);setStudents([]);setStage("email");})}>Sign out</button>
