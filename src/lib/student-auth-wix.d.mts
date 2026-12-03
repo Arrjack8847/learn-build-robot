@@ -1,4 +1,4 @@
-export type Reply={ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -18,3 +18,6 @@ export function captureNicknameCourseSelector(options:{storage:Storage;request?:
 export type QuizQuestionView={id:string;topic:string;prompt:string;choices:[string,string,string,string];hint:string;learningSlide:number;diagram?:"large-to-small"|"small-to-large"};
 export type QuizResultView={correctCount:number;total:5;passed:boolean;review:(QuizQuestionView&{selectedIndex:number;correctIndex:number;explanation:string})[]};
 export function captureNicknameQuiz(options:{storage:Storage;request?:typeof fetch;url?:string}):{start:(projectId:string,attemptId:string)=>Promise<Reply>;submit:(projectId:string,attemptId:string,answers:Record<string,number>)=>Promise<Reply>}|null;
+
+export type MembershipSnapshot={status:"active"|"expired"|"not_enrolled";course:"robot";environment:"sandbox";activatedAt:number|null;expiresAt:number|null;remainingDays:number;observedAt:number};
+export function captureNicknameMembershipReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
