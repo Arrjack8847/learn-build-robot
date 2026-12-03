@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareWixInvocation} from './prepare-wix-invocation.mjs';
+import {verifyNativeBusinessInvocation} from './native-business-invocation.mjs';
+import {branch} from './protected-cloud-review-policy.mjs';
+const key=Array.from({length:32},(_,i)=>i.toString(16).padStart(2,'0')).join('');
+const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,VERCEL_URL:'review.example.vercel.app',V2_REVIEW_BRIDGE_KEY:key,V2_WIX_RELEASE_REVISION:'a'.repeat(40)};
+const headers={host:env.VERCEL_URL,origin:'https://'+env.VERCEL_URL,'sec-fetch-site':'same-origin'};
+const now=1796280000000,args={env,headers,now,method:'POST',operation:'booking/create',requestId:'durable_1',payload:{body:{slotId:'fixture'}}};
+test('preparation binds exact deployment and preserves supplied request ID; no network operation',()=>{const envelope=prepareWixInvocation(args);assert.equal(envelope.requestId,'durable_1');assert.equal(verifyNativeBusinessInvocation({key,envelope,origin:headers.origin,revision:env.V2_WIX_RELEASE_REVISION,now}),true)});
+test('foreign origin, production, missing id and revision fail closed',()=>{for(const change of [{headers:{...headers,origin:'https://foreign.invalid'}},{env:{...env,VERCEL_ENV:'production'}},{requestId:undefined},{env:{...env,V2_WIX_RELEASE_REVISION:undefined}}])assert.throws(()=>prepareWixInvocation({...args,...change}))});
