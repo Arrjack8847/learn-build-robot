@@ -136,7 +136,8 @@ const initializeAcademic=({studentId:id})=>id===studentId?{ledger:createLearning
 const resolvePeriod=async({paidAt})=>Number.isSafeInteger(paidAt)&&paidAt>0?{startAt:paidAt,endAtExclusive:paidAt+86400000}:null;
 // Unapproved course paths and document metadata remain unavailable.
 const learningOptions={resolveCoursePath:()=>null,lookupWixDocument:()=>null,draftCheckpointApproved:false};
-const sharedOptions={httpOptions:{parentCrypto,parentPolicy,payment:{signatures,checkout,lookupSettlement,deliverFixtureEvent},notification,studentPolicy:{initializeAcademic,resolvePeriod,resolveAdmin:async()=>null,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000}}},learningOptions,centreOptions:{timerPolicy:'student-start',allowAdjustment:()=>true}};
+const registrationPolicy={approveAction:({action,proof,attempt,now})=>['begin','checkout/open','checkout/recover','checkout/reconcile','complete'].includes(action)&&proof?.attemptId===attemptId&&proof.parentId===parentId&&proof.studentId===studentId&&proof.consentVersion==='qa-consent-v1'&&proof.verified===true&&proof.expiresAt>now&&(!attempt||attempt.id===attemptId&&attempt.parentId===parentId&&attempt.studentId===studentId&&attempt.consentVersion==='qa-consent-v1')};
+const sharedOptions={httpOptions:{parentCrypto,parentPolicy,registrationPolicy,payment:{signatures,checkout,lookupSettlement,deliverFixtureEvent},notification,studentPolicy:{initializeAcademic,resolvePeriod,resolveAdmin:async()=>null,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000}}},learningOptions,centreOptions:{timerPolicy:'student-start',allowAdjustment:()=>true}};
 const prepareFictionalAccounts=async accounts=>{
  const now=clock();proof.set(attemptId,{attemptId,studentId,parentId,consentVersion:'qa-consent-v1',verified:true,expiresAt:now+300000});
  const began=await accounts.begin(attemptId,attemptId);if(!began.ok)throw Error('QA_REGISTRATION_FAILED');

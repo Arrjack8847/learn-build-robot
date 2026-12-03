@@ -28,7 +28,25 @@ export async function createLocalHttpBindings({scope,env,origin,store,clock=Date
  const effects=createProviderEffects({scope,store,clock,resolveParent:(request,state,now)=>parent.resolveParentSnapshot(parentCookie(request),state,now),checkout:payment.checkout,notifications:gate.notifications});
  const auth=await createLocalAuthRuntime({env,origin,store,clock,limits:studentPolicy.limits,resolvePeriod:studentPolicy.resolvePeriod,resolveAdmin:studentPolicy.resolveAdmin,initializeAcademic:studentPolicy.initializeAcademic,resolveParentProof:parent.resolveParentProof,resolveParentProofSnapshot:parent.resolveParentProofSnapshot,resolveRecoverySnapshot:parent.resolveRecoverySnapshot,observePayment,requireCheckoutReceipt:true,requireVerifiedPaymentEvent:true,resolveNotificationPolicy:notification.resolvePolicy});
  const handleParent=parent.createHandler({origin,accounts:auth.accounts});
- const handleRegistration=parent.createRegistrationHandler({origin,accounts:auth.accounts,effects,approveAction:registrationPolicy.approveAction,isAllowedCheckoutUrl:payment.checkout?.isAllowedCheckoutUrl});
+ const registration=parent.createRegistrationHandler({origin,accounts:auth.accounts,effects,approveAction:registrationPolicy.approveAction,isAllowedCheckoutUrl:payment.checkout?.isAllowedCheckoutUrl});
+ // Once a fictional checkout has been accepted, ingest its server-generated signed
+ // event before returning the version used by the next fenced reconciliation.
+ // The browser cannot submit evidence or authorize a settlement through this path.
+ const handleRegistration=async request=>{
+  const response=await registration(request);
+  if(response.status!==200||!['/api/v2/parent/registration/checkout/open','/api/v2/parent/registration/checkout/recover'].includes(new URL(request.url).pathname)||typeof payment.deliverFixtureEvent!=='function')return response;
+  try{
+   const body=await response.json(),snap=await store.read();
+   const rows=(snap.state.providerEffects??[]).filter(row=>row.key==='checkout:'+body.value.attemptId&&row.kind==='checkout'&&row.state==='accepted');
+   if(rows.length!==1||rows[0].receipt?.checkoutUrl!==body.value.checkoutUrl)throw Error('UNCONFIRMED_CHECKOUT');
+   const event=await payment.deliverFixtureEvent(rows[0].operationId,rows[0].receipt.providerRef);
+   if(!event)throw Error('UNCONFIRMED_EVENT');
+   const received=await inbox.receive(event.raw,event.signature);
+   if(received?.ok!==true)throw Error('UNCONFIRMED_EVENT');
+   const latest=await store.read();
+   return new Response(JSON.stringify({...body,version:latest.version,serverNow:clock()}),{status:200,headers:response.headers});
+  }catch{return new Response(JSON.stringify({ok:false,code:'RECONCILIATION_REQUIRED'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+ };
  const preferences=createStudentNotificationPreferences({store,auth,clock,resolvePolicy:notification.resolvePolicy});
  const handleNotificationPreferences=createStudentNotificationHttp({scope,origin,service:preferences,clock});
  const batch=notification.maxBatch===undefined?null:createNotificationBatchRunner({scope,store,clock,effects,authorizeTick:notification.authorizeTick,selectDue:gate.selectDue,maxBatch:notification.maxBatch});
