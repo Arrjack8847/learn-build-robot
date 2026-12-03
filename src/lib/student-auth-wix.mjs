@@ -1,7 +1,7 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
 export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
 const key="bsr.m1.student-session.v1";
-const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const actions=new Set(["register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -32,7 +32,8 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    if(!data.ok)return {ok:false,status:data.status};
    const current=load(storage);
    if(current.student!==previous.student||current.proof!==previous.proof)return invalid();
-   if(action==="verify"){
+   if(action==="register"){if(data.status!=="REGISTERED")return invalid();}
+   else if(action==="verify"){
     if(data.status!=="EMAIL_VERIFIED"||!token(data.proofToken))return invalid();
     save({proof:data.proofToken,student:""});
    }else if(action==="sign-in"){
