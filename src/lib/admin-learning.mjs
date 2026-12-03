@@ -1,0 +1,12 @@
+import {validAdminBookingCommand} from "./admin-bookings.mjs";
+const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(v=>Object.hasOwn(x,v));
+const id=x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(x);
+const time=x=>Number.isSafeInteger(x)&&x>0&&x<=8640000000000000;
+export function validAdminLearningCommand(c){return c?.action==="learning-sessions"?exact(c,["action","day","page"])&&validAdminBookingCommand({...c,action:"bookings",filter:"all"}):["authorize-learning","end-learning"].includes(c?.action)&&exact(c,["action","bookingId","revision"])&&id(c.bookingId)&&id(c.revision);}
+export function validAdminLearningResponse(c,x){
+ if(!validAdminLearningCommand(c)||x?.ok!==true)return false;
+ if(c.action!=="learning-sessions")return exact(x,["ok","status","bookingId"])&&x.bookingId===c.bookingId&&x.status===(c.action==="authorize-learning"?"LEARNING_AUTHORIZED":"LEARNING_ENDED");
+ if(!exact(x,["ok","status","day","page","total","observedAt","canManage","items"])||x.status!=="ADMIN_LEARNING"||x.day!==c.day||x.page!==c.page||!time(x.observedAt)||typeof x.canManage!=="boolean"||!Number.isSafeInteger(x.total)||x.total<0||x.total>1000||!Array.isArray(x.items)||x.items.length!==Math.min(10,Math.max(0,x.total-(c.page-1)*10)))return false;
+ return new Set(x.items.map(b=>b?.bookingId)).size===x.items.length&&x.items.every(b=>exact(b,["bookingId","revision","studentId","bookingEnd","canAuthorize","status","startedAt","endsAt"])&&id(b.bookingId)&&id(b.revision)&&typeof b.studentId==="string"&&/^qa-j2-[a-f0-9]{64}$/.test(b.studentId)&&time(b.bookingEnd)&&typeof b.canAuthorize==="boolean"&&["not-authorized","authorized","running","ended","expired"].includes(b.status)&&(b.startedAt===null?b.endsAt===null:time(b.startedAt)&&time(b.endsAt)&&b.endsAt>b.startedAt&&b.endsAt<=b.bookingEnd&&b.endsAt-b.startedAt<=3600000));
+}
+export async function adminLearning(c,request=fetch,signal){if(!validAdminLearningCommand(c))return {ok:false,status:"INVALID_INPUT"};try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(c),signal});const x=await r.json();return r.ok&&validAdminLearningResponse(c,x)?x:{ok:false,status:["ADMIN_ACCESS_REQUIRED","LEARNING_CHANGED","CHECKIN_REQUIRED","LEARNING_ALREADY_AUTHORIZED","LEARNING_NOT_AUTHORIZED","COMMIT_UNCONFIRMED"].includes(x?.status)?x.status:"LEARNING_UNAVAILABLE"};}catch{return {ok:false,status:"LEARNING_UNAVAILABLE"};}}
