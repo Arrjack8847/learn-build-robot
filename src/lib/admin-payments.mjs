@@ -5,7 +5,7 @@ export function validPaymentTransaction(t){
  if(t.status==="applied")return id(t.providerId)&&id(t.paymentId)&&stamp(t.startsAt)&&stamp(t.expiresAt)&&t.startsAt>=t.recordedAt&&t.expiresAt>t.startsAt;
  if(t.startsAt!==null||t.expiresAt!==null)return false;
  if(t.status==="verified-not-applied")return t.kind==="initial"&&id(t.providerId)&&id(t.paymentId);
- if(t.status==="closed-unpaid")return t.kind==="initial"&&id(t.providerId)&&t.paymentId===null;
+ if(t.status==="closed-unpaid")return id(t.providerId)&&t.paymentId===null;
  if(t.status==="checkout-pending")return id(t.providerId)&&t.paymentId===null;
  return t.status==="reconciliation-required"&&t.providerId===null&&t.paymentId===null;
 }
