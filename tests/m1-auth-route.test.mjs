@@ -30,3 +30,17 @@ test("unified local registration uses existing verified payment and consent cont
  assert.ok(page.includes('!student||enrolled||payment?.status!=="PAYMENT_VERIFIED"'));
  assert.ok(page.includes('href="/auth/" className={button}>Log in to your account'));
 });
+
+test("R3 confirmed nickname sessions open the local dashboard and preserve server verification",()=>{
+ const login=readFileSync(new URL("../src/components/student-nickname-login.tsx",import.meta.url),"utf8");
+ assert.ok(login.includes('if(import.meta.env.DEV&&student&&!busy)window.location.replace("/student/dashboard")'));
+ assert.ok(login.includes('if(r.ok&&r.student)setStudent(r.student)'));
+ assert.ok(login.includes('const state=await studentAuth("nickname-status");if(!state.ok||!state.student)throw Error'));
+ assert.ok(login.includes('studentAuth("nickname-login",{nickname:nickname.trim(),pin})'));
+});
+test("R3 dashboard logout uses existing revocation contract and reports failures",()=>{
+ const dashboard=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8").split("function M1Dashboard(){")[1];
+ assert.ok(dashboard.includes('const result=await studentAuth("nickname-logout");if(result.ok){window.location.replace("/auth/");return;}'));
+ assert.ok(dashboard.includes('setSignOutMessage(studentAuthError(result.status))'));
+ assert.ok(dashboard.includes('disabled={signingOut}'));
+});
