@@ -41,7 +41,7 @@ export type MembershipHistory={membership:MembershipSnapshot;entries:{kind:"init
 export function validMembershipHistory(value:unknown):value is MembershipHistory;
 export function captureNicknameMembershipHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export type BookingAvailability={operatingWeek?:number[][];timeZone:"Asia/Kuala_Lumpur";activity:"robotics";capacity:5;advanceDays:7;serverNow:number;membershipStatus:"active"|"expired"|"not_enrolled";days:{day:string;slots:{hour:number;startAt:number;endAt:number;remaining:number;withinMembership:boolean}[]}[]};
+export type BookingAvailability={capacityWeek?:number[][];operatingWeek?:number[][];timeZone:"Asia/Kuala_Lumpur";activity:"robotics";capacity:5;advanceDays:7;serverNow:number;membershipStatus:"active"|"expired"|"not_enrolled";days:{day:string;slots:{hour:number;startAt:number;endAt:number;remaining:number;withinMembership:boolean}[]}[]};
 export function validBookingAvailability(value:unknown):value is BookingAvailability;
 export function captureNicknameBookingAvailability(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
