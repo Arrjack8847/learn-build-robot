@@ -139,3 +139,19 @@ test("R8 recovery is accessible before login and from account settings without r
  assert.ok(recovery.includes('r.status==="PIN_RESET"'));
  assert.ok(recovery.includes('await studentAuth("nickname-logout");window.location.replace("/auth/")'));
 });
+
+test("R9 admin sections use validated URL navigation and require confirmed staff access",()=>{
+ const route=readFileSync(new URL("../src/routes/staff.admin.tsx",import.meta.url),"utf8");
+ const admin=route.split("function M1AdminOverview(){")[1];
+ for(const id of ["overview","students","memberships","bookings","attendance","checkins","progress","curriculum","centre-hours","centre-capacity","centre-closures","instructors","equipment","centre-analytics","transactions","deposit-review","activity","reports"])assert.ok(route.includes('key:"'+id+'"'),id);
+ assert.ok(route.includes("validateSearch:normalizeAdminSearch"));
+ assert.ok(route.includes('adminSections.find(item=>item.key===search["section"])?.key'));
+ assert.ok(admin.includes('Route.useSearch().section??"overview"'));
+ assert.ok(admin.includes('const authorized=status==="ready"&&data?.actor.role==="admin"'));
+ assert.ok(admin.includes('readLocalAdminOverview(fetch,controller.signal)'));
+ assert.ok(admin.includes('{authorized&&nav}'));
+ assert.ok(admin.includes('menu&&authorized&&'));
+ assert.ok(admin.indexOf('{!authorized?<section')<admin.indexOf('<AdminStudentDirectory'));
+ assert.ok(admin.includes('search={s.key==="overview"?{}:{section:s.key}}'));
+ for(const component of ["AdminStudentDirectory","AdminMembershipDirectory","AdminBookingDirectory","AdminAttendanceDirectory","AdminCheckinDirectory","AdminLearningDirectory","AdminCurriculumPanel","AdminCentreHoursPanel","AdminCentreCapacityPanel","AdminCentreClosuresPanel","AdminInstructorsPanel","AdminEquipmentPanel","AdminCentreAnalyticsPanel","AdminPaymentsPanel","AdminDepositReviewPanel","AdminActivityPanel","AdminReportsPanel"])assert.ok(admin.includes("<"+component),component);
+});
