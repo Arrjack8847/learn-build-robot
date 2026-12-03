@@ -1,3 +1,4 @@
+import {StudentLearningHistory} from "@/components/student-learning-history";
 import {m1ProgressEnabled,openCourseSelector} from "@/lib/m1-progress";
 import {useProgress} from "@/context/ProgressContext";
 import { createFileRoute } from "@tanstack/react-router";
@@ -108,10 +109,8 @@ function M1Dashboard(){
  {c.currentLessonId&&<p className="mt-4 text-sm">Last activity: <a className="font-bold text-sky-700 underline" href={"/projects/"+encodeURIComponent(c.currentLessonId)}>{label(c.currentLessonId)}</a></p>}
  {c.lastActivityAt&&<p className="mt-1 text-xs text-slate-500">Last saved: {new Date(c.lastActivityAt).toLocaleString()}</p>}
  
- <details className="mt-4"><summary className="font-bold">Completed lessons</summary><ul className="mt-2 space-y-1 text-sm">{c.completedLessonIds.map(id=><li key={id}>{label(id)}{c.completionTimes?.["learning:"+id]?` · ${new Date(c.completionTimes["learning:"+id]).toLocaleString()}`:""}</li>)}</ul></details>
- <details className="mt-4"><summary className="font-bold">Completed building activities (learner-reported)</summary><ul className="mt-2 space-y-1 text-sm">{c.completedProjectIds.map(id=><li key={id}>{label(id)}</li>)}</ul></details>
- <h3 className="mt-5 font-bold">Recent quiz results</h3>{!c.quizResults.length?<p className="mt-2 text-sm">No attempts saved.</p>:<ul className="mt-2 divide-y divide-sky-100">{[...c.quizResults].sort((a,b)=>b.submittedAt-a.submittedAt).slice(0,20).map(q=><li key={q.attemptId} className="flex justify-between gap-3 py-2 text-sm"><span>{label(q.projectId)}</span><span>{q.score}/5 · {q.status==="passed"?"Passed":q.status==="failed"?"Failed":q.status==="reported-pass"?"Reported pass":"Reported retry"}</span></li>)}</ul>}
- <p className="mt-3 text-xs text-slate-500">New quiz scores are graded by Wix. Historical reported scores and physical completion are not independently certified.</p></>}</section>)}
+ <StudentLearningHistory key={cloudProgress.student.id} course={c}/>
+ </>}</section>)}
  </>}
  </div></main>;
 }
