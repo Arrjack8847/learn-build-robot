@@ -171,7 +171,8 @@ function M1Dashboard(){
  <StudentLearningHistory key={cloudProgress.student.id} course={c}/>
  </>}</section>)}
  {section==="payments"&&<><section className={card}><h2 className="text-lg font-black">Membership payments</h2><MembershipHistoryPanel key={cloudProgress.student.id} openReader={openMembershipHistoryReader}/></section><AccountPaymentControls key={cloudProgress.student.id}/></>}
- {section==="settings"&&<section className={card}><h2 className="text-lg font-black">Your account</h2><p className="mt-2 text-sm text-slate-600">Signed in as {cloudProgress.student.name}. Sensitive account recovery requires verification of the registered email.</p><a href="/parent/sign-in" className="mt-4 inline-block rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">PIN recovery and account help</a><button type="button" disabled={signingOut} onClick={()=>void signOut()} className="mt-3 block rounded-xl border px-4 py-3 font-bold disabled:opacity-50">Sign out</button></section>}
+ {section==="settings"&&<section className={card}><h2 className="text-lg font-black">Your account</h2><p className="mt-2 text-sm text-slate-600">Signed in as {cloudProgress.student.name}. Sensitive account recovery requires verification of the registered email.</p><Link to="/student/dashboard" search={{section:"notifications"}} className="mt-4 inline-block rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">Notification preferences</Link><button type="button" disabled={signingOut} onClick={()=>void signOut()} className="mt-3 block rounded-xl border px-4 py-3 font-bold disabled:opacity-50">Sign out</button></section>}
+ {section==="settings"&&<AccountPaymentControls key={"recovery-"+cloudProgress.student.id} purpose="recovery"/>}
  </div></div>}
  </div></main>;
 }
