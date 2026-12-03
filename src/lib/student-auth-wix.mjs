@@ -1,5 +1,5 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
-export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=040b8efdac43398c4f43918c1e2bb5ce8ff278ba&branchId=main";
+export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
 const key="bsr.m1.student-session.v1";
 const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
@@ -7,7 +7,8 @@ const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
  const url=new URL(raw);
  if(url.origin!=="https://designerbestemread.wixstudio.com"||!["/my-site-1/_functions/bsrStudentAuth","/my-site-1/_functions-dev/bsrStudentAuth"].includes(url.pathname)||url.username||url.password||url.hash)throw Error("INVALID_ENDPOINT");
- if([...url.searchParams.keys()].some(k=>!["siteRevision","branchId"].includes(k))||url.searchParams.getAll("siteRevision").length>1||url.searchParams.getAll("branchId").length>1||(url.searchParams.has("branchId")&&url.searchParams.get("branchId")!=="main")||(url.searchParams.has("siteRevision")&&!/^[a-f0-9]{40}$/.test(url.searchParams.get("siteRevision"))))throw Error("INVALID_ENDPOINT");
+ // M1 is a test-site integration only; never fall back to the live site.
+ if(url.pathname!=="/my-site-1/_functions/bsrStudentAuth"||[...url.searchParams.keys()].length!==1||url.searchParams.get("rc")!=="test-site")throw Error("INVALID_ENDPOINT");
  return url.href;
 }
 const empty=()=>({student:"",proof:""});
