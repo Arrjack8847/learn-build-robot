@@ -124,6 +124,21 @@ function MobileLogoIntro() {
   );
 }
 
+// R1: use existing routes until the registration and login routing milestones.
+function HomeAccountNavigation() {
+  return (
+    <nav aria-label="Account navigation" className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 py-2 text-sm font-bold">
+      <a href="/auth/" className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</a>
+      {import.meta.env.DEV && (
+        <>
+          <a href="/parent/sign-in" className="inline-flex min-h-11 items-center rounded-full border border-sky-200 bg-white px-4 text-[#087fe1] focus-visible:outline-2 focus-visible:outline-offset-2">Register</a>
+          <a href="/staff/admin" className="inline-flex min-h-11 items-center rounded-full px-3 text-slate-600 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">Admin</a>
+        </>
+      )}
+    </nav>
+  );
+}
+
 declare const __COMBINED_PREVIEW__:boolean;
 function CompetitionWelcomePage() {
   const [showWixCheck, setShowWixCheck] = useState(false);
@@ -173,7 +188,7 @@ function MobileCompetitionHome() {
   ] as const;
 
   return (
-    <main className="relative flex h-[100svh] flex-col overflow-hidden bg-white px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-1 text-[#14254a] md:hidden [@media(min-height:850px)]:px-4 [@media(min-height:850px)]:pt-2">
+    <main className="relative flex h-[100svh] flex-col overflow-x-hidden overflow-y-auto bg-white px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-1 text-[#14254a] md:hidden [@media(min-height:850px)]:px-4 [@media(min-height:850px)]:pt-2">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <Cog className="absolute -left-5 top-[23%] size-16 text-[#1598ea]/9 [@media(min-height:850px)]:size-20" strokeWidth={1.5} />
         <Cog className="absolute left-16 top-[31%] size-9 text-[#1598ea]/9 [@media(min-height:850px)]:size-10" strokeWidth={1.5} />
@@ -199,13 +214,15 @@ function MobileCompetitionHome() {
         />
 
         <a
-          aria-label="Student account"
+          aria-label="Your account"
           className="grid size-10 place-items-center rounded-full border border-slate-200 bg-white text-[#1598ea] shadow-[0_5px_14px_rgba(18,50,93,0.09)] transition active:scale-95 [@media(max-height:700px)]:size-9 [@media(min-height:850px)]:size-11"
           href="/auth/"
         >
           <UserRound className="size-[18px]" strokeWidth={2.2} />
         </a>
       </header>
+
+      <HomeAccountNavigation />
 
       <section className="relative z-10 shrink-0 text-center">
         <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-[#1598ea]/35 bg-white/95 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.07em] text-[#1598ea] shadow-sm [@media(max-width:340px)]:px-2 [@media(max-width:340px)]:text-[8px] [@media(min-height:850px)]:mt-1 [@media(min-height:850px)]:px-3 [@media(min-height:850px)]:py-1.5 [@media(min-height:850px)]:text-[10px]">
@@ -360,13 +377,15 @@ function DesktopCompetitionHome() {
         />
 
         <a
-          aria-label="Student account"
+          aria-label="Your account"
           className="grid size-12 place-items-center rounded-full border border-[#d5e9f7] bg-[#f0f9ff] text-[#1598ea] shadow-[0_5px_15px_rgba(23,104,163,0.07)] transition hover:scale-105 hover:bg-[#e1f3ff] active:scale-95"
           href="/auth/"
         >
           <UserRound className="size-6" strokeWidth={2.2} />
         </a>
       </header>
+
+      <HomeAccountNavigation />
 
       <main className="relative z-10 mx-auto flex w-full max-w-[1500px] flex-col px-6 pb-10 pt-3 lg:px-12 xl:px-20">
         <section className="mx-auto flex w-full max-w-[1100px] flex-col items-center text-center">
