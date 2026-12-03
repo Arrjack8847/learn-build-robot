@@ -2,7 +2,7 @@
 const SITE='09d613aa-3a95-42ff-9ee3-2aa0c706c447';
 const ROOT='https://www.wixapis.com/wix-data/v2/items';
 export function createWixRestTransport({env,recordId,collectionName='V2ProviderAcceptance',tenantDigest,request=fetch,clock=Date.now}){
- if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||!['integration/v2-live-wix','integration/v2-phase2-wix-providers'].includes(env.VERCEL_GIT_COMMIT_REF)||env.WIX_DEV_SITE_ID!==SITE||!env.WIX_DEV_DATA_API_KEY?.trim()||!/^qa-v2-[a-zA-Z0-9_-]{1,100}$/.test(recordId))throw Error('WIX_PREVIEW_CONFIGURATION_REQUIRED');
+ if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||!['integration/v2-live-wix','integration/v2-phase2-wix-providers','integration/v2-phase2-consolidated'].includes(env.VERCEL_GIT_COMMIT_REF)||env.WIX_DEV_SITE_ID!==SITE||!env.WIX_DEV_DATA_API_KEY?.trim()||!/^qa-v2-[a-zA-Z0-9_-]{1,100}$/.test(recordId))throw Error('WIX_PREVIEW_CONFIGURATION_REQUIRED');
  const shard=collectionName==='V2Phase2AuthorityShards';
  if(!['V2ProviderAcceptance','V2Phase2AuthorityShards'].includes(collectionName)||shard&&(!/^[a-f0-9]{64}$/.test(tenantDigest)||recordId!=='qa-v2-shard-'+tenantDigest)||!shard&&tenantDigest!==undefined)throw Error('WIX_PREVIEW_CONFIGURATION_REQUIRED');
  const key=env.WIX_DEV_DATA_API_KEY;
