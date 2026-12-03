@@ -44,14 +44,15 @@ export function createParentConsentSession(request=fetch){
   return r.status==="CONSENT_RECORDED"&&r.noticeVersion===version&&Object.keys(r).length===3?{ok:true,status:r.status,noticeVersion:version}:fail("AUTH_UNAVAILABLE");
  }
  async function logout(){generation++;const bearer=token;token="";version="";if(!bearer)return {ok:true,status:"SIGNED_OUT"};const r=await call({action:"parent-onboarding-logout"},bearer);return r.ok&&r.status==="SIGNED_OUT"?{ok:true,status:"SIGNED_OUT"}:fail("LOGOUT_UNCONFIRMED");}
- async function checkout(create=false){
+ async function checkout(create=false,verify=false){
   if(!token)return fail("NOT_AUTHORIZED");
   const started=generation,bearer=token;
-  const r=await call(create?{action:"parent-checkout-create",accepted:true,termsVersion:"preview-initial-membership-v1"}:{action:"parent-checkout-status"},bearer);
+  const r=await call(create?{action:"parent-checkout-create",accepted:true,termsVersion:"preview-initial-membership-v1"}:{action:verify?"parent-payment-verify":"parent-checkout-status"},bearer);
   if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
   if(!r.ok)return fail(r.status);
   if(r.amountMinor!==36000||r.currency!=="MYR")return fail("AUTH_UNAVAILABLE");
   if(r.status==="CHECKOUT_AVAILABLE"&&r.termsVersion==="preview-initial-membership-v1"&&Object.keys(r).length===5)return {ok:true,status:r.status};
+  if(r.status==="PAYMENT_VERIFIED"&&Object.keys(r).length===4&&!Object.hasOwn(r,"checkoutUrl"))return {ok:true,status:r.status};
   if(r.status==="PAYMENT_PENDING"&&Object.keys(r).length===5&&allowedSandboxCheckoutUrl(r.checkoutUrl))return {ok:true,status:r.status,checkoutUrl:r.checkoutUrl};
   return fail("AUTH_UNAVAILABLE");
  }
