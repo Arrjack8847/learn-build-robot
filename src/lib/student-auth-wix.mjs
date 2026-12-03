@@ -2,6 +2,9 @@
 export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
 const key="bsr.m1.student-session.v1";
 const nicknameKey="bsr.s2.student-session.v1";
+// Shared across transport instances in the same document. Invalidates pending responses on logout.
+const nicknameEpoch=new WeakMap();
+const epoch=storage=>nicknameEpoch.get(storage)??0;
 const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout"]);
 const actions=new Set(["nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
@@ -21,6 +24,7 @@ function load(storage,storageKey=key){
 }
 export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_URL}){
  const target=endpoint(url);
+ const send=(action,body,session)=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})});
  // Only opaque, short-lived tokens in the current browser tab; never PINs, OTPs, or localStorage.
  function save(s,storageKey){if(s.student||s.proof)storage.setItem(storageKey,JSON.stringify(s));else storage.removeItem(storageKey);}
  return async function auth(action,body,expectedStudent){
@@ -28,10 +32,23 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
   try{
    const storageKey=nicknameActions.has(action)?nicknameKey:key;
    const previous=load(storage,storageKey);
+   if(action==="nickname-logout"){
+    nicknameEpoch.set(storage,epoch(storage)+1);
+    // Clear local authority before any network operation; never restore it after a failed logout.
+    save(empty(),storageKey);
+    try{const r=await send(action,{},previous),data=await r.json();if(r.ok&&data?.ok===true&&data.status==="SIGNED_OUT")return {ok:true,status:"SIGNED_OUT"};}catch{}
+    return {ok:false,status:"LOGOUT_UNCONFIRMED"};
+   }
+   const started=epoch(storage);
    if((action==="progress-save"||action==="progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
-   const result=await request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(previous.student?{Authorization:"Bearer "+previous.student}:{}),...(previous.proof?{"X-BSR-Student-Proof":previous.proof}:{})},body:JSON.stringify({...body,action})});
+   const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
+   if(storageKey===nicknameKey&&started!==epoch(storage)){
+    // A delayed successful login must not recreate a signed-out browser session.
+    if(action==="nickname-login"&&data.ok&&token(data.studentToken)){try{await send("nickname-logout",{},{student:data.studentToken,proof:""});}catch{}}
+    return invalid();
+   }
    if(!data.ok)return {ok:false,status:data.status};
    const current=load(storage,storageKey);
    if(current.student!==previous.student||current.proof!==previous.proof)return invalid();
