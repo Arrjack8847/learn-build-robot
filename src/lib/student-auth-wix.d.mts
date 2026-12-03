@@ -1,4 +1,4 @@
-export type Reply={bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -37,3 +37,5 @@ export function captureNicknameUpcomingBookings(options:{storage:Storage;request
 export type BookingHistory={serverNow:number;total:number;items:{bookingId:string;day:string;startAt:number;endAt:number;bookingStatus:"booked"|"cancelled"|"attended"|"checked-out"|"held-unpaid"|"no-show"|"excused";updatedAt:number}[];notices:{id:string;kind:"booking-confirmed"|"booking-cancelled"|"booking-rescheduled"|"waitlist-accepted"|"waitlist-offer"|"reminder";at:number;startAt:number;endAt:number;expiresAt:number|null}[]};
 export function validBookingHistory(value:unknown):value is BookingHistory;
 export function captureNicknameBookingHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export function captureNicknameCheckin(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;redeem:(bookingId:string,code:string)=>Promise<Reply>}|null;
