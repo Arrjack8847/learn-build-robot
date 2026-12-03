@@ -1,7 +1,16 @@
+import {createDirectStudentAuth,STUDENT_AUTH_URL} from "./student-auth-wix.mjs";
 export type StudentChoice={id:string;name:string};
 type Reply={ok:boolean;status:string;students?:StudentChoice[];student?:StudentChoice};
+const directActions=new Set(["request","verify","list","sign-in","status","logout"]);
 export async function studentAuth(action:string,body?:object):Promise<Reply>{
- try{const response=await fetch("/api/dev/student-auth/"+action,{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"X-STEM-Student-Auth":"1",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();if(typeof data?.ok!=="boolean"||typeof data.status!=="string")throw Error();return data;}
- catch{return {ok:false,status:"AUTH_UNAVAILABLE"};}
+ try{
+  if(directActions.has(action)){
+   const auth=createDirectStudentAuth({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||STUDENT_AUTH_URL});
+   return await auth(action,body);
+  }
+  // Parent-authorized enrollment remains on the unchanged legacy preview boundary.
+  if(!["enroll","enrollment-status"].includes(action))return {ok:false,status:"AUTH_UNAVAILABLE"};
+  const response=await fetch("/api/dev/student-auth/"+action,{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"X-STEM-Student-Auth":"1",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();if(typeof data?.ok!=="boolean"||typeof data.status!=="string")throw Error();return data;
+ }catch{return {ok:false,status:"AUTH_UNAVAILABLE"};}
 }
 export function studentAuthError(status:string){return ({CONFIGURATION_REQUIRED:"Student sign-in is not enabled in this private test yet.",AUTH_UNAVAILABLE:"The service is temporarily unavailable.",PREVIEW_EMAIL_BUDGET:"The shared private testing email limit has been reached. Try again later.",COOLDOWN:"Wait 60 seconds before requesting another code.",LOCKED:"Too many attempts. Try again later.",INVALID_OR_EXPIRED:"The code is incorrect or expired. Check your email or request another code.",DELIVERY_UNCONFIRMED:"Email delivery could not be confirmed. Try again after 60 seconds.",HOURLY_LIMIT:"Too many verification code requests. Try again later.",ALREADY_ENROLLED:"This student's PIN has already been set.",INVALID_INPUT:"Choose a six-digit PIN that is not a common sequence.",SIGN_IN_REFUSED:"Unable to verify. Check your details or sign in again."} as Record<string,string>)[status]??"Request could not be confirmed. Please retry.";}
