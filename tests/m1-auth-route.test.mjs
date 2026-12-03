@@ -98,3 +98,21 @@ test("R6 booking management uses the verified account's Wix operations",()=>{
  assert.ok(checkin.includes('{until&&<a href="/student/dashboard?section=learning"'));
  assert.ok(checkin.includes("a.redeem(selected,code)"));
 });
+
+test("R7 protected learning routes return users to relevant account sections",()=>{
+ const gate=readFileSync(new URL("../src/components/membership-course-gate.tsx",import.meta.url),"utf8");
+ const levels=readFileSync(new URL("../src/routes/practical/levels.index.tsx",import.meta.url),"utf8");
+ const session=readFileSync(new URL("../src/components/learning-session-panel.tsx",import.meta.url),"utf8");
+ const assessment=readFileSync(new URL("../src/components/m1-final-assessment.tsx",import.meta.url),"utf8");
+ const quiz=readFileSync(new URL("../src/routes/quiz.$projectId.tsx",import.meta.url),"utf8");
+ for(const section of ["learning","membership","payments","booking"])assert.ok(gate.includes("/student/dashboard?section="+section),section);
+ assert.ok(gate.includes('l.status!=="LEARNING_RUNNING"'));
+ assert.ok(gate.includes('a.status!=="PROJECT_ACCESS_GRANTED"'));
+ assert.ok(levels.includes('href="/student/dashboard?section=learning"'));
+ assert.ok(levels.includes("/student/dashboard?section=progress"));
+ assert.ok(session.includes('href="/student/check-in"'));
+ assert.ok(session.includes('status==="LEARNING_READY"'));
+ assert.ok(assessment.includes('href="/student/dashboard?section=progress"'));
+ assert.ok(assessment.includes('href="/student/dashboard?section=rewards"'));
+ assert.ok(quiz.includes('href="/student/dashboard?section=progress"'));
+});
