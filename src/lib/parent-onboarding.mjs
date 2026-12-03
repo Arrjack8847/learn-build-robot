@@ -14,3 +14,35 @@ async function submit(action,expected,email,request){
 
 export function submitParentEmail(email,request=fetch){return submit("parent-email-submit","PARENT_EMAIL_ACCEPTED",email,request);}
 export function sendParentOtp(email,request=fetch){return submit("parent-otp-request","CODE_SENT",email,request);}
+
+// The parent bearer is held only in the closure for this page; never return it to React or persist it.
+export function createParentConsentSession(request=fetch){
+ let token="",version="",generation=0;
+ const fail=status=>({ok:false,status});
+ const validToken=t=>typeof t==="string"&&/^[A-Za-z0-9_-]{43}$/.test(t);
+ const notice=v=>typeof v==="string"&&/^preview-fictional-v[1-9][0-9]{0,5}$/.test(v);
+ async function call(input,bearer=""){
+  try{const r=await request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000),headers:{"Content-Type":"application/json",...(bearer?{Authorization:"Bearer "+bearer}:{})},body:JSON.stringify(input)});const data=await r.json();return data&&typeof data.status==="string"&&typeof data.ok==="boolean"&&data.ok===r.ok?data:fail("AUTH_UNAVAILABLE");}catch{return fail("AUTH_UNAVAILABLE");}
+ }
+ async function verify(email,code){
+  if(token||typeof email!=="string"||!email.trim()||email.length>254||typeof code!=="string"||!/^\d{6}$/.test(code))return fail("INVALID_INPUT");
+  const started=++generation;
+  const r=await call({action:"parent-otp-verify",email:email.trim().toLowerCase(),code});
+  if(started!==generation){if(r.ok&&validToken(r.parentToken))await call({action:"parent-onboarding-logout"},r.parentToken);return fail("NOT_AUTHORIZED");}
+  if(!r.ok)return fail(r.status);
+  if(r.status!=="PARENT_EMAIL_VERIFIED"||!validToken(r.parentToken)||!notice(r.noticeVersion)||Object.keys(r).length!==4)return fail("AUTH_UNAVAILABLE");
+  token=r.parentToken;version=r.noticeVersion;
+  return {ok:true,status:r.status,noticeVersion:version};
+ }
+ async function consent(accepted,noticeVersion){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(accepted!==true||noticeVersion!==version)return fail("CONSENT_REQUIRED");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-consent",accepted:true,noticeVersion},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok){if(r.status==="NOT_AUTHORIZED"){token="";version="";generation++;}return fail(r.status);}
+  return r.status==="CONSENT_RECORDED"&&r.noticeVersion===version&&Object.keys(r).length===3?{ok:true,status:r.status,noticeVersion:version}:fail("AUTH_UNAVAILABLE");
+ }
+ async function logout(){generation++;const bearer=token;token="";version="";if(!bearer)return {ok:true,status:"SIGNED_OUT"};const r=await call({action:"parent-onboarding-logout"},bearer);return r.ok&&r.status==="SIGNED_OUT"?{ok:true,status:"SIGNED_OUT"}:fail("LOGOUT_UNCONFIRMED");}
+ return {verify,consent,logout};
+}
