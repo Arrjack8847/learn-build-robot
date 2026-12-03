@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout"]);
-const actions=new Set(["nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout","nickname-progress-read"]);
+const actions=new Set(["nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="progress-save"||action==="progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="progress-save"||action==="progress-read"||action==="nickname-progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -62,7 +62,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty(),storageKey);
-   }else if(action==="progress-read"){
+   }else if(action==="progress-read"||action==="nickname-progress-read"){
     if(data.status!=="PROGRESS_LOADED"||!validProgressSnapshot(data))return invalid();
     return {ok:true,status:data.status,student:data.student,courses:data.courses};
    }else if(action==="progress-save"){
@@ -101,4 +101,9 @@ function validProgressSnapshot(data){
 }
 export function captureProgressReader(options){
  try{const s=load(options.storage);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("progress-read",{},s.student);}catch{return null;}
+}
+
+// S4 dashboard uses only the new nickname identity; never fall back to an older parent-OTP account.
+export function captureNicknameProgressReader(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-progress-read",{},s.student);}catch{return null;}
 }

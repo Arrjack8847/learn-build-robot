@@ -206,11 +206,11 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   useEffect(()=>{
     if(!m1ProgressEnabled)return;
     refreshCloud();
-    window.addEventListener("bsr-m1-session-changed",refreshCloud);
+    window.addEventListener("bsr-s2-session-changed",refreshCloud);
     window.addEventListener("bsr-m1-progress-saved",refreshCloud);
     window.addEventListener("focus",refreshCloud);
     const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshCloud();};window.addEventListener("pageshow",resume);
-    return()=>{generation.current++;window.removeEventListener("bsr-m1-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("pageshow",resume);};
+    return()=>{generation.current++;window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("pageshow",resume);};
   },[refreshCloud]);
 
   // Private pages may retain temporary component state, but this legacy store

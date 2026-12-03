@@ -9,3 +9,5 @@ export type ReportedQuiz={attemptId:string;projectId:string;score:number;total:5
 export type CourseProgress={course:"robot"|"drone";available:boolean;totalLessons:number;totalProjects:number;completedLessonIds:string[];completedProjectIds:string[];currentLessonId:string;quizResults:ReportedQuiz[];completionPercent:number|null;lastActivityAt:number|null};
 export type ProgressSnapshot={student:{id:string;name:string};courses:CourseProgress[]};
 export function captureProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export function captureNicknameProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;

@@ -6,7 +6,9 @@ export async function studentAuth(action:string,body?:object):Promise<Reply>{
  try{
   if(directActions.has(action)){
    const auth=createDirectStudentAuth({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||STUDENT_AUTH_URL});
-   const r=await auth(action,body);
+   const pending=auth(action,body);
+   if(action==="nickname-logout")window.dispatchEvent(new Event("bsr-s2-session-changed"));
+   const r=await pending;
    if(action==="nickname-logout"||(r.ok&&(action==="nickname-login"||(action==="nickname-status"&&r.status==="NOT_VERIFIED"))))window.dispatchEvent(new Event("bsr-s2-session-changed"));
    if(r.ok&&(["verify","sign-in","logout"].includes(action)||(action==="status"&&r.status==="NOT_VERIFIED")))window.dispatchEvent(new Event("bsr-m1-session-changed"));
    return r;
