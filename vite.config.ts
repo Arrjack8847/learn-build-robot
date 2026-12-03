@@ -15,7 +15,6 @@ const privatePreview=combinedBuild||VERCEL_ENV==="preview"&&VERCEL_TARGET_ENV!==
 export default defineConfig(({mode,command})=>{
   if((isCombinedBranch(process.env)||mode==="combined-private")&&(!combinedBuild||command!=="build"||process.env["COMBINED_PRIVATE_BUILD_PIPELINE"]!=="1"||mode!=="combined-private"))throw Error("Use npm run build:combined-private for the exact combined preview only");
   const env=loadEnv(mode,process.cwd(),"VITE_");
-  const localStaff=command==="serve"?loadEnv(mode,process.cwd(),"BSR_LOCAL_STAFF_"):{};
   if(privatePreview&&!combinedBuild&&(command!=="build"||process.env["J12345_PRIVATE_BUILD_PIPELINE"]!=="1"||mode!=="j12345-private"))throw Error("Use npm run build:j12345-private for the audited private preview");
   if(!privatePreview&&(mode==="j12345-private"||env["VITE_J5_PRIVATE_UI"]==="true"||process.env["VITE_J5_PRIVATE_UI"]==="true"))throw Error("Private J12345 UI requires the exact preview branch");
   return {
@@ -27,7 +26,7 @@ export default defineConfig(({mode,command})=>{
     tsconfigPaths: true,
   },
   plugins: [
-    ...(command==="serve"&&!privatePreview&&!VERCEL_ENV?[localAdminOverviewPlugin(localStaff["BSR_LOCAL_STAFF_KEY"]??process.env["BSR_LOCAL_STAFF_KEY"])]:[]),
+    ...(command==="serve"&&!privatePreview&&!VERCEL_ENV?[localAdminOverviewPlugin()]:[]),
     ...(privatePreview?[privateAssessmentBuildPlugin(),j5PrivatePdfPlugin()]:[]),
     tailwindcss(),
     tanstackStart({ server: { entry: "./server.ts" } }),
