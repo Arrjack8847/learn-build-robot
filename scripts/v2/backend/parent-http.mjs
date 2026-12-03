@@ -48,7 +48,7 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
     if(!exact(input,[])||typeof resolveParentContext!=='function')return reject('POLICY_PENDING');
     const snap=await store.read(),context=await resolveParentContext({actor,identity,state:snap.state,now:clock()});
     const recorded=consent.resolveProofSnapshot(actor,snap.state,clock());
-    if(!exact(context,['attemptId','consentVersion','recoveryProofId','consentRecorded'])||!token(context.attemptId)||!token(context.consentVersion)||typeof context.consentRecorded!=='boolean'||context.consentRecorded!==!!recorded||(recorded&&(recorded.attemptId!==context.attemptId||recorded.consentVersion!==context.consentVersion))||!(context.recoveryProofId===null||recorded&&token(context.recoveryProofId)))return reject('POLICY_PENDING');
+    if(!exact(context,['attemptId','consentVersion','consentNotice','recoveryProofId','consentRecorded'])||!token(context.attemptId)||!token(context.consentVersion)||typeof context.consentNotice!=='string'||!context.consentNotice.trim()||context.consentNotice.length>4000||typeof context.consentRecorded!=='boolean'||context.consentRecorded!==!!recorded||(recorded&&(recorded.attemptId!==context.attemptId||recorded.consentVersion!==context.consentVersion))||!(context.recoveryProofId===null||recorded&&token(context.recoveryProofId)))return reject('POLICY_PENDING');
     const fresh=await readIdentity(actor),latest=await store.read();
     if(!fresh||fresh.accountId!==identity.accountId||latest.version!==snap.version)return reject('CONFLICT');
     return success(context,snap.version);
