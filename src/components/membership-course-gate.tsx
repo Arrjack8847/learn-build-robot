@@ -13,8 +13,8 @@ function CheckedCourse({children}:{children:ReactNode}){
  const [status,setStatus]=useState("checking"),[reload,setReload]=useState(0);
  const generation=useRef(0);
  useEffect(()=>{
-  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage});let disposed=false,expiryTimer:number|undefined;
-  const clearExpiry=()=>{if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);expiryTimer=undefined;};
+  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage});let disposed=false,expiryTimer:number|undefined,pollTimer:number|undefined;
+  const clearExpiry=()=>{if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);expiryTimer=undefined;if(pollTimer!==undefined)window.clearTimeout(pollTimer);pollTimer=undefined;};
   async function check(){
    const g=++generation.current;
    if(!reader){setStatus("sign_in");return;}
@@ -22,17 +22,18 @@ function CheckedCourse({children}:{children:ReactNode}){
    try{
     const r=await reader();
     if(disposed||generation.current!==g)return;
-    clearExpiry();
     if(!r.ok||!r.membership){setStatus(r.status==="STUDENT_AUTH_REQUIRED"?"sign_in":"unavailable");return;}
     const m=r.membership;
     if(m.status!=="active"||m.expiresAt===null){setStatus(m.status);return;}
     const l=await learning?.status();if(disposed||generation.current!==g)return;
     if(!l?.ok||l.status!=="LEARNING_RUNNING"||!l.endsAt||!l.observedAt){setStatus("learning_required");return;}
+    clearExpiry();
     const remaining=Math.min(m.expiresAt-m.observedAt,l.endsAt-l.observedAt)-(performance.now()-started);
     if(remaining<=0){setStatus("expired");return;}
     setStatus("active");
     // A monotonic timer only removes UI access; only a new server result can grant it.
-    expiryTimer=window.setTimeout(()=>{setStatus("checking");void check();},Math.min(remaining,15000));
+    expiryTimer=window.setTimeout(()=>setStatus("learning_required"),remaining);
+    if(remaining>15000)pollTimer=window.setTimeout(()=>void check(),15000);
    }catch{if(!disposed&&g===generation.current){clearExpiry();setStatus("unavailable");}}
   }
   const invalidate=()=>{generation.current++;clearExpiry();setStatus("sign_in");};
