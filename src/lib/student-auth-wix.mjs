@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
-const actions=new Set(["nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
+const actions=new Set(["nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="nickname-booking-upcoming"||action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="nickname-booking-history"||action==="nickname-booking-upcoming"||action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -71,6 +71,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty(),storageKey);
+   }else if(action==="nickname-booking-history"){
+    if(data.status!=="BOOKING_HISTORY"||Object.keys(data).length!==3||!validBookingHistory(data.history))return invalid();
+    return {ok:true,status:data.status,bookingHistory:data.history};
    }else if(action==="nickname-booking-upcoming"){
     if(data.status!=="UPCOMING_BOOKINGS"||Object.keys(data).length!==3||!validUpcomingBookings(data.bookings))return invalid();
     return {ok:true,status:data.status,bookings:data.bookings};
@@ -206,4 +209,25 @@ export function validUpcomingBookings(v){
 }
 export function captureNicknameUpcomingBookings(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-booking-upcoming",{},s.student);}catch{return null;}
+}
+
+export function validBookingHistory(v){
+ const epoch=n=>Number.isSafeInteger(n)&&n>0&&n<8640000000000000-86400000;
+ if(!v||Object.keys(v).length!==4||!epoch(v.serverNow)||!Number.isInteger(v.total)||v.total<0||v.total>1000||!Array.isArray(v.items)||v.items.length!==Math.min(v.total,100)||!Array.isArray(v.notices)||v.notices.length>50)return false;
+ const slot=(s,e)=>{if(!epoch(s)||e!==s+3600000)return false;const t=new Date(s+28800000);return t.getUTCMinutes()===0&&t.getUTCSeconds()===0&&t.getUTCMilliseconds()===0&&[10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours());};
+ const ids=new Set();let last=Infinity;
+ for(const b of v.items){
+  if(!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)||ids.has(b.bookingId)||!slot(b.startAt,b.endAt)||b.day!==new Date(b.startAt+28800000).toISOString().slice(0,10)||b.startAt>last||!epoch(b.updatedAt)||b.updatedAt>v.serverNow||!["booked","cancelled","attended","checked-out","held-unpaid","no-show","excused"].includes(b.bookingStatus))return false;
+  ids.add(b.bookingId);last=b.startAt;
+ }
+ const notices=new Set();last=Infinity;
+ for(const n of v.notices){
+  if(!n||Object.keys(n).length!==6||typeof n.id!=="string"||!/^[a-f0-9]{64}$/.test(n.id)||notices.has(n.id)||!["booking-confirmed","booking-cancelled","booking-rescheduled","waitlist-accepted","waitlist-offer","reminder"].includes(n.kind)||!epoch(n.at)||n.at>v.serverNow||n.at>last||!slot(n.startAt,n.endAt)||(n.kind==="waitlist-offer"?(!epoch(n.expiresAt)||n.expiresAt<=v.serverNow||n.expiresAt>n.startAt||n.expiresAt>n.at+1800000):n.expiresAt!==null))return false;
+  if(n.kind==="reminder"&&n.startAt<=v.serverNow)return false;
+  notices.add(n.id);last=n.at;
+ }
+ return true;
+}
+export function captureNicknameBookingHistory(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-booking-history",{},s.student);}catch{return null;}
 }

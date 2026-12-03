@@ -1,3 +1,4 @@
+import {validBookingHistory} from "./student-auth-wix.mjs";
 import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability,validUpcomingBookings} from "./student-auth-wix.mjs";
 // P1 has no session authority. Never attach student/parent tokens or persist an email.
 async function submit(action,expected,email,request){
@@ -157,7 +158,15 @@ export function createParentConsentSession(request=fetch){
   if(!["WAITLIST_READY","JOINED","ALREADY_JOINED","ALREADY_COMMITTED","ACCEPTED","DECLINED"].includes(r.status)||Object.keys(r).length!==3||!validWaitlist(r.waitlist))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,waitlist:r.waitlist};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist};
+ async function bookingHistory(){
+  if(!token)return fail("NOT_AUTHORIZED");
+  const started=generation,bearer=token,r=await call({action:"parent-booking-history"},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.status!=="BOOKING_HISTORY"||Object.keys(r).length!==3||!validBookingHistory(r.history))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,bookingHistory:r.history};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
