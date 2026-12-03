@@ -205,7 +205,7 @@ function QuizSession({projectId}:{projectId:string}) {
 
       {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix grades and saves your five answers on submission. Unfinished answers stay in this open page only.</p>}
       {quizSyncEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix quiz preview · Results saved on submission. Unfinished answers stay in this open page only.</p>}
-      {serverError && <p role="alert" className="shrink-0 bg-rose-50 px-3 py-2 text-center text-xs font-bold text-rose-800">{serverError} <a className="underline" href="/student/dashboard">Student dashboard</a></p>}
+      {serverError && <p role="alert" className="shrink-0 bg-rose-50 px-3 py-2 text-center text-xs font-bold text-rose-800">{serverError} <a className="underline" href={m1ProgressEnabled?"/student/dashboard?section=learning":"/student/dashboard"}>Student dashboard</a></p>}
       {saveFailed ? (
         <p role="alert" className="shrink-0 bg-amber-50 px-4 py-2 text-center text-xs font-bold text-amber-900">
           This browser blocked saving. Your quiz may not resume after closing the page.
@@ -351,7 +351,7 @@ function QuizSession({projectId}:{projectId:string}) {
               ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 <button type="button" className={primaryButton} disabled={busy} onClick={()=>void startNewAttempt()}><RefreshCw className="size-4"/> Try Again</button>
-                <Link to="/projects/$projectId" params={{projectId}} className={secondaryButton}>Back to Project</Link>
+                <Link to="/projects/$projectId" params={{projectId}} className={secondaryButton}>Back to Project</Link>{m1ProgressEnabled&&<a href="/student/dashboard?section=progress" className={secondaryButton}>View progress</a>}
               </div>
             </section>
           ) : null}
