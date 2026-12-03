@@ -173,3 +173,15 @@ test("R10 integrated route inventory and compatibility entry points",()=>{
  assert.ok(admin.includes('const authorized=status==="ready"&&data?.actor.role==="admin"'));
  assert.ok(admin.indexOf('{!authorized?<section')<admin.indexOf('<AdminStudentDirectory'));
 });
+
+ test("registration does not request membership management before enrollment",()=>{
+ const page=readFileSync(new URL("../src/routes/parent.sign-in.tsx",import.meta.url),"utf8").split("function DirectParentEmail(){")[1];
+ assert.ok(page);
+ for(const panel of ["ParentPinRecoveryPanel","ParentMembershipRenewal","ParentDepositPanel"])assert.ok(!page.includes("<"+panel),panel);
+ assert.ok(page.includes('href="/auth/?recover=1"'));
+ assert.ok(page.includes('href="/student/dashboard?section=payments"'));
+ assert.ok(page.includes("session.checkout(create,verify)"));
+ assert.ok(page.includes("session.enroll(nickname,pin,confirmPin,student.id)"));
+ const controls=readFileSync(new URL("../src/components/account-payment-controls.tsx",import.meta.url),"utf8");
+ assert.ok(controls.includes('identity.status==="MEMBERSHIP_NOT_ENROLLED"'));
+ });
