@@ -52,11 +52,11 @@ function SyllabusLevelsPage() {
         className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[clamp(145px,31svh,340px)] w-full object-cover object-bottom opacity-85 [mask-image:linear-gradient(to_bottom,transparent_0%,black_58%)]"
       />
       <header className="relative mx-auto flex h-[clamp(48px,9svh,80px)] w-full max-w-[1120px] shrink-0 items-center justify-between px-4 sm:px-8">
-        <Link to="/" aria-label="Back home" className="grid size-10 place-items-center rounded-full border border-sky-100 bg-white/90 text-sky-700 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+        {m1ProgressEnabled?<a href="/student/dashboard?section=learning" aria-label="Back to learning dashboard" className="grid size-10 place-items-center rounded-full border border-sky-100 bg-white/90 text-sky-700 shadow-sm focus-visible:outline-2"><ArrowLeft className="size-5"/></a>:<Link to="/" aria-label="Back home" className="grid size-10 place-items-center rounded-full border border-sky-100 bg-white/90 text-sky-700 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
           <ArrowLeft className="size-5" />
-        </Link>
+        </Link>}
         <img alt="BE STEM READY" src="/home/be-stem-ready-logo.svg" className="h-[clamp(32px,6svh,56px)] max-w-[58%] object-contain" />
-        {privatePreview?<a href="/student/dashboard" aria-label="My profile" className="grid size-10 place-items-center rounded-full border border-sky-100 bg-white/90 text-sky-700"><UserRound className="size-5"/></a>:<span aria-hidden="true" className="size-10" />}
+        {m1ProgressEnabled||privatePreview?<a href={m1ProgressEnabled?"/student/dashboard?section=progress":"/student/dashboard"} aria-label={m1ProgressEnabled?"My progress":"My profile"} className="grid size-10 place-items-center rounded-full border border-sky-100 bg-white/90 text-sky-700"><UserRound className="size-5"/></a>:<span aria-hidden="true" className="size-10" />}
       </header>
       <section className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col px-3 pb-[max(8px,env(safe-area-inset-bottom))] sm:px-8">
         <div className="shrink-0 text-center">
