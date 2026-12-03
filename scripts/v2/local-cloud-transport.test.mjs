@@ -31,3 +31,15 @@ test('route-only requests enforce body size, framing and exact command query bef
  const r=await localCloudApi({req:x,env,request:async(url,init)=>{const e=JSON.parse(init.body);assert.equal(e.operation,'commands/status');assert.equal(e.payload,undefined);assert.equal(e.requestId,undefined);return reply(503,signRouteHold({key,envelope:e}));}});
  assert.equal(r.body.routeVerified,true);
 });
+
+import {isAllowedSandboxCheckoutUrl,openLocalSandboxCheckout} from './cloud-review-ui/sandbox-checkout.mjs';
+test('sandbox checkout navigation rejects live hosts, noncanonical URLs and untrusted destinations',async()=>{
+ const valid='https://securecheckout.sandbox.hit-pay.com/payment-request/@merchant/974ee233-bc3e-4aac-a212-15af0d155133/checkout';
+ assert.equal(isAllowedSandboxCheckoutUrl(valid),true);
+ for(const x of [valid.replace('.sandbox',''),valid.replace('https:','http:'),valid.replace('sandbox.hit-pay.com','sandbox.hit-pay.com.evil.example'),valid.replace('https://','https://user@'),valid+'?status=paid',valid+'#paid',valid.replace('/checkout','/checkout/extra'),valid.replace('@merchant','%40merchant'),valid.replace('974ee233','bad'),valid.replace('.com/','.com:443/'),' '+valid,'javascript:alert(1)','http://localhost:8000/parent/payment-return'])assert.equal(isAllowedSandboxCheckoutUrl(x),false,x);
+ await assert.rejects(openLocalSandboxCheckout(valid),/POLICY_PENDING/);
+});
+test('checkout remains a route-only diagnostic before accepted native contract',async()=>{
+ const r=await localCloudApi({req:req('parent/registration/checkout/open',{attemptId:'attempt-1',expectedVersion:'v1'}),env,request:async(url,init)=>{const e=JSON.parse(init.body);assert.equal(e.operation,'parent/registration/checkout/open');assert.equal(e.payload,undefined);assert.equal(e.sessionCookie,undefined);return reply(503,signRouteHold({key,envelope:e}));}});
+ assert.equal(r.status,503);assert.equal(r.body.routeVerified,true);assert.equal(r.body.checkoutUrl,undefined);
+});
