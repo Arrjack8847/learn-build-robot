@@ -1,4 +1,4 @@
-export type Reply={history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -25,3 +25,7 @@ export function captureNicknameMembershipReader(options:{storage:Storage;request
 export type MembershipHistory={membership:MembershipSnapshot;entries:{kind:"initial"|"renewal";recordedAt:number;startsAt:number;expiresAt:number;amountMinor:36000;currency:"MYR"}[]};
 export function validMembershipHistory(value:unknown):value is MembershipHistory;
 export function captureNicknameMembershipHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export type BookingAvailability={timeZone:"Asia/Kuala_Lumpur";activity:"robotics";capacity:5;advanceDays:7;serverNow:number;membershipStatus:"active"|"expired"|"not_enrolled";days:{day:string;slots:{hour:number;startAt:number;endAt:number;remaining:number;withinMembership:boolean}[]}[]};
+export function validBookingAvailability(value:unknown):value is BookingAvailability;
+export function captureNicknameBookingAvailability(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;

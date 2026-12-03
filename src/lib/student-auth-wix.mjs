@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
-const actions=new Set(["nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
+const actions=new Set(["nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -71,6 +71,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty(),storageKey);
+   }else if(action==="nickname-booking-availability"){
+    if(data.status!=="BOOKING_AVAILABILITY"||Object.keys(data).length!==3||!validBookingAvailability(data.availability))return invalid();
+    return {ok:true,status:data.status,availability:data.availability};
    }else if(action==="nickname-membership-history"){
     if(data.status!=="MEMBERSHIP_HISTORY"||Object.keys(data).length!==3||!validMembershipHistory(data.history))return invalid();
     return {ok:true,status:data.status,history:data.history};
@@ -173,4 +176,18 @@ export function validMembershipHistory(h){
 }
 export function captureNicknameMembershipHistory(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-membership-history",{},s.student);}catch{return null;}
+}
+
+export function validBookingAvailability(v){
+ if(!v||Object.keys(v).length!==7||v.timeZone!=="Asia/Kuala_Lumpur"||v.activity!=="robotics"||v.capacity!==5||v.advanceDays!==7||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!["active","expired","not_enrolled"].includes(v.membershipStatus)||!Array.isArray(v.days)||v.days.length!==8)return false;
+ const hours=[10,11,13,14,15,16,17,19,20,21],today=new Date(v.serverNow+28800000).toISOString().slice(0,10),first=Date.parse(today+"T00:00:00+08:00");
+ return v.days.every((d,i)=>{
+  const start=first+i*86400000,day=new Date(start+28800000).toISOString().slice(0,10);
+  if(!d||Object.keys(d).length!==2||d.day!==day||!Array.isArray(d.slots))return false;
+  const expected=hours.filter(h=>start+h*3600000>v.serverNow);
+  return d.slots.length===expected.length&&d.slots.every((s,j)=>s&&Object.keys(s).length===5&&s.hour===expected[j]&&s.startAt===start+s.hour*3600000&&s.endAt===s.startAt+3600000&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=5&&typeof s.withinMembership==="boolean"&&(v.membershipStatus==="active"||!s.withinMembership));
+ });
+}
+export function captureNicknameBookingAvailability(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-booking-availability",{},s.student);}catch{return null;}
 }
