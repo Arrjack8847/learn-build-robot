@@ -143,10 +143,10 @@ const prepareFictionalAccounts=async accounts=>{
 };
 let app;
 try{
- app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,prepareFictionalAccounts,...bundle});
+ app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,sharedOptions,...bundle});
  // Local-only ephemeral browser admission details. Never publish or screenshot this file.
  const ticket=join(dir,'browser-admission.json');
- writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,nickname:'QAStudent',pin,recoveryProofId:recoveryApproval.proofId},null,2),{flag:'wx',mode:0o600});
+ writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,fictionalRecipient,attemptId,consentVersion:'qa-consent-v1',recoveryProofId:recoveryApproval.proofId},null,2),{flag:'wx',mode:0o600});
  console.log('Private fictional QA listening at '+app.origin+'; owner-local admission file: '+ticket);
  const stop=async()=>{try{await app.close();}finally{store.close();}};process.once('SIGINT',stop);process.once('SIGTERM',stop);
 }catch(error){if(app)await app.close();store.close();throw error;}
