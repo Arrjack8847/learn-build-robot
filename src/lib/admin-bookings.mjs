@@ -1,0 +1,13 @@
+const statuses=["all","booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"];
+const hours=[10,11,13,14,15,16,17,19,20,21],H=3600000;
+const exact=(x,ks)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
+const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const dayStart=d=>{if(typeof d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN;const t=Date.parse(d+"T00:00:00+08:00");return Number.isFinite(t)&&t>=0&&new Date(t+8*H).toISOString().slice(0,10)===d?t:NaN;};
+export function validAdminBookingCommand(x){return !!(exact(x,["action","day","page","filter"])&&x.action==="bookings"&&Number.isFinite(dayStart(x.day))&&integer(x.page,1,100)&&statuses.includes(x.filter));}
+export function validAdminBookingResponse(c,x){
+ if(!validAdminBookingCommand(c)||!exact(x,["ok","status","day","page","observedAt","total","slots","items"])||x.ok!==true||x.status!=="ADMIN_BOOKINGS"||x.day!==c.day||x.page!==c.page||!integer(x.observedAt,1,8640000000000000)||!integer(x.total,0,1000)||!Array.isArray(x.slots)||x.slots.length!==hours.length||!Array.isArray(x.items)||x.items.length!==Math.min(10,Math.max(0,x.total-(c.page-1)*10)))return false;
+ const start=dayStart(c.day);
+ if(!x.slots.every((s,i)=>exact(s,["startAt","endAt","capacity","occupied","reserved","remaining","queued"])&&s.startAt===start+hours[i]*H&&s.endAt===s.startAt+H&&s.capacity===5&&integer(s.occupied,0,5)&&integer(s.reserved,0,5)&&integer(s.remaining,0,5)&&s.remaining===5-s.occupied-s.reserved&&integer(s.queued,0,2000)))return false;
+ return new Set(x.items.map(b=>b?.bookingId)).size===x.items.length&&x.items.every(b=>exact(b,["bookingId","studentId","startAt","endAt","status"])&&typeof b.bookingId==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)&&typeof b.studentId==="string"&&/^qa-j2-[a-f0-9]{64}$/.test(b.studentId)&&hours.some(h=>b.startAt===start+h*H)&&b.endAt===b.startAt+H&&statuses.slice(1).includes(b.status)&&(c.filter==="all"||b.status===c.filter));
+}
+export async function readAdminBookings(c,request=fetch,signal){if(!validAdminBookingCommand(c))return {ok:false,status:"INVALID_INPUT"};try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(c),signal});const x=await r.json();return r.ok&&validAdminBookingResponse(c,x)?x:{ok:false,status:["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","BOOKINGS_CHANGED","INVALID_INPUT"].includes(x?.status)?x.status:"BOOKINGS_UNAVAILABLE"};}catch{return {ok:false,status:"BOOKINGS_UNAVAILABLE"};}}
