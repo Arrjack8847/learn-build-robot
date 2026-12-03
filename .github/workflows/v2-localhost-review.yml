@@ -28,3 +28,45 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile through real startup and verify local serving boundary
         run: node --test scripts/v2/localhost-startup.test.mjs
+  c2-foundation-checks:
+    # C2.3 / C2.7 evidence: each check runs independently so one failure does not hide the others.
+    if: github.repository == 'Arrjack8847/learn-build-robot' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: TypeScript validation
+        id: tsc
+        continue-on-error: true
+        run: npx tsc --noEmit --pretty false
+      - name: Wix-only PDF policy
+        id: pdf
+        continue-on-error: true
+        run: npm run test:pdf:wix-only
+      - name: V2 foundation contracts
+        id: foundation
+        continue-on-error: true
+        run: npm run test:v2:foundation
+      - name: React production compile (vite build, then PDF pruning)
+        id: build
+        continue-on-error: true
+        run: |
+          npx vite build
+          node scripts/pdf/prune-wix-building-from-output.mjs
+          node scripts/pdf/remove-all-output-pdfs.mjs
+          count=$(find dist .output -iname '*.pdf' 2>/dev/null | wc -l)
+          echo "PDFs in build output: $count"
+          test "$count" -eq 0
+      - name: Summary
+        run: |
+          echo "tsc=${{ steps.tsc.outcome }} pdf=${{ steps.pdf.outcome }} foundation=${{ steps.foundation.outcome }} build=${{ steps.build.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "${{ steps.tsc.outcome }}" = success
+          test "${{ steps.pdf.outcome }}" = success
+          test "${{ steps.foundation.outcome }}" = success
+          test "${{ steps.build.outcome }}" = success
