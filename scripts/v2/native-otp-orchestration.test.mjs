@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {orchestrateNativeOtp} from './native-otp-orchestration.mjs';
+import {signOtpHandoff} from './otp-handoff-wire.mjs';
+import {verifySharedEmailPermit} from './shared-email-quota.mjs';
+const k=n=>Array.from({length:32},(_,i)=>(i+n).toString(16).padStart(2,'0')).join('');
+const now=1796280000000,email='qa@example.invalid',env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'integration/v2-protected-cloud-review',VERCEL_URL:'review.example.vercel.app',V2_WIX_RELEASE_REVISION:'a'.repeat(40),V2_REVIEW_BRIDGE_KEY:k(32),PARENT_AUTH_SECRET:k(0),WIX_DEV_SITE_ID:'09d613aa-3a95-42ff-9ee3-2aa0c706c447',WIX_DEV_DATA_API_KEY:'fixture',V2_SHARED_PROVIDER_QUOTA_ACCEPTED:'1'},headers={host:env.VERCEL_URL,origin:'https://'+env.VERCEL_URL,'sec-fetch-site':'same-origin'};
+const ticket=signOtpHandoff(env.V2_REVIEW_BRIDGE_KEY,{revision:env.V2_WIX_RELEASE_REVISION,origin:headers.origin,email,challengeId:'b'.repeat(32),expiresAt:now+30000,sealed:'a'.repeat(68)});
+function fixture(){
+ const rows=new Map(),calls=[];
+ const request=async(url,init)=>{const u=new URL(url),id=u.pathname.split('/').at(-1),reply=(data,status=200)=>new Response(JSON.stringify(data),{status}),wrap=(i,data)=>({dataItem:{id:i,dataCollectionId:'SandboxBillingState',data}});assert.equal(u.origin,'https://www.wixapis.com');if(init.method==='GET')return rows.has(id)?reply(wrap(id,rows.get(id))):reply({},404);const b=JSON.parse(init.body);assert.equal(b.dataCollectionId,'SandboxBillingState');const i=b.dataItem.id;if(init.method==='POST'&&rows.has(i))return reply({},409);if(init.method==='PUT'&&rows.get(i)?.stateVersion!==b.condition.filter.stateVersion.$eq)return reply({details:{applicationError:{code:'WDE0193'}}},428);rows.set(i,b.dataItem.data);return reply(wrap(i,b.dataItem.data))};
+ const run=extra=>orchestrateNativeOtp({env,headers,method:'POST',email,request,clock:()=>now,prepare:async()=>{calls.push('prepare');return {ok:true,status:'HANDOFF_READY',ticket}},deliver:async({ticket:t,permit})=>{calls.push('deliver');assert.deepEqual(t,ticket);assert.equal(verifySharedEmailPermit(env.V2_REVIEW_BRIDGE_KEY,permit,now),true);return {ok:true,status:'CODE_SENT'}},...extra});return {run,rows,calls};
+}
+test('protected orchestration passes only signed ticket and permit between servers and returns delivery status only',async()=>{const f=fixture();assert.deepEqual(await f.run(),{ok:true,status:'CODE_SENT'});assert.deepEqual(f.calls,['prepare','deliver']);assert.equal(f.rows.size,2);assert.equal((await f.run()).ok,false);assert.equal(f.calls.filter(x=>x==='deliver').length,1)});
+test('missing authority flag, wrong origin or invalid ticket deny delivery and do not mutate quota',async()=>{const f=fixture();for(const extra of [{env:{...env,V2_SHARED_PROVIDER_QUOTA_ACCEPTED:undefined}},{headers:{...headers,origin:'https://wrong.invalid'}},{prepare:async()=>({status:'HANDOFF_READY',ticket:{...ticket,signature:'0'.repeat(64)}})}])assert.equal((await f.run(extra)).ok,false);assert.equal(f.rows.size,0);assert.equal(f.calls.length,0)});
