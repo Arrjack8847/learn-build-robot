@@ -53,10 +53,15 @@ test("R4 dashboard sections are URL-addressable and protected by existing cloud 
   assert.ok(dashboard.includes('section==="'+id+'"'),id);
  }
  assert.ok(route.includes("validateSearch:normalizeDashboardSearch"));
- assert.ok(route.includes("dashboardSections.find(item=>item.id===search.section)?.id"));
+ assert.ok(route.includes('dashboardSections.find(item=>item.id===search["section"])?.id'));
  assert.ok(dashboard.includes('Route.useSearch().section??"overview"'));
- assert.ok(dashboard.includes('search={{section:id==="overview"?undefined:id}}'));
+ assert.ok(dashboard.includes('search={id==="overview"?{}:{section:id}}'));
  assert.ok(dashboard.indexOf('cloudStatus!=="ready"||!cloudProgress')<dashboard.indexOf('aria-label="Account dashboard navigation"'));
  for(const panel of ["NotificationCentrePanel","StudentMembershipCard","BookingAvailabilityPanel","LearningSessionPanel","RecommendationsPanel","ExperiencePointsPanel","AchievementBadgesPanel","StudentRankingPanel","LearningStreakPanel","LearningChallengesPanel","LevelRewardsPanel","DigitalCertificatesPanel","LevelProgressPanel","PerformancePanel","StudentLearningHistory"])assert.ok(dashboard.includes("<"+panel),panel);
  assert.ok(dashboard.includes('href="/parent/sign-in"'));
+});
+
+test("R4 Explore Levels uses canonical login href without required typed query parameters",()=>{
+ const home=readFileSync(new URL("../src/routes/index.tsx",import.meta.url),"utf8");
+ assert.equal((home.match(/<a href="\/auth\/">\s*Explore Levels/g)||[]).length,2);
 });
