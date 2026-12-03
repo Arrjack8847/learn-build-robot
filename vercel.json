@@ -37,6 +37,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/v2/runtime/bootstrap",
+      "destination": "/api/native-qa-bootstrap"
+    },
+    {
       "source": "/api/v2/runtime/status",
       "destination": "/api/runtime-status"
     },
