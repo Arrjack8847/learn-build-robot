@@ -137,7 +137,17 @@ export function createParentConsentSession(request=fetch){
   if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==b.day||t.getUTCMinutes()!==0||t.getUTCSeconds()!==0||t.getUTCMilliseconds()!==0||![10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours()))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,booking:b};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking};
+ async function rescheduleBooking(bookingId,revision,day,hour,requestId){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(![bookingId,revision,requestId].every(x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(x))||typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day)||![10,11,13,14,15,16,17,19,20,21].includes(hour))return fail("INVALID_INPUT");
+  const started=generation,bearer=token,r=await call({action:"parent-booking-reschedule",bookingId,revision,day,hour,requestId},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  const b=r.booking,start=Date.parse(day+"T00:00:00+08:00")+hour*3600000;
+  if(!["BOOKING_RESCHEDULED","ALREADY_COMMITTED"].includes(r.status)||Object.keys(r).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)||b.bookingId===bookingId||b.day!==day||b.startAt!==start||b.endAt!==start+3600000||b.activity!=="robotics"||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,booking:b};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
