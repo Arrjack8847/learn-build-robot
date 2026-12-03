@@ -56,7 +56,18 @@ export function createParentConsentSession(request=fetch){
   if(r.status==="PAYMENT_PENDING"&&Object.keys(r).length===5&&allowedSandboxCheckoutUrl(r.checkoutUrl))return {ok:true,status:r.status,checkoutUrl:r.checkoutUrl};
   return fail("AUTH_UNAVAILABLE");
  }
- return {verify,consent,logout,checkout};
+ async function studentDetails(name,birthYear){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(typeof name!=="string"||!name.trim()||name.trim().length>48||!Number.isInteger(birthYear)||birthYear<1900||birthYear>new Date().getUTCFullYear())return fail("INVALID_INPUT");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-student-details",name:name.trim(),birthYear},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  const s=r.student;
+  if(r.status!=="STUDENT_DETAILS_SAVED"||Object.keys(r).length!==3||!s||Object.keys(s).length!==3||!/^qa-j2-[a-f0-9]{64}$/.test(s.id)||typeof s.name!=="string"||s.name.toLowerCase()!==name.trim().replace(/ +/g," ").toLowerCase()||s.birthYear!==birthYear)return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,student:{id:s.id,name:s.name,birthYear:s.birthYear}};
+ }
+ return {verify,consent,logout,checkout,studentDetails};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
