@@ -125,7 +125,19 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="UPCOMING_BOOKINGS"||Object.keys(r).length!==3||!validUpcomingBookings(r.bookings))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,bookings:r.bookings};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming};
+ async function cancelBooking(bookingId,revision,requestId){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(![bookingId,revision,requestId].every(x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(x)))return fail("INVALID_INPUT");
+  const started=generation,bearer=token,r=await call({action:"parent-booking-cancel",bookingId,revision,requestId},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  const b=r.booking;
+  if(!["BOOKING_CANCELLED","ALREADY_COMMITTED"].includes(r.status)||Object.keys(r).length!==3||!b||Object.keys(b).length!==6||b.bookingId!==bookingId||b.activity!=="robotics"||b.bookingStatus!=="cancelled"||typeof b.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(b.day)||!Number.isSafeInteger(b.startAt)||b.startAt<=0||b.endAt!==b.startAt+3600000||b.endAt>=8640000000000000)return fail("AUTH_UNAVAILABLE");
+  const t=new Date(b.startAt+28800000);
+  if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==b.day||t.getUTCMinutes()!==0||t.getUTCSeconds()!==0||t.getUTCMilliseconds()!==0||![10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours()))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,booking:b};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
