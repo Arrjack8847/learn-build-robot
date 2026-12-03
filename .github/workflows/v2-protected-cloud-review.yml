@@ -27,6 +27,8 @@ jobs:
           node-version: '22'
       - name: Verify preview-only gates
         run: node --test scripts/v2/protected-cloud-review-policy.test.mjs
+      - name: Verify signed Wix runtime probe transport
+        run: node --test scripts/v2/wix-runtime-probe-client.test.mjs
       - name: Install existing locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile real React UI without deployment

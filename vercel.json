@@ -37,6 +37,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/v2/runtime/status",
+      "destination": "/api/runtime-status"
+    },
+    {
       "source": "/api/v2/:path*",
       "destination": "/api/review-hold"
     },
