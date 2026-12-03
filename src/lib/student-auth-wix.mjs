@@ -49,9 +49,18 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     if(action==="nickname-login"&&data.ok&&token(data.studentToken)){try{await send("nickname-logout",{},{student:data.studentToken,proof:""});}catch{}}
     return invalid();
    }
-   if(!data.ok)return {ok:false,status:data.status};
    const current=load(storage,storageKey);
    if(current.student!==previous.student||current.proof!==previous.proof)return invalid();
+   if(!data.ok){
+    // A server-confirmed expired/revoked session must not keep access to private views.
+    // Never clear a replacement session, and never treat a network failure as revocation.
+    if(storageKey===nicknameKey&&result.status===401&&data.status==="STUDENT_AUTH_REQUIRED"&&current.student){
+     nicknameEpoch.set(storage,epoch(storage)+1);
+     save(empty(),storageKey);
+     if(typeof window!=="undefined"&&window.sessionStorage===storage)window.dispatchEvent(new Event("bsr-s2-session-changed"));
+    }
+    return {ok:false,status:data.status};
+   }
    if(action==="register"){if(data.status!=="REGISTERED")return invalid();}
    else if(action==="verify"){
     if(data.status!=="EMAIL_VERIFIED"||!token(data.proofToken))return invalid();

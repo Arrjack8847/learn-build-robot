@@ -209,8 +209,10 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     window.addEventListener("bsr-s2-session-changed",refreshCloud);
     window.addEventListener("bsr-m1-progress-saved",refreshCloud);
     window.addEventListener("focus",refreshCloud);
+    window.addEventListener("online",refreshCloud);
+    const visible=()=>{if(document.visibilityState==="visible")refreshCloud();};document.addEventListener("visibilitychange",visible);
     const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshCloud();};window.addEventListener("pageshow",resume);
-    return()=>{generation.current++;window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("pageshow",resume);};
+    return()=>{generation.current++;window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("online",refreshCloud);document.removeEventListener("visibilitychange",visible);window.removeEventListener("pageshow",resume);};
   },[refreshCloud]);
 
   // Private pages may retain temporary component state, but this legacy store
