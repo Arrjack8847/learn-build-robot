@@ -211,6 +211,7 @@ export function createLearningService({authority,boundary,isCommand,principalSco
     levels:levelRows,
     totals:{learningCompleted:s.progress.filter(x=>x.mode==="learning"&&x.completed===true).length,buildingCompleted:s.progress.filter(x=>x.mode==="building"&&x.completed===true).length,quizAttempts:s.quizzes.filter(x=>x.state==="submitted").length,finalBuildAttempts:s.builds.length,buildChallenges:0,achievements:0},
     achievements:[],hasMoreAchievements:false,recentQuizzes,recentFinalBuilds,recentChallenges:[],
+    membership:c.membership?{id:c.membership.id,status:c.membership.status,startAt:c.membership.startAt,endAtExclusive:c.membership.endAtExclusive,version:c.membership.version}:null,
     grantStatus:c.grant?"active":c.membership?"policy-pending":"none"
    };
    return {result:{...ok(value),version:s.version,serverNow:c.now}};
