@@ -166,7 +166,15 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="BOOKING_HISTORY"||Object.keys(r).length!==3||!validBookingHistory(r.history))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,bookingHistory:r.history};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory};
+ async function deposit(action="status"){
+  if(!token)return fail("NOT_AUTHORIZED");if(!["status","create","verify"].includes(action))return fail("INVALID_INPUT");
+  const started=generation,bearer=token,r=await call({action:"parent-deposit-"+action},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");if(!r.ok)return fail(r.status);
+  const d=r.deposit;
+  if(r.status!=="DEPOSIT_STATUS"||Object.keys(r).length!==3||!d||Object.keys(d).length!==8||!/^\d{4}-(0[1-9]|1[0-2])$/.test(d.month)||typeof d.required!=="boolean"||![0,5000].includes(d.held)||![0,5000].includes(d.due)||d.amountMinor!==5000||d.currency!=="MYR"||!["pending","reconciliation-required","held","required","clear"].includes(d.status)||!(d.status==="pending"?allowedSandboxCheckoutUrl(d.checkoutUrl):d.checkoutUrl===null))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,deposit:d};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}

@@ -1,0 +1,2 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {validDepositReviewResponse} from "../src/lib/admin-deposit-review.mjs";
+test("A9 execution response requires exact settled case, approval is not settlement",()=>{const c={action:"refund-execute",caseId:"a".repeat(64)},r={ok:true,status:"REFUND_SETTLED",caseId:c.caseId};assert.equal(validDepositReviewResponse(c,r),true);assert.equal(validDepositReviewResponse(c,{...r,status:"REFUND_REVIEW_RECORDED"}),false);assert.equal(validDepositReviewResponse(c,{...r,caseId:"b".repeat(64)}),false);});
