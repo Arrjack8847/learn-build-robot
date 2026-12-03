@@ -1,9 +1,11 @@
-import {useEffect,useRef,useState} from "react";
+import {MembershipHistoryPanel} from "@/components/membership-history-panel";
+import {useCallback,useEffect,useRef,useState} from "react";
 import type {createParentConsentSession} from "@/lib/parent-onboarding.mjs";
 type Result=Awaited<ReturnType<ReturnType<typeof createParentConsentSession>["renewal"]>>;
 const date=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
 export function ParentMembershipRenewal({session,enrolled}:{session:ReturnType<typeof createParentConsentSession>;enrolled:boolean}){
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false);
+ const openHistory=useCallback(()=>session.history,[session]);
  const locked=useRef(false),generation=useRef(0);
  async function run(action:"status"|"create"|"verify"){
   if(locked.current||action==="create"&&(!accepted||!result?.expiresAt||!["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(result.status)))return;
@@ -17,5 +19,5 @@ export function ParentMembershipRenewal({session,enrolled}:{session:ReturnType<t
  {result.ok&&["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(result.status)&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>I accept this RM360 sandbox renewal.</label><button type="button" disabled={!accepted||busy} onClick={()=>void run("create")} className="w-full rounded-xl bg-sky-600 p-3 text-sm font-bold text-white disabled:opacity-40">Create renewal checkout</button></>}
  {result.ok&&result.status==="RENEWAL_PENDING"&&result.checkoutUrl&&<><p role="status" className="text-sm">Renewal payment pending. Membership has not been extended.</p><a href={result.checkoutUrl} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-sky-600 p-3 text-center text-sm font-bold text-white">Open HitPay sandbox checkout</a></>}
  {!result.ok&&<p role="alert" className="text-sm text-rose-700">{result.status==="RENEWAL_REFRESH_REQUIRED"?"Membership changed. Refresh before creating another checkout.":result.status==="RECONCILIATION_REQUIRED"?"Checkout needs reconciliation. Do not create a duplicate payment.":result.status==="PAYMENT_NOT_COMPLETED"?"Payment not completed. Contact staff if the checkout expired.":"Renewal could not be confirmed. Check again or contact staff."}</p>}
- <button type="button" disabled={busy} onClick={()=>void run("verify")} className="w-full text-sm font-bold text-sky-700 disabled:opacity-40">{busy?"Checking…":"Check renewal payment status"}</button></section>;
+ <button type="button" disabled={busy} onClick={()=>void run("verify")} className="w-full text-sm font-bold text-sky-700 disabled:opacity-40">{busy?"Checking…":"Check renewal payment status"}</button>{result.expiresAt!==undefined&&<MembershipHistoryPanel key={result.expiresAt} openReader={openHistory}/>}</section>;
 }

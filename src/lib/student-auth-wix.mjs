@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
-const actions=new Set(["nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
+const actions=new Set(["nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -71,6 +71,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty(),storageKey);
+   }else if(action==="nickname-membership-history"){
+    if(data.status!=="MEMBERSHIP_HISTORY"||Object.keys(data).length!==3||!validMembershipHistory(data.history))return invalid();
+    return {ok:true,status:data.status,history:data.history};
    }else if(action==="nickname-membership-status"){
     if(data.status!=="MEMBERSHIP_STATUS"||Object.keys(data).length!==3||!validMembershipSnapshot(data.membership))return invalid();
     return {ok:true,status:data.status,membership:data.membership};
@@ -154,4 +157,20 @@ function validMembershipSnapshot(m){
 }
 export function captureNicknameMembershipReader(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-membership-status",{},s.student);}catch{return null;}
+}
+
+export function validMembershipHistory(h){
+ if(!h||Object.keys(h).length!==2||!validMembershipSnapshot(h.membership)||!Array.isArray(h.entries)||h.entries.length>121)return false;
+ const m=h.membership;
+ if(m.status==="not_enrolled")return h.entries.length===0;
+ if(!h.entries.length)return false;
+ let last=0,expiry=0;
+ for(const [i,e] of h.entries.entries()){
+  if(!e||Object.keys(e).length!==6||e.kind!==(i===0?"initial":"renewal")||e.amountMinor!==36000||e.currency!=="MYR"||!Number.isSafeInteger(e.recordedAt)||e.recordedAt<=0||e.recordedAt<last||e.recordedAt>m.observedAt||e.startsAt!==(i===0?m.activatedAt:Math.max(expiry,e.recordedAt))||!Number.isSafeInteger(e.expiresAt)||e.expiresAt<=e.startsAt||(i===0&&e.recordedAt!==m.activatedAt))return false;
+  last=e.recordedAt;expiry=e.expiresAt;
+ }
+ return expiry===m.expiresAt;
+}
+export function captureNicknameMembershipHistory(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-membership-history",{},s.student);}catch{return null;}
 }

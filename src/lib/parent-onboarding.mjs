@@ -1,4 +1,4 @@
-import {STUDENT_AUTH_URL} from "./student-auth-wix.mjs";
+import {STUDENT_AUTH_URL,validMembershipHistory} from "./student-auth-wix.mjs";
 // P1 has no session authority. Never attach student/parent tokens or persist an email.
 async function submit(action,expected,email,request){
  const fail=status=>({ok:false,status});
@@ -89,7 +89,16 @@ export function createParentConsentSession(request=fetch){
   if(["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(r.status)&&Object.keys(r).length===5)return {ok:true,status:r.status,expiresAt:r.expiresAt};
   return fail("AUTH_UNAVAILABLE");
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal};
+ async function history(){
+  if(!token)return fail("NOT_AUTHORIZED");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-membership-history"},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.status!=="MEMBERSHIP_HISTORY"||Object.keys(r).length!==3||!validMembershipHistory(r.history))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,history:r.history};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
