@@ -1,3 +1,4 @@
+import {validStudentFinalResponse} from "./final-assessment.mjs";
 import {validLevelProgress} from "./level-progression.mjs";
 // M1.1: direct Wix transport, not a same-origin business proxy.
 export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
@@ -6,8 +7,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["nickname-project-access","nickname-level-progress","nickname-learning-status","nickname-learning-start","nickname-checkin-redeem","nickname-checkin-status","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
-const actions=new Set(["nickname-project-access","nickname-level-progress","nickname-learning-status","nickname-learning-start","nickname-checkin-redeem","nickname-checkin-status","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["nickname-final-status","nickname-final-start","nickname-final-submit","nickname-project-access","nickname-level-progress","nickname-learning-status","nickname-learning-start","nickname-checkin-redeem","nickname-checkin-status","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
+const actions=new Set(["nickname-final-status","nickname-final-start","nickname-final-submit","nickname-project-access","nickname-level-progress","nickname-learning-status","nickname-learning-start","nickname-checkin-redeem","nickname-checkin-status","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -41,7 +42,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="nickname-project-access"||action==="nickname-level-progress"||action==="nickname-learning-status"||action==="nickname-learning-start"||action==="nickname-checkin-redeem"||action==="nickname-checkin-status"||action==="nickname-booking-history"||action==="nickname-booking-upcoming"||action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((["nickname-final-status","nickname-final-start","nickname-final-submit"].includes(action)||action==="nickname-project-access"||action==="nickname-level-progress"||action==="nickname-learning-status"||action==="nickname-learning-start"||action==="nickname-checkin-redeem"||action==="nickname-checkin-status"||action==="nickname-booking-history"||action==="nickname-booking-upcoming"||action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -72,6 +73,10 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty(),storageKey);
+   }else if(["nickname-final-status","nickname-final-start","nickname-final-submit"].includes(action)){
+    if(!validStudentFinalResponse(body,data))return invalid();
+    if(action==="nickname-final-submit"&&data.attempt?.attemptId!==body?.attemptId)return invalid();
+    return {ok:true,status:data.status,observedAt:data.observedAt,finalAttempt:data.attempt};
    }else if(action==="nickname-project-access"){
     if(data.status!=="PROJECT_ACCESS_GRANTED"||Object.keys(data).length!==2)return invalid();
     return {ok:true,status:data.status};
@@ -255,3 +260,5 @@ export function captureNicknameLearning(options){try{const s=load(options.storag
 export function captureNicknameLevelProgress(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-level-progress",{},s.student);}catch{return null;}}
 
 export function captureNicknameProjectAccess(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return target=>a("nickname-project-access",{target},s.student);}catch{return null;}}
+
+export function captureNicknameFinal(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:level=>a("nickname-final-status",{level},s.student),start:level=>a("nickname-final-start",{level},s.student),submit:(level,attemptId)=>a("nickname-final-submit",{level,attemptId},s.student)};}catch{return null;}}
