@@ -1,3 +1,5 @@
+import {captureNicknameProjectAccess} from "@/lib/student-auth-wix.mjs";
+import {projectAccessTarget} from "@/lib/project-access.mjs";
 import {captureNicknameLearning} from "@/lib/student-auth-wix.mjs";
 import {useEffect,useState,useRef,type ReactNode} from "react";
 import {useRouterState} from "@tanstack/react-router";
@@ -6,14 +8,15 @@ import {m1ProgressEnabled,openMembershipReader} from "@/lib/m1-progress";
 import {membershipProtectedPath} from "@/lib/membership-route-policy.mjs";
 export function MembershipCourseGate({children}:{children:ReactNode}){
  const path=useRouterState({select:s=>s.location.pathname});
+ const mode=useRouterState({select:s=>(s.location.search as Record<string,unknown>)["mode"]});
  if(!m1ProgressEnabled||!membershipProtectedPath(path))return <>{children}</>;
- return <CheckedCourse key={path}>{children}</CheckedCourse>;
+ return <CheckedCourse key={path+":"+String(mode??"")} path={path} mode={mode}>{children}</CheckedCourse>;
 }
-function CheckedCourse({children}:{children:ReactNode}){
+function CheckedCourse({children,path,mode}:{children:ReactNode;path:string;mode:unknown}){
  const [status,setStatus]=useState("checking"),[reload,setReload]=useState(0);
  const generation=useRef(0);
  useEffect(()=>{
-  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage});let disposed=false,expiryTimer:number|undefined,pollTimer:number|undefined;
+  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage}),access=captureNicknameProjectAccess({storage:sessionStorage}),target=projectAccessTarget(path,mode);let disposed=false,expiryTimer:number|undefined,pollTimer:number|undefined;
   const clearExpiry=()=>{if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);expiryTimer=undefined;if(pollTimer!==undefined)window.clearTimeout(pollTimer);pollTimer=undefined;};
   async function check(){
    const g=++generation.current;
@@ -27,6 +30,11 @@ function CheckedCourse({children}:{children:ReactNode}){
     if(m.status!=="active"||m.expiresAt===null){setStatus(m.status);return;}
     const l=await learning?.status();if(disposed||generation.current!==g)return;
     if(!l?.ok||l.status!=="LEARNING_RUNNING"||!l.endsAt||!l.observedAt){setStatus("learning_required");return;}
+    if(target.scope==="invalid"){clearExpiry();setStatus("ACTIVITY_UNAVAILABLE");return;}
+    if(target.scope==="target"){
+     const a=await access?.(target.target);if(disposed||generation.current!==g)return;
+     if(!a?.ok||a.status!=="PROJECT_ACCESS_GRANTED"){clearExpiry();setStatus(a?.status??"unavailable");return;}
+    }
     clearExpiry();
     const remaining=Math.min(m.expiresAt-m.observedAt,l.endsAt-l.observedAt)-(performance.now()-started);
     if(remaining<=0){setStatus("expired");return;}
@@ -41,7 +49,7 @@ function CheckedCourse({children}:{children:ReactNode}){
   window.addEventListener("bsr-s2-session-changed",invalidate);window.addEventListener("online",visible);document.addEventListener("visibilitychange",visible);
   void check();
   return()=>{disposed=true;generation.current++;clearExpiry();window.removeEventListener("bsr-s2-session-changed",invalidate);window.removeEventListener("online",visible);document.removeEventListener("visibilitychange",visible);};
- },[reload]);
+ },[reload,path,mode]);
  if(status==="active")return <>{children}</>;
- return <main className="grid h-full overflow-y-auto place-items-center bg-[#f3faff] p-6 text-[#132654]"><section className="w-full max-w-md space-y-4 rounded-3xl border border-sky-100 bg-white p-6 text-center shadow-sm"><Lock className="mx-auto size-10 text-sky-600"/><h1 className="text-2xl font-black">{status==="learning_required"?"Learning session required":status==="checking"?"Checking membership":status==="expired"?"Membership expired":status==="not_enrolled"?"Membership required":status==="sign_in"?"Student sign-in required":"Membership unavailable"}</h1><p role="status" className="text-sm text-slate-600">{status==="learning_required"?"Check in, obtain staff authorization and click Start Learning on your dashboard.":status==="checking"?"Verifying your membership with Wix.":status==="expired"?"Ask your parent to renew. Your saved learning progress is preserved.":status==="not_enrolled"?"An active Robotics membership is required to open learning activities.":status==="sign_in"?"Sign in to your student account.":"Wix could not verify your membership. Try again."}</p>{status!=="checking"&&<><a href={status==="sign_in"?"/auth/":"/student/dashboard"} className="block rounded-xl bg-sky-600 p-3 font-bold text-white">{status==="sign_in"?"Student login":"Student dashboard"}</a>{status!=="sign_in"&&<a href="/parent/sign-in" className="block font-bold text-sky-700">Parent registration / renewal</a>}<button type="button" onClick={()=>{setStatus("checking");setReload(n=>n+1);}} className="mx-auto flex items-center gap-2 text-sm font-bold text-sky-700"><RefreshCw className="size-4"/>Check again</button></>}</section></main>;
+ return <main className="grid h-full overflow-y-auto place-items-center bg-[#f3faff] p-6 text-[#132654]"><section className="w-full max-w-md space-y-4 rounded-3xl border border-sky-100 bg-white p-6 text-center shadow-sm"><Lock className="mx-auto size-10 text-sky-600"/><h1 className="text-2xl font-black">{status==="LEVEL_LOCKED"?"Level locked":status==="LEARNING_PREREQUISITE_REQUIRED"?"Complete project learning first":status==="COURSEWORK_REQUIRED"?"Complete coursework first":status==="ACTIVITY_UNAVAILABLE"?"Activity unavailable":status==="learning_required"?"Learning session required":status==="checking"?"Checking membership":status==="expired"?"Membership expired":status==="not_enrolled"?"Membership required":status==="sign_in"?"Student sign-in required":"Membership unavailable"}</h1><p role="status" className="text-sm text-slate-600">{status==="LEVEL_LOCKED"?"Complete the previous level and its verified final assessment.":status==="LEARNING_PREREQUISITE_REQUIRED"?"Finish this project’s learning activity before building or taking its quiz.":status==="COURSEWORK_REQUIRED"?"Finish all required learning, building and quizzes before the final build.":status==="ACTIVITY_UNAVAILABLE"?"This activity is not available in the approved curriculum.":status==="learning_required"?"Check in, obtain staff authorization and click Start Learning on your dashboard.":status==="checking"?"Verifying your membership with Wix.":status==="expired"?"Ask your parent to renew. Your saved learning progress is preserved.":status==="not_enrolled"?"An active Robotics membership is required to open learning activities.":status==="sign_in"?"Sign in to your student account.":"Wix could not verify your membership. Try again."}</p>{status!=="checking"&&<><a href={status==="sign_in"?"/auth/":"/student/dashboard"} className="block rounded-xl bg-sky-600 p-3 font-bold text-white">{status==="sign_in"?"Student login":"Student dashboard"}</a>{["LEVEL_LOCKED","LEARNING_PREREQUISITE_REQUIRED","COURSEWORK_REQUIRED","ACTIVITY_UNAVAILABLE"].includes(status)&&<a href="/practical/levels" className="block font-bold text-sky-700">Back to Robotics levels</a>}{status!=="sign_in"&&<a href="/parent/sign-in" className="block font-bold text-sky-700">Parent registration / renewal</a>}<button type="button" onClick={()=>{setStatus("checking");setReload(n=>n+1);}} className="mx-auto flex items-center gap-2 text-sm font-bold text-sky-700"><RefreshCw className="size-4"/>Check again</button></>}</section></main>;
 }

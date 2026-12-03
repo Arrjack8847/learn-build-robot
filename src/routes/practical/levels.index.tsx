@@ -82,7 +82,7 @@ function SyllabusLevelsPage() {
               </div>
             );
             return <li key={level.number} className="min-h-0 min-w-0">
-              {privatePreview?<div role="group" aria-disabled="true" aria-label={`Level ${level.number} locked`} className="relative h-full rounded-3xl">{card}<Lock aria-hidden="true" className="absolute right-2 top-2 size-4 text-slate-600"/></div>:level.number === 1
+              {(privatePreview||m1ProgressEnabled&&(!academic||academic.status==="locked"))?<div role="group" aria-disabled="true" aria-label={`Level ${level.number} locked`} className="relative h-full rounded-3xl">{card}<Lock aria-hidden="true" className="absolute right-2 top-2 size-4 text-slate-600"/></div>:level.number === 1
                 ? <Link to="/practical/level-1" aria-label="Explore Level 1 categories" className="block h-full rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">{card}</Link>
                 : <Link to="/practical/levels/$levelNumber" params={{ levelNumber: String(level.number) }} aria-label={`Explore Level ${level.number} categories`} className="block h-full rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">{card}</Link>}
             </li>;
