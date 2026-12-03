@@ -1,0 +1,11 @@
+export type AssetKind="robotics-kit"|"computer"|"workstation";
+export type AssetStatus="available"|"maintenance"|"retired";
+export const ASSET_KINDS:AssetKind[];
+export const ASSET_STATUSES:AssetStatus[];
+export type Asset={id:string;code:string;kind:AssetKind;status:AssetStatus};
+export type Allocation={day:string;hour:number;assetId:string};
+export type Inventory={policy:"qa-equipment-v1";timeZone:"Asia/Kuala_Lumpur";allowedHours:number[];revision:string|null;observedAt:number;canEdit:boolean;assets:Asset[];allocations:Allocation[]};
+export type EquipmentCommand={action:"equipment"}|({action:"equipment-save";revision:string|null;id:string|null}&Omit<Asset,"id">)|({action:"equipment-assign"|"equipment-unassign";revision:string|null}&Allocation);
+export function validEquipmentCommand(x:unknown):boolean;
+export function validEquipmentResponse(c:unknown,r:unknown):boolean;
+export function equipment(c:EquipmentCommand,request?:typeof fetch,signal?:AbortSignal):Promise<{ok:true;status:"EQUIPMENT";inventory:Inventory}|{ok:false;status:string}>;
