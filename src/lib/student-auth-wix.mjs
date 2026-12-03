@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select"]);
-const actions=new Set(["nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
+const actions=new Set(["nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -67,6 +67,12 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:true,status:data.status,student:data.student,courses:data.courses};
    }else if(action==="progress-save"||action==="nickname-progress-save"){
     if(data.status!=="PROGRESS_SAVED")return invalid();
+   }else if(action==="nickname-quiz-start"){
+    if(data.status!=="QUIZ_STARTED"||data.attemptId!==body?.attemptId||!validQuizQuestions(data.questions)||data.questions.some(q=>Object.hasOwn(q,"correctIndex")||Object.hasOwn(q,"explanation")))return invalid();
+    return {ok:true,status:data.status,attemptId:data.attemptId,questions:data.questions};
+   }else if(action==="nickname-quiz-submit"){
+    if(data.status!=="QUIZ_SAVED"||data.attemptId!==body?.attemptId||!validQuizResult(data.result,body?.answers))return invalid();
+    return {ok:true,status:data.status,attemptId:data.attemptId,result:data.result};
    }else if(action==="nickname-course-select"){
     if(data.status!=="PROGRESS_READY"||data.course!==body?.course)return invalid();
    }else if(action==="status"||action==="nickname-status"){
@@ -100,7 +106,7 @@ function validProgressSnapshot(data){
   if(c.completionTimes!==undefined){const t=c.completionTimes,allowed=new Set([...c.completedLessonIds.map(id=>"learning:"+id),...c.completedProjectIds.map(id=>"building:"+id)]);if(!t||typeof t!=="object"||Array.isArray(t)||Object.entries(t).some(([k,v])=>!allowed.has(k)||!Number.isSafeInteger(v)||v<=0))return false;}
   if(!c.available)return c.totalLessons===0&&c.totalProjects===0&&c.quizResults.length===0&&c.currentLessonId===""&&c.completionPercent===null;
   const n=c.totalLessons+c.totalProjects;
-  return n>0&&c.completionPercent===Math.round(100*(c.completedLessonIds.length+c.completedProjectIds.length)/n)&&new Set(c.quizResults.map(q=>q?.attemptId)).size===c.quizResults.length&&c.quizResults.every(q=>q&&uuid(q.attemptId)&&typeof q.projectId==="string"&&q.projectId.length>0&&q.projectId.length<=128&&Number.isInteger(q.score)&&q.score>=0&&q.score<=5&&q.total===5&&q.scorePercent===q.score*20&&q.status===(q.score>=4?"reported-pass":"reported-retry")&&q.verification==="client-reported"&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0);
+  return n>0&&c.completionPercent===Math.round(100*(c.completedLessonIds.length+c.completedProjectIds.length)/n)&&new Set(c.quizResults.map(q=>q?.attemptId)).size===c.quizResults.length&&c.quizResults.every(q=>q&&uuid(q.attemptId)&&typeof q.projectId==="string"&&q.projectId.length>0&&q.projectId.length<=128&&Number.isInteger(q.score)&&q.score>=0&&q.score<=5&&q.total===5&&q.scorePercent===q.score*20&&((q.verification==="client-reported"&&q.status===(q.score>=4?"reported-pass":"reported-retry"))||(q.verification==="server-verified"&&q.status===(q.score>=4?"passed":"failed")))&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0);
  });
 }
 export function captureProgressReader(options){
@@ -118,4 +124,11 @@ export function captureNicknameProgressWriter(options){
 }
 export function captureNicknameCourseSelector(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return course=>course==="robot"?auth("nickname-course-select",{course},s.student):Promise.resolve({ok:false,status:"INVALID_INPUT"});}catch{return null;}
+}
+
+const choiceIndex=v=>Number.isInteger(v)&&v>=0&&v<=3;
+const validQuizQuestions=questions=>Array.isArray(questions)&&questions.length===5&&new Set(questions.map(q=>q?.id)).size===5&&questions.every(q=>q&&typeof q.id==="string"&&q.id.length>0&&q.id.length<=128&&typeof q.topic==="string"&&typeof q.prompt==="string"&&typeof q.hint==="string"&&Array.isArray(q.choices)&&q.choices.length===4&&q.choices.every(c=>typeof c==="string")&&Number.isInteger(q.learningSlide)&&q.learningSlide>0&&(q.diagram===undefined||["large-to-small","small-to-large"].includes(q.diagram)));
+function validQuizResult(r,answers){return r&&r.total===5&&Number.isInteger(r.correctCount)&&r.correctCount>=0&&r.correctCount<=5&&r.passed===(r.correctCount>=4)&&validQuizQuestions(r.review)&&r.review.every(q=>choiceIndex(q.correctIndex)&&choiceIndex(q.selectedIndex)&&answers?.[q.id]===q.selectedIndex&&typeof q.explanation==="string")&&r.review.filter(q=>q.selectedIndex===q.correctIndex).length===r.correctCount;}
+export function captureNicknameQuiz(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return {start:(projectId,attemptId)=>auth("nickname-quiz-start",{projectId,attemptId},s.student),submit:(projectId,attemptId,answers)=>auth("nickname-quiz-submit",{projectId,attemptId,answers},s.student)};}catch{return null;}
 }

@@ -1,4 +1,4 @@
-import {m1ProgressEnabled,openProgressWriter} from "@/lib/m1-progress";
+import {m1ProgressEnabled,openNicknameQuiz} from "@/lib/m1-progress";
 import {GearIllustration} from "@/components/quiz/GearIllustration";
 import {J12345Assessment} from "@/components/j5/J12345Assessment";
 import { useEffect, useRef, useState } from "react";
@@ -52,9 +52,8 @@ function QuizSession({projectId}:{projectId:string}) {
   const pendingStart=useRef<string|null>(null);
   const submittedAnswers=useRef<Record<string,number>|null>(null);
   const mounted=useRef(false);
-  const m1Writer=useRef<ReturnType<typeof openProgressWriter>>(null);
-  const m1Attempt=useRef<string|null>(null);
-  useEffect(()=>{if(m1ProgressEnabled)m1Writer.current=openProgressWriter();return()=>{m1Writer.current=null;};},[projectId]);
+  const m1Quiz=useRef<ReturnType<typeof openNicknameQuiz>>(null);
+  useEffect(()=>{if(m1ProgressEnabled)m1Quiz.current=openNicknameQuiz();return()=>{m1Quiz.current=null;};},[projectId]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   function errorMessage(e:unknown){
     if(e instanceof LmsError){
@@ -62,10 +61,12 @@ function QuizSession({projectId}:{projectId:string}) {
       if(e.code==="LEVEL_LOCKED")return "This level is locked.";
       if(e.code==="STUDENT_NOT_INITIALIZED")return "Open your student dashboard to initialize your account.";
       if(e.code==="QUIZ_NOT_AVAILABLE")return "This quiz is not imported into Wix yet.";
+      if(e.code==="QUIZ_LIMIT")return "Too many quiz attempts. Try again later.";
+      if(e.code==="QUIZ_ATTEMPT_EXPIRED")return "This attempt expired. Start a new quiz.";
     }
     return "Could not confirm the quiz with Wix. Retry the same action.";
   }
-  function showServerResult(r:ServerQuizResult){
+  function showServerResult(r:Pick<ServerQuizResult,"correctCount"|"review">){
     setResult({score:r.correctCount,questions:r.review.map(({diagram,...q})=>({...q,...(diagram?{diagram}:{})})),answers:Object.fromEntries(r.review.map(q=>[q.id,q.selectedIndex]))});
     setDraft(null);setModal(null);setStage("results");
     submittedAnswers.current=null;
@@ -99,12 +100,13 @@ function QuizSession({projectId}:{projectId:string}) {
   }
 
   async function startNewAttempt() {
-    if(quizSyncEnabled){
+    if(quizSyncEnabled||m1ProgressEnabled){
       if(running.current)return;
       running.current=true;setBusy(true);setServerError("");
       try{
         const id=pendingStart.current ?? crypto.randomUUID();pendingStart.current=id;
-        const r=await startServerQuiz(projectId,id);
+        const q=m1Quiz.current;
+        const r=m1ProgressEnabled?await (async()=>{if(!q)throw new LmsError(401,"STUDENT_AUTH_REQUIRED");const v=await q.start(projectId,id);if(!v.ok||!v.questions)throw new LmsError(v.status==="STUDENT_AUTH_REQUIRED"?401:v.status==="QUIZ_NOT_AVAILABLE"?404:503,v.status);if(m1Quiz.current!==q)throw Error("SESSION_CHANGED");return {state:"started" as const,questions:v.questions};})():await startServerQuiz(projectId,id);
         if(!mounted.current)return;
         pendingStart.current=null;attemptId.current=id;submittedAnswers.current=null;
         if(r.state==="submitted"){showServerResult(r.result);return;}
@@ -115,7 +117,6 @@ function QuizSession({projectId}:{projectId:string}) {
       finally{running.current=false;if(mounted.current)setBusy(false);}
       return;
     }
-    if(m1ProgressEnabled){setServerError("Saved quizzes will be enabled in S8 with server-validated scoring.");return;}
     const selection = selectQuizQuestions(bank!, record.lastQuestionIds);
     const nextDraft: QuizDraft = {
       questionIds: selection.map(item => item.id),
@@ -149,12 +150,13 @@ function QuizSession({projectId}:{projectId:string}) {
 
   async function submitAttempt() {
     if (!draft) return;
-    if(quizSyncEnabled){
+    if(quizSyncEnabled||m1ProgressEnabled){
       if(running.current||!attemptId.current||draft.questionIds.some(id=>!Object.prototype.hasOwnProperty.call(draft.answers,id)))return;
       running.current=true;setBusy(true);setServerError("");
       try{
         const answers=submittedAnswers.current??{...draft.answers};submittedAnswers.current=answers;
-        const r=await submitServerQuiz(projectId,attemptId.current,answers);
+        const q=m1Quiz.current,id=attemptId.current;
+        const r=m1ProgressEnabled?await (async()=>{if(!q||!id)throw new LmsError(401,"STUDENT_AUTH_REQUIRED");const v=await q.submit(projectId,id,answers);if(!v.ok||!v.result)throw new LmsError(v.status==="STUDENT_AUTH_REQUIRED"?401:503,v.status);if(m1Quiz.current!==q)throw Error("SESSION_CHANGED");window.dispatchEvent(new Event("bsr-m1-progress-saved"));return v.result;})():await submitServerQuiz(projectId,attemptId.current,answers);
         if(mounted.current)showServerResult(r);
       }catch(e){if(mounted.current)setServerError(errorMessage(e));}
       finally{running.current=false;if(mounted.current)setBusy(false);}
@@ -163,15 +165,8 @@ function QuizSession({projectId}:{projectId:string}) {
     const questions = draft.questionIds.map(id => bank!.questions.find(item => item.id === id));
     if (questions.some(question => !question) || draft.questionIds.some(id => !Object.prototype.hasOwnProperty.call(draft.answers, id))) return;
     const selected = questions as QuizQuestion[];
-    const answers=m1ProgressEnabled?(submittedAnswers.current??{...draft.answers}):draft.answers;
-    const score = selected.filter(question => answers[question.id] === question.correctIndex).length;
-    if(m1ProgressEnabled){
-      const save=m1Writer.current,id=m1Attempt.current;if(!save||!id||running.current)return;
-      submittedAnswers.current=answers;running.current=true;setBusy(true);setServerError("");
-      try{const r=await save({kind:"quiz",projectId,attemptId:id,score});if(!r.ok||!mounted.current||m1Writer.current!==save)throw Error();}
-      catch{if(mounted.current)setServerError("Quiz result not saved. Retry Submit after signing in.");return;}
-      finally{running.current=false;if(mounted.current)setBusy(false);}
-    }
+    const answers=draft.answers;
+    const score=selected.filter(question=>answers[question.id]===question.correctIndex).length;
     submittedAnswers.current=null;
     setResult({ score, questions: selected, answers: { ...answers } });
     persist({
@@ -183,7 +178,7 @@ function QuizSession({projectId}:{projectId:string}) {
   }
 
   const currentId = draft?.questionIds[draft.currentIndex];
-  const currentQuestion = (quizSyncEnabled ? serverQuestions : bank.questions).find(item => item.id === currentId);
+  const currentQuestion = ((quizSyncEnabled||m1ProgressEnabled) ? serverQuestions : bank.questions).find(item => item.id === currentId);
   const answeredCount = draft ? draft.questionIds.filter(id => Object.prototype.hasOwnProperty.call(draft.answers, id)).length : 0;
   const allAnswered = Boolean(draft && answeredCount === QUIZ_QUESTION_COUNT);
   const incorrect = result?.questions.filter(q => result.answers[q.id] !== q.correctIndex) ?? [];
@@ -208,7 +203,7 @@ function QuizSession({projectId}:{projectId:string}) {
         <span className="rounded-full bg-[#eaf5ff] px-3 py-1 text-xs font-extrabold text-[#168eea]">5 Questions</span>
       </header>
 
-      {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Student progress preview · Saved quizzes are pending S8 server grading.</p>}
+      {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix grades and saves your five answers on submission. Unfinished answers stay in this open page only.</p>}
       {quizSyncEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix quiz preview · Results saved on submission. Unfinished answers stay in this open page only.</p>}
       {serverError && <p role="alert" className="shrink-0 bg-rose-50 px-3 py-2 text-center text-xs font-bold text-rose-800">{serverError} <a className="underline" href="/student/dashboard">Student dashboard</a></p>}
       {saveFailed ? (
@@ -244,7 +239,7 @@ function QuizSession({projectId}:{projectId:string}) {
             <section className="mx-auto max-w-xl space-y-5 rounded-[30px] border border-sky-100 bg-white p-6 text-center shadow-sm sm:p-9">
               <div className="mx-auto grid size-20 place-items-center rounded-full bg-sky-100 text-[#168eea]"><BookOpen className="size-10"/></div>
               <h2 className="text-2xl font-black">Welcome Back!</h2>
-              <p className="text-sm text-slate-600">You have an unfinished {bank.title} quiz. Your answers are saved on this device.</p>
+              <p className="text-sm text-slate-600">You have an unfinished {bank.title} quiz. {m1ProgressEnabled?"Unfinished answers stay in this open page only.":"Your answers are saved on this device."}</p>
               <div className="rounded-xl bg-sky-50 p-3 text-sm font-extrabold">{answeredCount} of 5 answered</div>
               <button className={primaryButton + " w-full"} type="button" onClick={continueAttempt}><Play className="size-4"/> Continue Quiz</button>
               <button className={secondaryButton + " w-full"} type="button" onClick={() => setModal("restart")}><RefreshCw className="size-4"/> Start Over</button>
