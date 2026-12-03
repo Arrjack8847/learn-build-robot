@@ -1,3 +1,4 @@
+import type {Streak} from "./learning-streak.mjs";
 import type {RankingStatus,Rankings} from "./student-rankings.mjs";
 import type {Badges} from "./achievement-badges.mjs";
 import type {XP} from "./experience-points.mjs";
@@ -7,7 +8,7 @@ import type {PracticalAttempt} from "./practical-assessment.mjs";
 import type {FinalAttempt} from "./final-assessment.mjs";
 import type {ProjectAccessTarget} from "./project-access.mjs";
 import type {LevelProgress} from "./level-progression.mjs";
-export type Reply={rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={streak?:Streak;rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -68,3 +69,5 @@ export function captureNicknameXP(options:{storage:Storage;request?:typeof fetch
 export function captureNicknameBadges(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
 export function captureNicknameRanking(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;optIn:(enabled:boolean)=>Promise<Reply>;board:()=>Promise<Reply>}|null;
+
+export function captureNicknameStreak(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
