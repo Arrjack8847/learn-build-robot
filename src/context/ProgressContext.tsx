@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import {m1ProgressEnabled} from "@/lib/m1-progress";
 import { DEMO_STUDENT_NAME } from "@/config/app";
 import { allLessons, theoryModules } from "@/data/theory";
 import { practicalProjects } from "@/data/practical";
@@ -171,12 +172,12 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Legacy shared-browser data is never loaded into a private student session.
-    setProgress(PRIVATE_J5 ? emptyProgress : readStored());
+    setProgress(PRIVATE_J5 || m1ProgressEnabled ? emptyProgress : readStored());
     setHydrated(true);
   }, []);
 
   useEffect(() => {
-    if (!hydrated || PRIVATE_J5) return;
+    if (!hydrated || PRIVATE_J5 || m1ProgressEnabled) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
     } catch {

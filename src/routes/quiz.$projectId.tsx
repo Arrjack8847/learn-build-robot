@@ -1,3 +1,4 @@
+import {m1ProgressEnabled,openProgressWriter} from "@/lib/m1-progress";
 import {GearIllustration} from "@/components/quiz/GearIllustration";
 import {J12345Assessment} from "@/components/j5/J12345Assessment";
 import { useEffect, useRef, useState } from "react";
@@ -49,6 +50,9 @@ function QuizSession({projectId}:{projectId:string}) {
   const pendingStart=useRef<string|null>(null);
   const submittedAnswers=useRef<Record<string,number>|null>(null);
   const mounted=useRef(false);
+  const m1Writer=useRef<ReturnType<typeof openProgressWriter>>(null);
+  const m1Attempt=useRef<string|null>(null);
+  useEffect(()=>{if(m1ProgressEnabled)m1Writer.current=openProgressWriter();return()=>{m1Writer.current=null;};},[projectId]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   function errorMessage(e:unknown){
     if(e instanceof LmsError){
@@ -66,7 +70,7 @@ function QuizSession({projectId}:{projectId:string}) {
   }
 
   useEffect(() => {
-    const stored = quizSyncEnabled ? blankQuizState() : readQuizSavedState(projectId);
+    const stored = (quizSyncEnabled||m1ProgressEnabled) ? blankQuizState() : readQuizSavedState(projectId);
     setRecord(stored);
     setDraft(stored.draft);
     setResult(null);
@@ -89,7 +93,7 @@ function QuizSession({projectId}:{projectId:string}) {
   function persist(next: QuizSavedState) {
     setRecord(next);
     setDraft(next.draft);
-    if(!quizSyncEnabled)setSaveFailed(!writeQuizSavedState(projectId, next));
+    if(!quizSyncEnabled&&!m1ProgressEnabled)setSaveFailed(!writeQuizSavedState(projectId, next));
   }
 
   async function startNewAttempt() {
@@ -109,6 +113,7 @@ function QuizSession({projectId}:{projectId:string}) {
       finally{running.current=false;if(mounted.current)setBusy(false);}
       return;
     }
+    if(m1ProgressEnabled){if(!m1Writer.current){setServerError("Sign in to save quiz results.");return;}m1Attempt.current=crypto.randomUUID();}
     const selection = selectQuizQuestions(bank!, record.lastQuestionIds);
     const nextDraft: QuizDraft = {
       questionIds: selection.map(item => item.id),
@@ -129,7 +134,7 @@ function QuizSession({projectId}:{projectId:string}) {
   }
 
   function changeAnswer(questionId: string, answer: number) {
-    if (!draft || answer < 0 || answer > 3 || (quizSyncEnabled && (running.current || submittedAnswers.current))) return;
+    if (!draft || answer < 0 || answer > 3 || ((quizSyncEnabled||m1ProgressEnabled) && (running.current || submittedAnswers.current))) return;
     persist({ ...record, draft: { ...draft, answers: { ...draft.answers, [questionId]: answer } } });
   }
 
@@ -157,6 +162,13 @@ function QuizSession({projectId}:{projectId:string}) {
     if (questions.some(question => !question) || draft.questionIds.some(id => !Object.prototype.hasOwnProperty.call(draft.answers, id))) return;
     const selected = questions as QuizQuestion[];
     const score = selected.filter(question => draft.answers[question.id] === question.correctIndex).length;
+    if(m1ProgressEnabled){
+      const save=m1Writer.current,id=m1Attempt.current;if(!save||!id||running.current)return;
+      running.current=true;setBusy(true);setServerError("");
+      try{const r=await save({kind:"quiz",projectId,attemptId:id,score});if(!r.ok||!mounted.current||m1Writer.current!==save)throw Error();}
+      catch{if(mounted.current)setServerError("Quiz result not saved. Retry Submit after signing in.");return;}
+      finally{running.current=false;if(mounted.current)setBusy(false);}
+    }
     setResult({ score, questions: selected, answers: { ...draft.answers } });
     persist({
       bestScore: Math.max(record.bestScore ?? 0, score),
@@ -192,6 +204,7 @@ function QuizSession({projectId}:{projectId:string}) {
         <span className="rounded-full bg-[#eaf5ff] px-3 py-1 text-xs font-extrabold text-[#168eea]">5 Questions</span>
       </header>
 
+      {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Student progress preview · Quiz scores recorded as learner-reported, pending server grading.</p>}
       {quizSyncEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix quiz preview · Results saved on submission. Unfinished answers stay in this open page only.</p>}
       {serverError && <p role="alert" className="shrink-0 bg-rose-50 px-3 py-2 text-center text-xs font-bold text-rose-800">{serverError} <a className="underline" href="/student/dashboard">Student dashboard</a></p>}
       {saveFailed ? (
@@ -258,7 +271,7 @@ function QuizSession({projectId}:{projectId:string}) {
                       return (
                         <label key={index} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 text-left text-sm font-semibold transition sm:p-4 ${isSelected ? "border-[#168eea] bg-sky-50 text-[#132654]" : "border-sky-100 bg-white hover:border-sky-300"}`}>
                           <input className="size-4 shrink-0 accent-[#168eea]" name={currentQuestion.id} type="radio" value={index}
-                            checked={isSelected} disabled={busy || (quizSyncEnabled && Boolean(submittedAnswers.current))} onChange={() => changeAnswer(currentQuestion.id, index)}/>
+                            checked={isSelected} disabled={busy || ((quizSyncEnabled||m1ProgressEnabled) && Boolean(submittedAnswers.current))} onChange={() => changeAnswer(currentQuestion.id, index)}/>
                           <span className="shrink-0 font-black text-[#168eea]">{String.fromCharCode(65 + index)}.</span>
                           <span>{choice}</span>
                         </label>
@@ -369,7 +382,7 @@ function QuizSession({projectId}:{projectId:string}) {
             <h2 id="quiz-dialog-title" className="mt-3 text-xl font-black">{modal === "leave" ? "Leave Quiz?" : "Start a New Quiz?"}</h2>
             <p className="mt-3 text-sm leading-6 text-slate-600">
               {modal === "leave"
-                ? quizSyncEnabled ? "Unfinished answers are not saved after leaving this page." : saveFailed ? "Your browser blocked saving, so your answers may be lost." : "Don't worry! Your answers are saved. You can continue anytime."
+                ? (quizSyncEnabled||m1ProgressEnabled) ? "Unfinished answers are not saved after leaving this page." : saveFailed ? "Your browser blocked saving, so your answers may be lost." : "Don't worry! Your answers are saved. You can continue anytime."
                 : "Your unfinished answers will be cleared. Your best score will stay saved."}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2">

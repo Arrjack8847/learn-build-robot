@@ -1,3 +1,4 @@
+import {useActivitySync} from "@/lib/use-activity-sync";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
@@ -121,6 +122,7 @@ function PracticalProjectPage() {
 
 function BuildSession({ project }: { project: PracticalProject }) {
   const { progress, isStepCompleted, toggleStepCompleted } = useProgress();
+  const sync=useActivitySync(project.id,"building",true);
   const firstIncompleteIndex = project.steps.findIndex((step) => !isStepCompleted(step.id));
   const [currentIndex, setCurrentIndex] = useState(
     firstIncompleteIndex >= 0 ? firstIncompleteIndex : 0,
@@ -185,8 +187,9 @@ function BuildSession({ project }: { project: PracticalProject }) {
       : undefined;
   const hasHelp = Boolean(helpItem || project.safetyNote);
 
-  function finishCurrentStep() {
+  async function finishCurrentStep() {
     if ((isStepThree && !stepThreeReady) || (isStepFour && !stepFourReady) || (isStepFive && !stepFiveReady) || (isStepSix && !stepSixReady)) return;
+    if(isLastStep&&!(await sync.complete()))return;
     toggleStepCompleted(currentStepId, true);
     if (isLastStep) {
       setStage("complete");
@@ -199,6 +202,7 @@ function BuildSession({ project }: { project: PracticalProject }) {
     <div className="relative flex h-[100svh] flex-col overflow-hidden bg-[#f3faff] text-slate-800">
 
 
+      {sync.error && <p role="alert" className="text-center text-xs text-rose-700">{sync.error}</p>}
       <BuildingStudioHeader title={project.title} projectId={project.id} step={currentIndex + 1} total={project.steps.length}
         onOpenSteps={() => setStepsOpen(true)}
         onPreviousStep={() => setCurrentIndex(index => Math.max(0, index - 1))}

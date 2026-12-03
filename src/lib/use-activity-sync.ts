@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from "react";
+import {m1ProgressEnabled,openProgressWriter} from "./m1-progress";
 import {j5Session} from "./j5-session";
 const privateJ5=import.meta.env["VITE_J5_PRIVATE_UI"]==="true";
 import { activitySyncEnabled,recordActivity,LmsError,type ActivityMode } from "./wix-lms";
@@ -9,6 +10,14 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const running=useRef(false);
+  const writer=useRef<ReturnType<typeof openProgressWriter>>(null);
+  useEffect(()=>{if(m1ProgressEnabled)writer.current=openProgressWriter();return()=>{writer.current=null;};},[projectId,mode]);
+  useEffect(()=>{
+    if(!m1ProgressEnabled||!ready)return;
+    const save=writer.current;if(!save){setError("Sign in to save your progress.");return;}
+    let current=true;void save({kind:"visit",projectId,mode}).then(r=>{if(current&&writer.current===save)setError(r.ok?"":"Progress could not be saved. Retry after signing in.");});
+    return()=>{current=false;};
+  },[projectId,mode,ready]);
   function message(cause:unknown){
     if(cause instanceof LmsError&&cause.status===401)return "Sign in to save your progress.";
     if(cause instanceof LmsError&&cause.code==="LEVEL_LOCKED")return "This level is locked.";
@@ -16,7 +25,7 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
     return "Progress could not be saved. Please retry.";
   }
   useEffect(()=>{
-    if(privateJ5||!activitySyncEnabled||!ready)return;
+    if(m1ProgressEnabled||privateJ5||!activitySyncEnabled||!ready)return;
     const ctrl=new AbortController();
     recordActivity(projectId,mode,"start",ctrl.signal).catch(cause=>{
       if(!ctrl.signal.aborted)setError(message(cause));
@@ -30,6 +39,14 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
     return()=>{window.clearTimeout(timer);ticket.cancel();};
   },[projectId,mode,ready,position]);
   async function complete(){
+    if(m1ProgressEnabled){
+      const save=writer.current;if(!save){setError("Sign in to save your progress.");return false;}
+      if(running.current)return false;
+      running.current=true;setBusy(true);setError("");
+      try{const r=await save({kind:"finish",projectId,mode});if(!r.ok||writer.current!==save)throw Error();return true;}
+      catch{setError("Progress not confirmed. Retry Finish after signing in.");return false;}
+      finally{running.current=false;setBusy(false);}
+    }
     if(privateJ5){setError("Verified completion is not available yet. Your completion has not been saved.");return false;}
     if(!activitySyncEnabled)return true;
     if(running.current)return false;
@@ -43,5 +60,5 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
     }catch(cause){setError(message(cause));return false;}
     finally{running.current=false;setBusy(false);}
   }
-  return {enabled:privateJ5||activitySyncEnabled,busy,error,complete};
+  return {enabled:m1ProgressEnabled||privateJ5||activitySyncEnabled,busy,error,complete};
 }

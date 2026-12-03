@@ -1,7 +1,7 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
-export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=4e7d1e4c7c388b35d5e4cea74350798a1f414bba&branchId=main";
+export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=9e800b692dcd512ecc3f69a09d10c3dde48d8f8f&branchId=main";
 const key="bsr.m1.student-session.v1";
-const actions=new Set(["request","verify","list","sign-in","status","logout"]);
+const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -20,10 +20,11 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
  const target=endpoint(url);
  // Only opaque, short-lived tokens in the current browser tab; never PINs, OTPs, or localStorage.
  function save(s){if(s.student||s.proof)storage.setItem(key,JSON.stringify(s));else storage.removeItem(key);}
- return async function auth(action,body){
+ return async function auth(action,body,expectedStudent){
   if(!actions.has(action))return invalid();
   try{
    const previous=load(storage);
+   if(action==="progress-save"&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(previous.student?{Authorization:"Bearer "+previous.student}:{}),...(previous.proof?{"X-BSR-Student-Proof":previous.proof}:{})},body:JSON.stringify({...body,action})});
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -39,6 +40,8 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty());
+   }else if(action==="progress-save"){
+    if(data.status!=="PROGRESS_SAVED")return invalid();
    }else if(action==="status"){
     if(data.status==="NOT_VERIFIED"){if(current.student)save({...current,student:""});}
     else if(data.status!=="VERIFIED"||!previous.student||typeof data.student?.id!=="string"||!data.student.id||typeof data.student?.name!=="string")return invalid();
@@ -47,4 +50,13 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    return {ok:true,status:data.status,...(action==="status"&&data.status==="VERIFIED"?{student:{id:data.student.id,name:data.student.name}}:{}),...(action==="list"?{students:data.students.map(s=>({id:s.id,name:s.name}))}:{})};
   }catch{return invalid();}
  };
+}
+
+// Capture the current student session once for a mounted activity. Old pages cannot save into a new account.
+export function captureProgressWriter(options){
+ try{
+  const session=load(options.storage);if(!session.student||session.proof)return null;
+  const auth=createDirectStudentAuth(options);
+  return event=>auth("progress-save",{course:"robot",event},session.student);
+ }catch{return null;}
 }

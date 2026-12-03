@@ -2,7 +2,7 @@ name: M1 direct student auth source tests
 on:
   push:
     branches: [main]
-    paths: ['src/lib/student-auth*', 'tests/m1-student-auth-wix.test.mjs', '.github/workflows/m1-student-auth.yml']
+    paths: ['src/lib/student-auth*', 'tests/m1-*.test.mjs', 'src/lib/m1-progress.ts', 'src/lib/use-activity-sync.ts', 'src/routes/**', 'src/context/ProgressContext.tsx', '.github/workflows/m1-student-auth.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,4 +11,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/m1-student-auth-wix.test.mjs
+      - run: node --test tests/m1-*.test.mjs
