@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {readFile,stat,readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve,extname} from 'node:path';
-import {build} from 'vite';
+import {spawn} from 'node:child_process';
 import {isLocalHost,localCloudApi} from './local-cloud-transport.mjs';
 const root=fileURLToPath(new URL('../../dist/cloud-review-local/',import.meta.url));
 const configFile=fileURLToPath(new URL('./cloud-review-vite.config.mjs',import.meta.url));
@@ -11,9 +11,19 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','Content-Security-Policy':"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"};
 const json=(res,r)=>{res.writeHead(r.status,{...headers,'Content-Type':'application/json; charset=utf-8',...(r.setCookie?{'Set-Cookie':r.setCookie}:{})});res.end(JSON.stringify(r.body));};
 async function verifyOutput(dir){for(const e of await readdir(dir,{withFileTypes:true})){if(e.isSymbolicLink()||/\.pdf$/i.test(e.name))throw Error('LOCAL_OUTPUT_REJECTED');if(e.isDirectory())await verifyOutput(resolve(dir,e.name));}}
+async function buildReview(){
+ // The browser build receives only operating-system basics; no bridge/provider
+ // credentials, VITE_ variables, npm tokens or hosted deployment metadata.
+ const allowed=new Set(['path','systemroot','windir','comspec','pathext','temp','tmp','tmpdir','home','userprofile','appdata','localappdata','lang','lc_all','tz','number_of_processors','os']);
+ const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>allowed.has(k.toLowerCase())));
+ const vite=fileURLToPath(new URL('../../node_modules/vite/bin/vite.js',import.meta.url));
+ await new Promise((resolve,reject)=>{
+  const child=spawn(process.execPath,[vite,'build','--config',configFile,'--mode','v2-cloud-review'],{env,stdio:'inherit'});
+  child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('LOCAL_BUILD_FAILED')));
+ });
+}
 async function main(){
- // The existing key remains process-only. Vite has envDir:false/envPrefix:[].
- await build({configFile,mode:'v2-cloud-review'});
+ await buildReview();
  await verifyOutput(root);await stat(resolve(root,'index.html'));
  const server=createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
   try{
@@ -28,6 +38,6 @@ async function main(){
  });
  server.maxConnections=32;server.setTimeout(20000,s=>s.destroy());
  server.on('error',()=>{console.error('LOCAL_REVIEW_START_FAILED');process.exitCode=1;});
- server.listen(8000,'localhost',()=>console.log('BE STEM READY V2 review: http://localhost:8000'));
+ server.listen(8000,'127.0.0.1',()=>console.log('BE STEM READY V2 review: http://localhost:8000'));
 }
 main().catch(()=>{console.error('LOCAL_REVIEW_START_FAILED');process.exitCode=1;});
