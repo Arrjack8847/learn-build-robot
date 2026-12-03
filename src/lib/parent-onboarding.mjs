@@ -106,7 +106,18 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="BOOKING_AVAILABILITY"||Object.keys(r).length!==3||!validBookingAvailability(r.availability))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,availability:r.availability};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability};
+ async function book(day,hour,requestId){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day)||![10,11,13,14,15,16,17,19,20,21].includes(hour)||typeof requestId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(requestId))return fail("INVALID_INPUT");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-booking-create",day,hour,requestId},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  const b=r.booking,start=Date.parse(day+"T00:00:00+08:00")+hour*3600000;
+  if(!["BOOKING_CREATED","ALREADY_COMMITTED"].includes(r.status)||Object.keys(r).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)||b.day!==day||b.startAt!==start||b.endAt!==start+3600000||b.activity!=="robotics"||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,booking:b};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
