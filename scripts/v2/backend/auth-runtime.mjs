@@ -14,9 +14,9 @@ async function readBody(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>1024){await reader.cancel();throw Error('INVALID_INPUT')}raw+=decoder.decode(r.value,{stream:true})}raw+=decoder.decode();return JSON.parse(raw)}finally{reader.releaseLock()}
 }
-async function createAuthCore({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,resolveDeviceSnapshot,requestMutation,deriveSessionToken}){
+async function createAuthCore({env,origin,store,clock=Date.now,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,resolveDeviceSnapshot,requestMutation,deriveSessionToken,reserveNickname,requireNicknameClaim=false}){
  const crypto=createStudentAuthCrypto(env),dummyCredential=await crypto.hashPin('dummy','000000');
- const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot,requestMutation,deriveSessionToken});
+ const accounts=createAccountService({store,crypto,clock,newId:randomUUID,limits,resolveParentProof,observePayment,resolvePeriod,resolveAdmin,dummyCredential,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt,requireVerifiedPaymentEvent,resolveParentProofSnapshot,requestMutation,deriveSessionToken,reserveNickname,requireNicknameClaim});
  const resolveSnapshot=(request,state,now)=>{const t=getToken(request);if(!t||!Number.isSafeInteger(now))return null;const digest=crypto.sessionDigest(t),session=state.sessions.find(x=>x.digest===digest&&!x.revoked&&now<x.expiresAt);const student=session&&state.students.find(x=>x.id===session.studentId&&x.credentialVersion===session.credentialVersion);if(!student)return null;const deviceId=resolveDeviceSnapshot?resolveDeviceSnapshot(request,state,now,{studentId:student.id,sessionDigest:digest}):crypto.rateDigest('local-session-device',digest);return typeof deviceId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(deviceId)?{principal:{role:'student',studentId:student.id,version:student.credentialVersion},deviceId}:null};
  const resolvePrincipal=async request=>{const t=getToken(request),p=t&&await accounts.resolve(t);return p?{role:'student',studentId:p.id,version:p.version}:null};
  const readProfile=async request=>accounts.readProfile(getToken(request));
@@ -40,7 +40,18 @@ export async function createLocalAuthRuntime({env,origin,store,clock=Date.now,li
  const resolveAccountMutation=options.accountRequestAuthority?.resolveAccountMutation??createAccountRequestResolver(accountRequestContext??{});
  if(typeof resolveAccountMutation!=='function'||typeof resolveAccountMutation.sessionToken!=='function')throw Error('ACCOUNT_CONTEXT_REQUIRED');
  const requestMutation=createAccountRequestMutation({storage,resolveAccountMutation});
- return createAuthCore({...options,store:storage,requestMutation,deriveSessionToken:resolveAccountMutation.sessionToken});
+ // Bind the global claim to a server-authorized registration operation. The
+ // provider receives only the consent-derived IDs and normalized nickname.
+ // Create lazily so the existing sign-in-only request scope stays unchanged.
+ const reserveNickname=async ({proof,nickname,operationArgs})=>{
+  const context=await resolveAccountMutation({operation:'complete-registration',args:operationArgs});
+  if(!context?.identity||context.operation!=='complete-registration')return {status:'denied'};
+  const {createPhase2NicknameClaims}=await import('../providers/wix-nickname-claims.mjs');
+  const registration=Object.freeze({operation:'complete-registration',parentId:proof.parentId,studentId:proof.studentId,attemptId:proof.attemptId,nickname});
+  const claims=createPhase2NicknameClaims({env,clock:options.clock??Date.now,resolveRegistration:async input=>input===registration?registration:null});
+  return claims.reserve(registration);
+ };
+ return createAuthCore({...options,store:storage,requestMutation,deriveSessionToken:resolveAccountMutation.sessionToken,reserveNickname,requireNicknameClaim:true});
  }
 
 // Compose only the student auth boundary for a single validated request. The

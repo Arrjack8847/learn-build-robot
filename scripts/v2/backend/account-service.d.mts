@@ -13,6 +13,9 @@ export interface AccountDeps {
  clock():number;newId():string;limits:{global:number;nickname:number;windowMs:number;sessionMs:number};dummyCredential:string;
  resolvePeriod(input:{attempt:any;paidAt:number;history:any[]}):Promise<{startAt:number;endAtExclusive:number}|null>;
  resolveAdmin(actor:unknown):Promise<{id:string;permissions:string[]}|null>;
+ resolveParentProofSnapshot?(actor:unknown,state:any,now:number):ParentProof|null;
+ requireNicknameClaim?:boolean;
+ reserveNickname?(input:{proof:ParentProof;nickname:string;operationArgs:unknown[]}):Promise<{status:string;claimId?:string}>;
 }
 export function createAccountService(deps:AccountDeps):{
  supportsRegistrationFence(store:AccountDeps['store']):boolean;

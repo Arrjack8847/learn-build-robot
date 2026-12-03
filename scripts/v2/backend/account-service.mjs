@@ -10,7 +10,7 @@ const pin=x=>typeof x==="string"&&/^\d{6}$/.test(x);
 const time=x=>Number.isSafeInteger(x)&&x>0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 function nickname(x){if(typeof x!=="string")throw Error("INVALID_NICKNAME");const n=x.normalize("NFKC").trim().toLowerCase();if(!n||n.length>80||/[\u0000-\u001f\u007f]/.test(n))throw Error("INVALID_NICKNAME");return n}
-function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,requestMutation,deriveSessionToken}){
+function createAccountService({store,crypto,resolveParentProof,observePayment,clock,newId,limits,resolvePeriod,dummyCredential,resolveAdmin,initializeAcademic,resolveRecoverySnapshot,requireCheckoutReceipt=false,requireVerifiedPaymentEvent=false,resolveParentProofSnapshot,requestMutation,deriveSessionToken,reserveNickname,requireNicknameClaim=false}){
  if(![limits?.global,limits?.nickname,limits?.windowMs,limits?.sessionMs].every(n=>Number.isSafeInteger(n)&&n>0)||!dummyCredential)throw Error("CONFIG_REQUIRED");
  // This isolated server adapter requires strong CAS and authenticated evidence adapters.
  // The fixture store is not provider proof. Never pass client assertions as these dependencies.
@@ -94,6 +94,17 @@ function createAccountService({store,crypto,resolveParentProof,observePayment,cl
    const pinHash=await crypto.hashPin(a.studentId,plain);const fresh=await proof(actor,attemptId,clock());if(!fresh||fresh.parentId!==p.parentId||fresh.studentId!==p.studentId||fresh.consentVersion!==p.consentVersion)return read(fail("FORBIDDEN"));
    // The initializer is a synchronous, side-effect-free, master-owned factory. Never use client catalog/progress.
    if(initializeAcademic!==undefined){const enrollment=prepareAcademicEnrollment({state:s,studentId:a.studentId,now:clock(),initializeAcademic});if(!enrollment)return read(fail('POLICY_PENDING'));s.learningLedgers??=[];s.catalogAssignments??=[];s.learningLedgers.push(enrollment.ledger);s.catalogAssignments.push(enrollment.assignment);}
+   // A shared nickname claim is required before any cloud family mutation. A claim
+   // is create-once and is never released on uncertain CAS or lost acknowledgement.
+   if(requireNicknameClaim||reserveNickname!==undefined){
+    if(typeof reserveNickname!=='function'||typeof resolveParentProofSnapshot!=='function'||!parentFence(actor,p)(s))return read(fail('PROVIDER_UNVERIFIED'));
+    const claim=await reserveNickname({proof:clone(p),nickname:normalized,operationArgs:[actor,attemptId,fullName,dob,displayNickname,plain]});
+    if(claim?.status==='conflict')return read(fail('CONFLICT'));
+    if(claim?.status!=='reserved'||typeof claim.claimId!=='string'||!claim.claimId)return read(fail('PROVIDER_UNVERIFIED'));
+    if(!parentFence(actor,p)(s))return read(fail('FORBIDDEN'));
+    const rechecked=await proof(actor,attemptId,clock());
+    if(!rechecked||rechecked.parentId!==p.parentId||rechecked.studentId!==p.studentId||rechecked.consentVersion!==p.consentVersion)return read(fail('FORBIDDEN'));
+   }
    s.students.push({id:a.studentId,parentId:a.parentId,fullName:fullName.trim(),dob,displayNickname:displayNickname.trim(),normalizedNickname:normalized,pinHash,credentialVersion:newId(),enrolledAt:new Date(now).toISOString()});a.status="complete";
    s.outbox.push({key:`registration:${a.id}`,kind:"registration-confirmed",recipientScope:"parent",parentId:a.parentId,studentId:a.studentId});return write({ok:true,attempt:view(a)},parentFence(actor,p));
   },undefined,fenced(fence,'complete',attemptId,actor));
