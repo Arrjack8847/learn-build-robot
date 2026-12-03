@@ -11,7 +11,8 @@
       "integration/main-combined-20261130": false,
       "integration/v2-phase2-consolidated": false,
       "integration/v2-protected-cloud-review": false,
-      "integration/v2-p23-frontend-connectivity": false
+      "integration/v2-p23-frontend-connectivity": false,
+      "integration/v2-p23-localhost-review-20261203": false
     }
   },
   "buildCommand": "node --test scripts/v2/protected-cloud-review-policy.test.mjs && npx vite build --config scripts/v2/protected-cloud-review-vite.config.mjs --mode v2-protected-cloud-review",

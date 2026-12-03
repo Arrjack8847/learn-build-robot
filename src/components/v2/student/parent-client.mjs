@@ -11,7 +11,8 @@ export function createParentClient(fetcher=v2Fetch,mode='verified'){
  async function request(action,input,validate,signal,base=''){
   if(inFlight||signal?.aborted)throw Error('RECONCILIATION_REQUIRED');inFlight=true;
   try{
-   const response=await fetcher('/api/v2/parent/'+base+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-STEM-Parent-Auth':'1'},body:JSON.stringify(input),signal});
+   const local=mode==='verified'&&globalThis.location?.origin==='http://localhost:8000';
+   const response=await fetcher('/api/v2/parent/'+base+action,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-STEM-Parent-Auth':'1',...(local?{'X-STEM-Request-Id':globalThis.crypto.randomUUID()}: {})},body:JSON.stringify(input),signal});
    if(signal?.aborted||!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw Error('RECONCILIATION_REQUIRED');
    const r=await response.json();if(signal?.aborted||!r||typeof r.ok!=='boolean'||!token(r.requestId)||!stamp(r.serverNow))throw Error('RECONCILIATION_REQUIRED');
    if(!r.ok){if(!response.ok&&['UNAUTHENTICATED','FORBIDDEN','INVALID_INPUT','CONFLICT','POLICY_PENDING','PROVIDER_UNVERIFIED','RATE_LIMIT'].includes(r.code))throw Error(r.code);throw Error('RECONCILIATION_REQUIRED');}

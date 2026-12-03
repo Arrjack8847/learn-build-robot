@@ -1,0 +1,24 @@
+name: V2 localhost review compile
+on:
+  push:
+    branches: [integration/v2-p23-localhost-review-20261203]
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.repository == 'Arrjack8847/learn-build-robot' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node --test scripts/v2/local-cloud-transport.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: |
+          npx --no-install vite build --config scripts/v2/cloud-review-vite.config.mjs --mode v2-cloud-review
+          test -s dist/cloud-review-local/index.html
+          test -z "$(find dist/cloud-review-local -type f -iname '*.pdf' -print -quit)"

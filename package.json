@@ -66,7 +66,7 @@
     "test:combined:phase5": "node --test tests/combined-phase5.test.mjs tests/nizar-n4.test.mjs",
     "test:combined:phase6": "node --test tests/combined-phase6.test.mjs",
     "verify:combined": "node scripts/combined/verification.mjs",
-    "review:v2:cloud": "vite --config scripts/v2/cloud-review-vite.config.mjs --mode v2-cloud-review"
+    "review:v2:cloud": "node scripts/v2/start-local-cloud-review.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
