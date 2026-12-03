@@ -67,7 +67,17 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="STUDENT_DETAILS_SAVED"||Object.keys(r).length!==3||!s||Object.keys(s).length!==3||!/^qa-j2-[a-f0-9]{64}$/.test(s.id)||typeof s.name!=="string"||s.name.toLowerCase()!==name.trim().replace(/ +/g," ").toLowerCase()||s.birthYear!==birthYear)return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,student:{id:s.id,name:s.name,birthYear:s.birthYear}};
  }
- return {verify,consent,logout,checkout,studentDetails};
+ async function enroll(nickname,pin,confirmPin,expectedId){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(typeof nickname!=="string"||!/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim())||typeof pin!=="string"||!/^\d{6}$/.test(pin)||pin!==confirmPin||!/^qa-j2-[a-f0-9]{64}$/.test(expectedId??""))return fail("INVALID_INPUT");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-student-enroll",nickname:nickname.trim(),pin,confirmPin},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.status!=="STUDENT_ENROLLED"||Object.keys(r).length!==3||!r.student||Object.keys(r.student).length!==2||r.student.id!==expectedId||typeof r.student.nickname!=="string"||r.student.nickname.toLowerCase()!==nickname.trim().toLowerCase())return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,student:{id:r.student.id,nickname:r.student.nickname}};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
