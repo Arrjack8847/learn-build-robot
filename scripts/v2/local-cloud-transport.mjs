@@ -27,10 +27,9 @@ async function readBounded(body,max){
  for await(const chunk of body){const b=Buffer.from(chunk);size+=b.length;if(size>max)throw Error('BODY_LIMIT');chunks.push(b);}
  return Buffer.concat(chunks).toString('utf8');
 }
-async function readParentBody(req){
+function parseParentBody(req,raw){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??'')||req.headers['content-encoding']||req.headers['x-stem-parent-auth']!=='1')throw Error('INVALID_INPUT');
- const n=req.headers['content-length'];if(n!==undefined&&(!/^\d+$/.test(n)||Number(n)>16384))throw Error('BODY_LIMIT');
- return JSON.parse(await readBounded(req,16384));
+ return JSON.parse(raw);
 }
 async function post({request,endpoint,envelope,max=16384}){
  const r=await request(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(envelope),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -45,7 +44,15 @@ export async function localCloudApi({req,env,request=fetch,clock=Date.now}){
  const match=/^\/api\/v2\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)(\?[^#]*)?$/.exec(url);
  if(!match)return deny(400);
  const [,operation,query]=match;
- if(query&&(operation!=='commands/status'||req.method!=='GET'))return deny(400);
+ if(query){
+  if(operation!=='commands/status'||req.method!=='GET')return deny(400);
+  const params=new URLSearchParams(query);if([...params.keys()].length!==2||params.getAll('operation').length!==1||params.getAll('requestId').length!==1||!/^[-A-Za-z0-9_/]{1,128}$/.test(params.get('operation')??'')||!isToken(params.get('requestId')))return deny(400);
+ }
+ // Bound all browser request bodies before any outbound call, including diagnostic holds.
+ // No raw body or arbitrary query is forwarded by route-only diagnostics.
+ const length=req.headers['content-length'];
+ if(req.headers['content-encoding']||length!==undefined&&(!/^\d+$/.test(length)||Number(length)>16384)||req.method==='GET'&&(req.headers['transfer-encoding']||Number(length??0)!==0))return deny(400);
+ let raw='';try{if(req.method==='POST')raw=await readBounded(req,16384);}catch{return deny(400);}
  const key=env.V2_REVIEW_BRIDGE_KEY,revision=env.V2_WIX_RELEASE_REVISION,origin=LOCAL_REVIEW_ORIGIN;
  if(!validBridgeKey(key)||!(/^[a-f0-9]{40}$/.test(revision??'')))return hold();
  try{
@@ -60,7 +67,7 @@ export async function localCloudApi({req,env,request=fetch,clock=Date.now}){
   if(req.method==='POST'&&parentOps.has(operation)&&env.V2_LOCAL_NATIVE_PARENT_ENABLED==='1'){
    const requestId=req.headers['x-stem-request-id'];
    if(!isToken(requestId))return deny(400);
-   let payload,sessionCookie;try{payload={body:await readParentBody(req)};sessionCookie=parentCookie(req.headers.cookie);}catch{return deny(400);}
+   let payload,sessionCookie;try{payload={body:parseParentBody(req,raw)};sessionCookie=parentCookie(req.headers.cookie);}catch{return deny(400);}
    const envelope=createNativeBusinessInvocation({key,revision,origin,method:req.method,operation,requestId,payload,sessionCookie,now:clock()});
    const r=await post({request,endpoint:'v2Business',envelope});
    if(!verifyNativeBusinessResponse({key,envelope,response:r.response,status:r.status,setCookie:r.setCookie,now:clock()}))return hold();
