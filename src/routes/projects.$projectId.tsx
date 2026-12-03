@@ -1,3 +1,5 @@
+import {m1ProgressEnabled} from "@/lib/m1-progress";
+import {StudentPracticalPanel} from "@/components/student-practical-panel";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Construction, Wrench } from "lucide-react";
 
@@ -184,6 +186,7 @@ function ProjectOverviewPage() {
           </section>
         )}
 
+        {m1ProgressEnabled&&hasBuilding&&!usingLearningForBuilding&&<StudentPracticalPanel key={project.id} projectId={project.id}/>}
         {supplementaryPdfs.length > 0 && (
           <section aria-label="Additional project source PDFs" className="mt-6 rounded-[28px] border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
             <h2 className="text-lg font-black text-[#132654]">Additional source document</h2>
