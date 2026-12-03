@@ -16,3 +16,18 @@ test('only signed parent replies unwrap verified data and unchanged cookie',asyn
 test('tampered reply or cookie cannot succeed',async()=>{const setCookie=parentProofCookie('c'.repeat(43));const r=await localCloudApi({req:req('parent/otp/verify',{email:'qa@example.com',code:'123456'}),env,request:async(url,init)=>{const e=JSON.parse(init.body);return reply(200,signNativeBusinessResponse({key,envelope:e,status:200,result:{ok:true,value:{status:'VERIFIED'},version:'v1',source:'native-wix'},setCookie}),setCookie.replace('HttpOnly',''));}});assert.equal(r.status,503);assert.equal(r.setCookie,undefined);});
 test('no bridge key, default parent hold, bounded body, duplicate cookie',async()=>{assert.equal((await localCloudApi({req:req(),env:{},request:()=>assert.fail()})).status,503);assert.throws(()=>parentCookie(cookie+'; '+cookie));assert.equal(parentCookie('unrelated=one; '+cookie),cookie);assert.equal((await localCloudApi({req:req('parent/status',{x:'x'.repeat(17000)}),env,request:()=>assert.fail()})).status,400);const r=await localCloudApi({req:req(),env:{...env,V2_LOCAL_NATIVE_PARENT_ENABLED:'0'},request:async(url,init)=>{const e=JSON.parse(init.body);assert.equal(e.payload,undefined);return reply(503,signRouteHold({key,envelope:e}));}});assert.equal(r.body.routeVerified,true);});
 test('signed runtime probe never grants authority',async()=>{const x=req('runtime/status',{}, {method:'GET'});const r=await localCloudApi({req:x,env,request:async(url,init)=>{const e=JSON.parse(init.body);return reply(200,signProbeResult({key,probe:e,status:Object.fromEntries(['wixData','shard','parentAuth','studentAuth','resend','hitpay','merchant'].map(k=>[k,true]))}));}});assert.equal(r.status,503);assert.equal(r.body.runtimeVerified,true);});
+
+test('route-only requests enforce body size, framing and exact command query before contacting Wix',async()=>{
+ const noCall=async()=>assert.fail('Unexpected outbound call');
+ const huge=req('auth/sign-in',{x:'x'.repeat(17000)});
+ const encoded=req('auth/sign-in',{});encoded.headers['content-encoding']='gzip';
+ const oversized=req('auth/sign-in',{});oversized.headers['content-length']='16385';
+ const getBody=req('commands/status',{}, {method:'GET'});getBody.headers['content-length']='1';
+ for(const x of [huge,encoded,oversized,getBody])assert.equal((await localCloudApi({req:x,env,request:noCall})).status,400);
+ for(const suffix of ['?operation=booking/create&requestId=x&requestId=y','?operation=booking/create&other=x','?operation=booking/create&requestId=bad%20id','?operation=booking/create&requestId=x&extra=y','?']){
+  const x=req('commands/status'+suffix,{}, {method:'GET'});assert.equal((await localCloudApi({req:x,env,request:noCall})).status,400);
+ }
+ const x=req('commands/status?operation=booking/create&requestId=command-1',{}, {method:'GET'});
+ const r=await localCloudApi({req:x,env,request:async(url,init)=>{const e=JSON.parse(init.body);assert.equal(e.operation,'commands/status');assert.equal(e.payload,undefined);assert.equal(e.requestId,undefined);return reply(503,signRouteHold({key,envelope:e}));}});
+ assert.equal(r.body.routeVerified,true);
+});
