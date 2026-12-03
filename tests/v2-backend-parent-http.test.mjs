@@ -8,3 +8,13 @@ test('foreign origin, missing marker, extra fields and oversized body never reac
 test('consent requires verified session and exact scoped attempt, no sibling substitution',async()=>{const f=setup();const i={attemptId:'attempt1',consentVersion:'v1',accepted:true};assert.equal((await f.handle(f.req('consent',i,null))).status,401);assert.equal((await f.handle(f.req('consent',{...i,attemptId:'sibling'}))).status,403);const r=await f.handle(f.req('consent',i));assert.equal(r.status,200);assert.equal((await r.json()).value.status,'CONSENT_RECORDED');assert.equal(r.headers.get('cache-control'),'no-store');});
 test('recovery uses purpose-bound proof selector and does not accept caller student id',async()=>{const f=setup();assert.equal((await f.handle(f.req('recovery/status',{proofId:'foreign'}))).status,403);let r=await f.handle(f.req('recovery/status',{proofId:'proof1'}));assert.equal((await r.json()).value.state,'ready');assert.equal((await f.handle(f.req('recovery/complete',{proofId:'proof1',pin:'123456',studentId:'other'}))).status,400);r=await f.handle(f.req('recovery/complete',{proofId:'proof1',pin:'123456'}));assert.equal((await r.json()).value.status,'RECOVERY_COMMITTED');});
 test('logout revokes existing proof, duplicate cookies cannot authorize consent',async()=>{const f=setup();const dup='__Host-bsr-v2-parent-proof='+old+'; __Host-bsr-v2-parent-proof='+old;assert.equal((await f.handle(f.req('consent',{attemptId:'attempt1',consentVersion:'v1',accepted:true},old,{cookie:dup}))).status,401);assert.equal((await f.handle(f.req('logout'))).status,200);assert.equal((await f.handle(f.req('consent',{attemptId:'attempt1',consentVersion:'v1',accepted:true}))).status,401);});
+test('parent context is issued only from server policy for a verified session and current consent',async()=>{
+ const f=setup(),handle=createParentV2Http({...f.config,resolveParentContext:({state})=>({attemptId:'attempt1',consentVersion:'v1',recoveryProofId:null,consentRecorded:!!state.proof})});
+ assert.equal((await handle(f.req('context',{},null))).status,401);
+ assert.equal((await handle(f.req('context',{attemptId:'sibling'}))).status,503);
+ let r=await handle(f.req('context'));assert.deepEqual((await r.json()).value,{attemptId:'attempt1',consentVersion:'v1',recoveryProofId:null,consentRecorded:false});
+ assert.equal((await handle(f.req('consent',{attemptId:'attempt1',consentVersion:'v1',accepted:true}))).status,200);
+ r=await handle(f.req('context'));assert.equal((await r.json()).value.consentRecorded,true);
+ const forged=createParentV2Http({...f.config,resolveParentContext:()=>({attemptId:'sibling',consentVersion:'v1',recoveryProofId:'foreign',consentRecorded:true})});
+ assert.equal((await forged(f.req('context'))).status,503);
+});

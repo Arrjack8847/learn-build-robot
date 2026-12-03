@@ -15,7 +15,7 @@ async function body(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let n=0,raw='';
  try{for(;;){const r=await reader.read();if(r.done)break;n+=r.value.byteLength;if(n>1024){await reader.cancel();throw Error('INVALID_INPUT');}raw+=decoder.decode(r.value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{reader.releaseLock();}
 }
-export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAccess,consent,accounts,resolveOtp,authorizeRecoveryView,newId=randomUUID}){
+export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAccess,consent,accounts,resolveOtp,authorizeRecoveryView,resolveParentContext,newId=randomUUID}){
  if(scope!=='isolated-local-test'||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('LOCAL_SCOPE_REQUIRED');
  return async function handle(request){
   const reply=(status,data,setCookie)=>{const h=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});if(setCookie)h.set('Set-Cookie',setCookie);return new Response(JSON.stringify({...data,requestId:newId(),serverNow:clock()}),{status,headers:h});};
@@ -24,7 +24,7 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
   try{
    const u=new URL(request.url),prefix='/api/v2/parent/';
    if(u.origin!==origin||u.search||!u.pathname.startsWith(prefix)||request.method!=='POST'||request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')!=='same-origin'||request.headers.get('x-stem-parent-auth')!=='1')return reject('FORBIDDEN');
-   const action=u.pathname.slice(prefix.length);if(!['otp/request','otp/verify','status','logout','consent','family/status','recovery/status','recovery/complete'].includes(action))return reply(404,fail('UNAVAILABLE'));
+   const action=u.pathname.slice(prefix.length);if(!['otp/request','otp/verify','status','logout','context','consent','family/status','recovery/status','recovery/complete'].includes(action))return reply(404,fail('UNAVAILABLE'));
    let input;try{input=await body(request);}catch{return reject('INVALID_INPUT');}
    const actor=get(request);
    const readIdentity=async t=>{const p=t&&await sessionAccess.resolveIdentity(t);return p?.accountType==='student-email-proof-v2'&&/^[a-f0-9]{64}$/.test(p.accountId)?p:null;};
@@ -44,6 +44,15 @@ export function createParentV2Http({scope,origin,clock=Date.now,store,sessionAcc
     return await finish({status:await readIdentity(actor)?'VERIFIED':'NOT_VERIFIED'});
    }
    const identity=await readIdentity(actor);if(!identity)return reject('UNAUTHENTICATED');
+   if(action==='context'){
+    if(!exact(input,[])||typeof resolveParentContext!=='function')return reject('POLICY_PENDING');
+    const snap=await store.read(),context=await resolveParentContext({actor,identity,state:snap.state,now:clock()});
+    const recorded=consent.resolveProofSnapshot(actor,snap.state,clock());
+    if(!exact(context,['attemptId','consentVersion','recoveryProofId','consentRecorded'])||!token(context.attemptId)||!token(context.consentVersion)||typeof context.consentRecorded!=='boolean'||context.consentRecorded!==!!recorded||(recorded&&(recorded.attemptId!==context.attemptId||recorded.consentVersion!==context.consentVersion))||!(context.recoveryProofId===null||recorded&&token(context.recoveryProofId)))return reject('POLICY_PENDING');
+    const fresh=await readIdentity(actor),latest=await store.read();
+    if(!fresh||fresh.accountId!==identity.accountId||latest.version!==snap.version)return reject('CONFLICT');
+    return success(context,snap.version);
+   }
    if(action==='consent'){
     if(!exact(input,['attemptId','consentVersion','accepted'])||!token(input.attemptId)||!token(input.consentVersion)||input.accepted!==true)return reject('INVALID_INPUT');
     const r=await consent.recordConsent(actor,input);if(r?.ok!==true)return reject(failures.has(r?.code)?r.code:'RECONCILIATION_REQUIRED');

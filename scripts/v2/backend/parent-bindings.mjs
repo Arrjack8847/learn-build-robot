@@ -3,7 +3,7 @@ import {createPreviewOtp,createPreviewSessionAccess} from '../../parent-auth/pre
 import {createParentConsentAuthority} from './parent-consent.mjs';
 import {createParentV2Http} from './parent-http.mjs';
 import {createRegistrationService,createRegistrationHttp} from './registration-http.mjs';
-export function createLocalParentBindings({scope,store,crypto,clock=Date.now,selectApprovedConsent,selectRecipient,reserveEmail,mailerFor,authorizeRecoveryView,resolveRecoverySnapshot}){
+export function createLocalParentBindings({scope,store,crypto,clock=Date.now,selectApprovedConsent,selectRecipient,reserveEmail,mailerFor,authorizeRecoveryView,resolveRecoverySnapshot,resolveParentContext}){
  if(scope!=='isolated-local-test')throw Error('LOCAL_SCOPE_REQUIRED');
  const consent=createParentConsentAuthority({scope,store,crypto,clock,selectApprovedConsent});
  const accountType='student-email-proof-v2',otpClock={now:clock},sessionAccess=createPreviewSessionAccess({store:consent.otpStore,crypto,clock:otpClock,accountType});
@@ -16,6 +16,6 @@ export function createLocalParentBindings({scope,store,crypto,clock=Date.now,sel
   return createPreviewOtp({store:consent.otpStore,crypto,clock:otpClock,recipient:email,accountType,mailer});
  }
  const createRegistrationHandler=({origin,accounts,effects,approveAction,isAllowedCheckoutUrl})=>createRegistrationHttp({scope,origin,clock,service:createRegistrationService({scope,store,clock,resolveProofSnapshot:consent.resolveProofSnapshot,accounts,effects,approveAction,isAllowedCheckoutUrl,requireFencedAuthorities:true})});
- const createHandler=({origin,accounts})=>createParentV2Http({scope,origin,clock,store,sessionAccess,consent,accounts,resolveOtp,authorizeRecoveryView});
+ const createHandler=({origin,accounts})=>createParentV2Http({scope,origin,clock,store,sessionAccess,consent,accounts,resolveOtp,authorizeRecoveryView,resolveParentContext});
  return {consent,sessionAccess,resolveOtp,resolveParentProof:consent.resolveParentProof,resolveParentProofSnapshot:consent.resolveProofSnapshot,resolveParentSnapshot:consent.resolveParentSnapshot,resolveRecoverySnapshot,createHandler,createRegistrationHandler};
 }

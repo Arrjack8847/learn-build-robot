@@ -44,6 +44,7 @@ export function createParentClient(fetcher=v2Fetch,mode='verified'){
    return registration('complete',input,signal);
   },
   familyStatus:(signal)=>request('family/status',{},v=>exact(v,['status','students'])&&v.status==='FAMILY_READY'&&Array.isArray(v.students)&&v.students.length<=50&&v.students.every(s=>exact(s,['studentId','displayNickname','registrationStatus'])&&token(s.studentId)&&typeof s.displayNickname==='string'&&s.displayNickname.length<=80&&['awaiting-payment','paid','complete'].includes(s.registrationStatus)),signal),
+  context:(signal)=>request('context',{},v=>exact(v,['attemptId','consentVersion','recoveryProofId','consentRecorded'])&&token(v.attemptId)&&token(v.consentVersion)&&typeof v.consentRecorded==='boolean'&&(v.recoveryProofId===null||token(v.recoveryProofId)),signal),
   requestOtp:(address,signal)=>{if(!email(address))throw Error('INVALID_INPUT');return request('otp/request',{email:address},status(['CODE_SENT']),signal);},
   verifyOtp:(address,code,signal)=>{if(!email(address)||!digits(code))throw Error('INVALID_INPUT');return request('otp/verify',{email:address,code},status(['VERIFIED']),signal);},
   status:signal=>request('status',{},status(['VERIFIED','NOT_VERIFIED']),signal),
