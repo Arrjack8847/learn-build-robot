@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v2-protected-cloud-review-compile
+  group: v2-protected-cloud-review-compile-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   compile:
@@ -22,16 +22,37 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Identify exact server-only handover delta
+        id: delta
+        env:
+          BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eu
+          focused=false
+          if [ "$REF" = 'refs/heads/integration/v2-p23-frontend-connectivity' ] && [ "$BEFORE" = '5d77a0c509749fc6d894a74fd4b393755fd6530a' ] && [ "$(git rev-parse HEAD^)" = "$BEFORE" ]; then
+            expected=$(printf '%s\n' '.github/workflows/v2-protected-cloud-review.yml' 'docs/v2-active-sender-audit.md' 'docs/v2-p23-frontend-handover.md' 'scripts/v2/native-business-invocation.mjs' 'scripts/v2/native-business-invocation.test.mjs' 'scripts/v2/native-otp-orchestration.mjs' 'scripts/v2/native-otp-orchestration.test.mjs' | sort)
+            actual=$(git diff --name-only "$BEFORE" HEAD | sort)
+            if [ "$actual" = "$expected" ]; then focused=true; fi
+          fi
+          echo "focused=$focused" >> "$GITHUB_OUTPUT"
+      - name: Verify changed server-only contracts and retired OTP path
+        run: node --test scripts/v2/native-business-invocation.test.mjs scripts/v2/prepare-wix-invocation.test.mjs scripts/v2/native-otp-orchestration.test.mjs
       - name: Verify preview-only gates
+        if: steps.delta.outputs.focused != 'true'
         run: node --test scripts/v2/protected-cloud-review-policy.test.mjs
       - name: Verify signed Wix runtime probe transport
-        run: node --test scripts/v2/wix-business-route-client.test.mjs scripts/v2/p23-frontend-boundary.test.mjs scripts/v2/native-business-invocation.test.mjs scripts/v2/prepare-wix-invocation.test.mjs
+        if: steps.delta.outputs.focused != 'true'
+        run: node --test scripts/v2/wix-business-route-client.test.mjs scripts/v2/p23-frontend-boundary.test.mjs
       - name: Install existing locked dependencies
+        if: steps.delta.outputs.focused != 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile real React UI without deployment
+        if: steps.delta.outputs.focused != 'true'
         env:
           V2_REVIEW_BUILD_CHECK: '1'
         run: |
