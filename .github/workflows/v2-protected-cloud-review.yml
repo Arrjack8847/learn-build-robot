@@ -1,7 +1,7 @@
 name: V2 protected cloud review compile
 on:
   push:
-    branches: [integration/v2-protected-cloud-review]
+    branches: [integration/v2-protected-cloud-review, integration/v2-p23-frontend-connectivity]
     paths:
       - 'scripts/v2/**'
       - 'api/**'
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
-    if: github.repository == 'Arrjack8847/learn-build-robot' && github.ref == 'refs/heads/integration/v2-protected-cloud-review' && github.event.repository.private == false
+    if: github.repository == 'Arrjack8847/learn-build-robot' && (github.ref == 'refs/heads/integration/v2-protected-cloud-review' || github.ref == 'refs/heads/integration/v2-p23-frontend-connectivity') && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Verify preview-only gates
         run: node --test scripts/v2/protected-cloud-review-policy.test.mjs
       - name: Verify signed Wix runtime probe transport
-        run: node --test scripts/v2/native-otp-orchestration.test.mjs
+        run: node --test scripts/v2/wix-business-route-client.test.mjs scripts/v2/p23-frontend-boundary.test.mjs
       - name: Install existing locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile real React UI without deployment

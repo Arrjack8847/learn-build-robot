@@ -1,9 +1,10 @@
 // Build and runtime admission for frontend-only protected preview. Not authentication.
 export const branch='integration/v2-protected-cloud-review';
+export const candidateBranch='integration/v2-p23-frontend-connectivity';
 export function assertReviewBuild({command,mode,env}){
  if(command!=='build'||mode!=='v2-protected-cloud-review'||env?.VERCEL_ENV==='production'||env?.VERCEL_TARGET_ENV==='production'||env?.V2_LOCAL_AUTHORITY==='isolated-local-test')throw Error('PROTECTED_CLOUD_PREVIEW_ONLY');
  const hosted=env?.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===branch;
- const compileOnly=env?.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY==='Arrjack8847/learn-build-robot'&&env.GITHUB_REF==='refs/heads/'+branch&&env.V2_REVIEW_BUILD_CHECK==='1'&&!env.VERCEL&&!env.VERCEL_ENV;
+ const compileOnly=env?.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY==='Arrjack8847/learn-build-robot'&&[branch,candidateBranch].some(b=>env.GITHUB_REF==='refs/heads/'+b)&&env.V2_REVIEW_BUILD_CHECK==='1'&&!env.VERCEL&&!env.VERCEL_ENV;
  if(!hosted&&!compileOnly)throw Error('PROTECTED_CLOUD_PREVIEW_ONLY');
 }
 export function reviewHold({method,headers={},env}){
