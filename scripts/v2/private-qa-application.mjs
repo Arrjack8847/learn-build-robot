@@ -17,9 +17,7 @@ export async function startPrivateQaApplication({scope,port,tls,store,env,clock=
  if(sharedOptions!==undefined){
   if(providers.mode!=='fictional-only'||prepareFictionalAccounts!==undefined)throw Error('SHARED_QA_CONFIGURATION_REQUIRED');
   const approveRequest=(request,op)=>admit(request,op.startsWith('admin/')||(op==='commands/status'&&new URL(request.url).searchParams.getAll('operation').some(x=>x.startsWith('admin/')))?'admin':'student');
-  let dashboard;
-  const runtime=await composeIsolatedV2Http({...sharedOptions,scope,env,store,origin,clock,approveRequest,mapAdminAction,readDashboard:request=>dashboard(request),centreOptions:{...sharedOptions.centreOptions,projectGrant:grantView,resolveCentreAdminSnapshot:resolveAdminSnapshot,resolveAdminSnapshot}});
-  dashboard=createStudentDashboardReader({scope,store,auth:runtime.auth,learning:runtime.academic.learning,readGrant:runtime.centre.readGrant,membershipStatus,clock});
+  const runtime=await composeIsolatedV2Http({...sharedOptions,scope,env,store,origin,clock,approveRequest,mapAdminAction,centreOptions:{...sharedOptions.centreOptions,projectGrant:grantView,resolveCentreAdminSnapshot:resolveAdminSnapshot,resolveAdminSnapshot}});
   const handle=createPrivateQaMount({scope,origin,dispatch:runtime.dispatch,admit,renderStudent:request=>renderStudent({request,origin}),renderAdmin:request=>renderAdmin({request,origin}),readAsset});
   const listener=await startPrivateQaServer({scope,port,tls,handle});
   return {origin:listener.origin,close:listener.close};
