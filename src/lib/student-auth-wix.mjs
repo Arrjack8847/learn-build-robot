@@ -1,5 +1,5 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
-export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=c8449a08c8eb6520734979b763f404d84f005d0d&branchId=main";
+export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=040b8efdac43398c4f43918c1e2bb5ce8ff278ba&branchId=main";
 const key="bsr.m1.student-session.v1";
 const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
