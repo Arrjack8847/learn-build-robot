@@ -13,7 +13,20 @@ test("parent and legacy navigation also tolerate router numeric parsing",()=>{
 test("registration link and route use the tested normalizer",()=>{
  const route=readFileSync(new URL("../src/routes/auth.index.tsx",import.meta.url),"utf8");
  const login=readFileSync(new URL("../src/components/student-nickname-login.tsx",import.meta.url),"utf8");
- assert.match(login,/href="\/auth\/\?register=1"/);
+ assert.ok(login.includes('href={import.meta.env.DEV?"/parent/sign-in":"/auth/?register=1"}')); 
+ assert.ok(route.includes('if(m1ProgressEnabled&&search.register==="1")throw redirect({to:"/parent/sign-in",replace:true})'));
  assert.match(route,/validateSearch:normalizeAuthSearch/);
  assert.match(route,/search\.register==="1"\)return <StudentRegistration\/>/);
+});
+
+test("unified local registration uses existing verified payment and consent contracts",()=>{
+ const page=readFileSync(new URL("../src/routes/parent.sign-in.tsx",import.meta.url),"utf8").split("function DirectParentEmail(){")[1];
+ assert.ok(page);
+ assert.ok(page.includes('["Email","Verify email","Consent","Membership","Student details","Nickname & PIN"]'));
+ assert.ok(page.includes("session.verify(email,code)"));
+ assert.ok(page.includes("session.consent(consent,notice)"));
+ assert.ok(page.includes("session.checkout(create,verify)"));
+ assert.ok(page.includes('payment?.status!=="PAYMENT_VERIFIED"||student'));
+ assert.ok(page.includes('!student||enrolled||payment?.status!=="PAYMENT_VERIFIED"'));
+ assert.ok(page.includes('href="/auth/" className={button}>Log in to your account'));
 });
