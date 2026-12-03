@@ -26,7 +26,5 @@ jobs:
       - name: Verify actual localhost browser cookie behavior
         run: node --test scripts/v2/localhost-cookie-browser.test.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: |
-          npx --no-install vite build --config scripts/v2/cloud-review-vite.config.mjs --mode v2-cloud-review
-          test -s dist/cloud-review-local/index.html
-          test -z "$(find dist/cloud-review-local -type f -iname '*.pdf' -print -quit)"
+      - name: Compile through real startup and verify local serving boundary
+        run: node --test scripts/v2/localhost-startup.test.mjs
