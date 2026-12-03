@@ -1,0 +1,12 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import {ConnectedStudent} from "../../../src/components/v2/student/ConnectedStudent";
+import {AdminConnectedWorkspace} from "../../../src/components/v2/admin/AdminWorkspace";
+import {ParentAccount} from "../../../src/components/v2/student/ParentAccount";
+import {v2Fetch} from "../../../src/components/v2/runtime-transport.mjs";
+import "../../../src/styles.css";
+const root=document.getElementById("review-root");
+if(!root||window.location.origin!=="http://localhost:8000")throw Error("LOCAL_FRONTEND_REVIEW_ONLY");
+const path=window.location.pathname;
+if(!["/","/v2/student","/v2/parent","/v2/admin"].includes(path))throw Error("REVIEW_ROUTE_REQUIRED");
+createRoot(root).render(<><nav aria-label="Owner review" className="flex gap-4 p-3"><a href="/v2/student">Student</a><a href="/v2/parent">Parent</a><a href="/v2/admin">Admin</a></nav>{path==="/v2/admin"?<AdminConnectedWorkspace request={v2Fetch} mode="verified"/>:path==="/v2/parent"?<ParentAccount/>:<ConnectedStudent openParentHelp={()=>window.location.assign("/v2/parent")}/>}</>);

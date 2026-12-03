@@ -9,7 +9,7 @@ const arrays=['attempts','students','periods','payments','outbox','rates','sessi
 const token=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
 
 export async function preparePhase2WixShardAuthority({env,tenantId,allowedOperations,authorize,resolveTrustedRequest,request=fetch,clock=Date.now}={}){
- if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.VERCEL_GIT_COMMIT_REF!=='integration/v2-phase2-wix-providers'||env.WIX_DEV_SITE_ID!=='09d613aa-3a95-42ff-9ee3-2aa0c706c447'||!env.WIX_DEV_DATA_API_KEY?.trim())throw Error('PHASE2_PREVIEW_REQUIRED');
+ if(env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||!['integration/v2-phase2-wix-providers','integration/v2-phase2-consolidated'].includes(env.VERCEL_GIT_COMMIT_REF)||env.V2_LOCAL_AUTHORITY==='isolated-local-test'||env.WIX_DEV_SITE_ID!=='09d613aa-3a95-42ff-9ee3-2aa0c706c447'||!env.WIX_DEV_DATA_API_KEY?.trim())throw Error('PHASE2_PREVIEW_REQUIRED');
  if(!token(tenantId)||!Array.isArray(allowedOperations)||!allowedOperations.length||allowedOperations.some(x=>!token(x))||typeof authorize!=='function'||typeof resolveTrustedRequest!=='function'||!(/^[a-f0-9]{64,}$/.test(env.V2_PHASE2_SHARD_KEY??'')))throw Error('PHASE2_SHARD_CONFIGURATION_REQUIRED');
  // No global capacity, payment, registration, or account-uniqueness mutation
  // is valid on a tenant-local record without a separate shared reservation.

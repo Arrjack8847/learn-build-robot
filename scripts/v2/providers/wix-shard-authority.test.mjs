@@ -53,3 +53,13 @@ test('fails closed for forbidden shared operations and missing shard authority',
  await assert.rejects(preparePhase2WixShardAuthority({...options,allowedOperations:['booking-create']}),/CROSS_SHARD_OPERATION_DENIED/);
  await assert.rejects(preparePhase2WixShardAuthority({...options,allowedOperations:['academic-progress'],env:{...env,V2_PHASE2_SHARD_KEY:undefined}}),/PHASE2_SHARD_CONFIGURATION_REQUIRED/);
 });
+
+test('consolidated scope admits only the existing isolated tenant operations',async()=>{
+ const options={env:{...env,VERCEL_GIT_COMMIT_REF:'integration/v2-phase2-consolidated'},tenantId:'family-A',request:api().request,authorize:()=>true,resolveTrustedRequest:()=>null};
+ const authority=await preparePhase2WixShardAuthority({...options,allowedOperations:['academic-progress']});
+ assert.equal((await authority.read()).state.students.length,0);
+ for(const operation of ['booking-create','payment-reconcile','complete-registration','membership-renewal','nickname-claim']){
+  await assert.rejects(preparePhase2WixShardAuthority({...options,allowedOperations:[operation]}),/CROSS_SHARD_OPERATION_DENIED/);
+ }
+ await assert.rejects(preparePhase2WixShardAuthority({...options,env:{...options.env,V2_LOCAL_AUTHORITY:'isolated-local-test'},allowedOperations:['academic-progress']}),/PHASE2_PREVIEW_REQUIRED/);
+});
