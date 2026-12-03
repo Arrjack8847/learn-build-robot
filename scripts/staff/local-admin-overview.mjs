@@ -55,7 +55,8 @@ export function localAdminOverviewPlugin(_legacyKey,request=fetch){
     const cookie=(value,age)=>res.setHeader("Set-Cookie",sessionCookie+"="+value+"; Path="+PATH+"; HttpOnly; SameSite=Strict; Max-Age="+age);
     if(login||logout){
      if(login&&(!input||Object.keys(input).length!==3||typeof input.username!=="string"||input.username.length>32||typeof input.password!=="string"||!input.password||input.password.length>128)||logout&&Object.keys(input).length!==1)return send(400,{ok:false,status:"INVALID_INPUT"});
-     if(logout&&!token){cookie("",0);return send(200,{ok:true,status:"ADMIN_SIGNED_OUT"});}
+     if(logout)cookie("",0);
+     if(logout&&!token)return send(200,{ok:true,status:"ADMIN_SIGNED_OUT"});
      const r=await request(URL,{method:"POST",headers:{"Content-Type":"application/json",...(logout?{"x-bsr-admin-session":token}:{})},body:JSON.stringify(input),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
      const data=await r.json();
      if(logout){cookie("",0);return r.ok&&data?.ok===true&&data.status==="ADMIN_SIGNED_OUT"?send(200,{ok:true,status:"ADMIN_SIGNED_OUT"}):send(503,{ok:false,status:"ADMIN_LOGOUT_UNCONFIRMED"});}
