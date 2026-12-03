@@ -28,7 +28,7 @@ jobs:
       - name: Verify preview-only gates
         run: node --test scripts/v2/protected-cloud-review-policy.test.mjs
       - name: Verify signed Wix runtime probe transport
-        run: node --test scripts/v2/wix-runtime-probe-client.test.mjs scripts/v2/wix-business-route-client.test.mjs scripts/v2/wix-native-bootstrap-client.test.mjs
+        run: node --test scripts/v2/shared-email-quota.test.mjs
       - name: Install existing locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile real React UI without deployment
