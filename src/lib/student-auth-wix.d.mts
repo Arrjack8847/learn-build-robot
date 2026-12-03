@@ -1,4 +1,4 @@
-export type Reply={availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -29,3 +29,7 @@ export function captureNicknameMembershipHistory(options:{storage:Storage;reques
 export type BookingAvailability={timeZone:"Asia/Kuala_Lumpur";activity:"robotics";capacity:5;advanceDays:7;serverNow:number;membershipStatus:"active"|"expired"|"not_enrolled";days:{day:string;slots:{hour:number;startAt:number;endAt:number;remaining:number;withinMembership:boolean}[]}[]};
 export function validBookingAvailability(value:unknown):value is BookingAvailability;
 export function captureNicknameBookingAvailability(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export type UpcomingBookings={serverNow:number;maxUpcoming:7;usedUpcoming:number;items:{bookingId:string;revision:string;day:string;startAt:number;endAt:number;activity:"robotics";bookingStatus:"booked"|"held-unpaid";canModify:boolean}[]};
+export function validUpcomingBookings(value:unknown):value is UpcomingBookings;
+export function captureNicknameUpcomingBookings(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;

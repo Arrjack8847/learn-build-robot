@@ -1,4 +1,4 @@
-import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability} from "./student-auth-wix.mjs";
+import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability,validUpcomingBookings} from "./student-auth-wix.mjs";
 // P1 has no session authority. Never attach student/parent tokens or persist an email.
 async function submit(action,expected,email,request){
  const fail=status=>({ok:false,status});
@@ -117,7 +117,15 @@ export function createParentConsentSession(request=fetch){
   if(!["BOOKING_CREATED","ALREADY_COMMITTED"].includes(r.status)||Object.keys(r).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(b.bookingId)||b.day!==day||b.startAt!==start||b.endAt!==start+3600000||b.activity!=="robotics"||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,booking:b};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book};
+ async function upcoming(){
+  if(!token)return fail("NOT_AUTHORIZED");
+  const started=generation,bearer=token,r=await call({action:"parent-booking-upcoming"},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.status!=="UPCOMING_BOOKINGS"||Object.keys(r).length!==3||!validUpcomingBookings(r.bookings))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,bookings:r.bookings};
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
