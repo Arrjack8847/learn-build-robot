@@ -185,6 +185,13 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     }
   }, [progress, hydrated]);
 
+  useEffect(()=>{
+    if(!m1ProgressEnabled)return;
+    const reset=()=>setProgress(emptyProgress);
+    window.addEventListener("bsr-m1-session-changed",reset);
+    return()=>window.removeEventListener("bsr-m1-session-changed",reset);
+  },[]);
+
   // Private pages may retain temporary component state, but this legacy store
   // may not be used to grant or present student completion.
   const toggleInList = useCallback(

@@ -7,7 +7,7 @@ import {
   ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck,
   DoorOpen, Lightbulb, Play, RefreshCw, Trophy, XCircle,
 } from "lucide-react";
-import { quizSyncEnabled, startServerQuiz, submitServerQuiz, LmsError, type ServerQuizQuestion, type ServerQuizResult } from "@/lib/wix-lms";
+import { quizSyncEnabled as legacyQuizSyncEnabled, startServerQuiz, submitServerQuiz, LmsError, type ServerQuizQuestion, type ServerQuizResult } from "@/lib/wix-lms";
 import { getProject } from "@/data/practical";
 import { LEVEL_ONE_BUILDING_PDF_LEARNING_FALLBACK_IDS } from "@/data/levelOneLectures";
 import {
@@ -26,6 +26,8 @@ type AttemptResult = { score: number; questions: QuizQuestion[]; answers: Record
 
 const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[#168eea] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#0c77c8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168eea]";
 const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-white px-5 py-3 text-sm font-extrabold text-[#168eea] transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168eea]";
+
+const quizSyncEnabled=legacyQuizSyncEnabled&&!m1ProgressEnabled;
 
 function QuizStudioPage() {
   const { projectId } = Route.useParams();
@@ -113,7 +115,7 @@ function QuizSession({projectId}:{projectId:string}) {
       finally{running.current=false;if(mounted.current)setBusy(false);}
       return;
     }
-    if(m1ProgressEnabled){if(!m1Writer.current){setServerError("Sign in to save quiz results.");return;}m1Attempt.current=crypto.randomUUID();}
+    if(m1ProgressEnabled){if(!m1Writer.current){setServerError("Sign in to save quiz results.");return;}m1Attempt.current=crypto.randomUUID();submittedAnswers.current=null;}
     const selection = selectQuizQuestions(bank!, record.lastQuestionIds);
     const nextDraft: QuizDraft = {
       questionIds: selection.map(item => item.id),
@@ -161,15 +163,17 @@ function QuizSession({projectId}:{projectId:string}) {
     const questions = draft.questionIds.map(id => bank!.questions.find(item => item.id === id));
     if (questions.some(question => !question) || draft.questionIds.some(id => !Object.prototype.hasOwnProperty.call(draft.answers, id))) return;
     const selected = questions as QuizQuestion[];
-    const score = selected.filter(question => draft.answers[question.id] === question.correctIndex).length;
+    const answers=m1ProgressEnabled?(submittedAnswers.current??{...draft.answers}):draft.answers;
+    const score = selected.filter(question => answers[question.id] === question.correctIndex).length;
     if(m1ProgressEnabled){
       const save=m1Writer.current,id=m1Attempt.current;if(!save||!id||running.current)return;
-      running.current=true;setBusy(true);setServerError("");
+      submittedAnswers.current=answers;running.current=true;setBusy(true);setServerError("");
       try{const r=await save({kind:"quiz",projectId,attemptId:id,score});if(!r.ok||!mounted.current||m1Writer.current!==save)throw Error();}
       catch{if(mounted.current)setServerError("Quiz result not saved. Retry Submit after signing in.");return;}
       finally{running.current=false;if(mounted.current)setBusy(false);}
     }
-    setResult({ score, questions: selected, answers: { ...draft.answers } });
+    submittedAnswers.current=null;
+    setResult({ score, questions: selected, answers: { ...answers } });
     persist({
       bestScore: Math.max(record.bestScore ?? 0, score),
       lastQuestionIds: [...draft.questionIds],

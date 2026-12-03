@@ -40,7 +40,7 @@ export function AccelerationCarPdfViewer() {
   const [zoom, setZoom] = useState(1);
   const [dimensions, setDimensions] = useState<PdfViewportSize>({ width: 760, height: 540 });
   const [ready, setReady] = useState(false);
-  const sync = useActivitySync("acceleration-car", "building", ready);
+  const sync = useActivitySync("acceleration-car", "building", ready, page);
   const viewportRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);

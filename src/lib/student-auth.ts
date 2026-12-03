@@ -6,7 +6,9 @@ export async function studentAuth(action:string,body?:object):Promise<Reply>{
  try{
   if(directActions.has(action)){
    const auth=createDirectStudentAuth({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||STUDENT_AUTH_URL});
-   return await auth(action,body);
+   const r=await auth(action,body);
+   if(r.ok&&(["verify","sign-in","logout"].includes(action)||(action==="status"&&r.status==="NOT_VERIFIED")))window.dispatchEvent(new Event("bsr-m1-session-changed"));
+   return r;
   }
   // Parent-authorized enrollment remains on the unchanged legacy preview boundary.
   if(!["enroll","enrollment-status"].includes(action))return {ok:false,status:"AUTH_UNAVAILABLE"};
