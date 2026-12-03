@@ -1,3 +1,4 @@
+import {validRecoveryView} from "./pin-recovery.mjs";
 import {validBookingHistory} from "./student-auth-wix.mjs";
 import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability,validUpcomingBookings} from "./student-auth-wix.mjs";
 // P1 has no session authority. Never attach student/parent tokens or persist an email.
@@ -174,7 +175,15 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="DEPOSIT_STATUS"||Object.keys(r).length!==3||!d||Object.keys(d).length!==8||!/^\d{4}-(0[1-9]|1[0-2])$/.test(d.month)||typeof d.required!=="boolean"||![0,5000].includes(d.held)||![0,5000].includes(d.due)||d.amountMinor!==5000||d.currency!=="MYR"||!["pending","reconciliation-required","held","required","clear"].includes(d.status)||!(d.status==="pending"?allowedSandboxCheckoutUrl(d.checkoutUrl):d.checkoutUrl===null))return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,deposit:d};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit};
+ async function pinRecovery(reset){
+ if(!token)return fail("NOT_AUTHORIZED");
+ if(reset!==undefined&&(!reset||Object.keys(reset).length!==3||!/^[a-f0-9]{32}$/.test(reset.requestId??"")||typeof reset.pin!=="string"||!/^\d{6}$/.test(reset.pin)||reset.confirmPin!==reset.pin))return fail("INVALID_INPUT");
+ const started=generation,bearer=token,r=await call(reset?{action:"parent-pin-recovery-reset",requestId:reset.requestId,pin:reset.pin,confirmPin:reset.confirmPin}:{action:"parent-pin-recovery-status"},bearer);
+ if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");if(!r.ok)return fail(r.status);
+ if(reset)return r.status==="PIN_RESET"&&Object.keys(r).length===3&&typeof r.nickname==="string"&&/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(r.nickname)?{ok:true,status:r.status}:fail("AUTH_UNAVAILABLE");
+ return r.status==="PIN_RECOVERY"&&Object.keys(r).length===3&&validRecoveryView(r.recovery)?{ok:true,status:r.status,recovery:r.recovery}:fail("AUTH_UNAVAILABLE");
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
