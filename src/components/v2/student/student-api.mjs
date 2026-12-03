@@ -1,9 +1,11 @@
+import {v2Fetch} from '../runtime-transport.mjs';
+import {academicInput,academicReceipt,isAcademicOperation} from './academic-mutation.mjs';
 // V2.1 browser transport. No service implementation, credentials storage or fallback.
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=="absent";
 const instant=x=>Number.isSafeInteger(x)&&x>=0;
 const readPaths=new Set(["student/dashboard","booking/slots","learning/grant","registration/status"]);
 const keys={"booking/create":"slotId","booking/cancel":"bookingId","booking/waitlist/join":"slotId","booking/waitlist/accept":"offerId","learning/start":"grantId"};
-export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified"){
+export function createStudentClient(fetcher=v2Fetch,newId=()=>globalThis.crypto.randomUUID(),journal,mode="verified",academicMounted=false){
  // Only an explicitly injected QA transport may accept fixture receipts. No
  // browser route, URL parameter or default fetch can enable this mode.
  if(mode!=="verified"&&(mode!=="isolated-fixture"||fetcher===globalThis.fetch))throw Error("INVALID_SCOPE");
@@ -20,7 +22,7 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
     if(raw===null){if(pending.size)throw Error("JOURNAL_MISSING");}
     else{
      const record=JSON.parse(raw);
-     if(!record||Array.isArray(record)||Object.keys(record).length!==2||!Object.hasOwn(keys,record.operation)||!token(record.requestId))throw Error("JOURNAL_INVALID");
+     if(!record||Array.isArray(record)||Object.keys(record).length!==2||!(Object.hasOwn(keys,record.operation)||isAcademicOperation(record.operation))||!token(record.requestId))throw Error("JOURNAL_INVALID");
      const existing=pending.values().next().value;
      if(existing&&(existing.operation!==record.operation||existing.requestId!==record.requestId))throw Error("JOURNAL_CHANGED");
      pending.set(record.requestId,{operation:record.operation,requestId:record.requestId});
@@ -57,6 +59,28 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   return reply;
  }
  function read(path,signal){if(!readPaths.has(path))throw Error("INVALID_INPUT");return request(path,"GET",undefined,signal);}
+ function dashboard(value,serverNow){
+  const integer=n=>Number.isSafeInteger(n)&&n>=0, date=s=>typeof s==="string"&&Number.isFinite(Date.parse(s));
+  const keysExact=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+  if(!keysExact(value,["studentId","serverNow","profile","curriculumVersion","curriculumAssignment","capabilities","levels","totals","achievements","hasMoreAchievements","recentQuizzes","recentFinalBuilds","recentChallenges","grantStatus",...(Object.hasOwn(value??{},"membership")?["membership"]:[])])||!token(value.studentId)||value.serverNow!==serverNow||!(value.curriculumVersion===null||token(value.curriculumVersion))||typeof value.hasMoreAchievements!=="boolean"||!["none","authorized","active","expired","other-device","policy-pending"].includes(value.grantStatus))return false;
+  if(Object.hasOwn(value,"membership")&&value.membership!==null){const m=value.membership;if(!keysExact(m,["id","status","startAt","endAtExclusive","version"])||!token(m.id)||m.status!=="active"||!instant(m.startAt)||!instant(m.endAtExclusive)||m.startAt>serverNow||m.endAtExclusive<=serverNow||!token(m.version))return false;}
+  if(!keysExact(value.profile,["studentCode","displayName","accountStatus","enrolledAt","progressVersion"])||!(value.profile.studentCode===null||token(value.profile.studentCode))||typeof value.profile.displayName!=="string"||!value.profile.displayName.trim()||typeof value.profile.accountStatus!=="string"||!(value.profile.enrolledAt===null||date(value.profile.enrolledAt))||!token(value.profile.progressVersion))return false;
+  if(!keysExact(value.curriculumAssignment,["levels"])||!Array.isArray(value.curriculumAssignment.levels)||value.curriculumAssignment.levels.length!==6||!value.curriculumAssignment.levels.every((x,i)=>keysExact(x,["level","version","activities"])&&x.level===i+1&&token(x.version)&&Array.isArray(x.activities)&&x.activities.length>0&&x.activities.every(a=>(keysExact(a,["id","mode"])||keysExact(a,["id","mode","projectId"]))&&token(a.id)&&["learning","building","quiz"].includes(a.mode)&&(!Object.hasOwn(a,"projectId")||token(a.projectId)))))return false;
+  if(!keysExact(value.capabilities,["challenges","achievements"])||value.capabilities.challenges!=="unavailable"||value.capabilities.achievements!=="unavailable")return false;
+  if(!Array.isArray(value.levels)||value.levels.length!==6||new Set(value.levels.map(x=>x?.level)).size!==6||!value.levels.every(x=>keysExact(x,["level","status","learningCompleted","buildingCompleted","quizPassed","challengePassed"])&&Number.isInteger(x.level)&&x.level>=1&&x.level<=6&&typeof x.status==="string"&&integer(x.learningCompleted)&&integer(x.buildingCompleted)&&typeof x.quizPassed==="boolean"&&(typeof x.challengePassed==="boolean"||x.challengePassed===null)))return false;
+  if(!keysExact(value.totals,["learningCompleted","buildingCompleted","quizAttempts","finalBuildAttempts","buildChallenges","achievements"])||!Object.values(value.totals).every(integer))return false;
+  if(!Array.isArray(value.achievements)||value.achievements.length>50||!value.achievements.every(x=>keysExact(x,["achievementId","level","awardedAt"])&&typeof x.achievementId==="string"&&integer(x.level)&&date(x.awardedAt)))return false;
+  const attempt=x=>typeof x?.projectId==="string"&&integer(x.level)&&x.level>=1&&x.level<=6&&typeof x.passed==="boolean"&&date(x.submittedAt);
+  if(!Array.isArray(value.recentQuizzes)||value.recentQuizzes.length>50||!value.recentQuizzes.every(x=>attempt(x)&&keysExact(x,["projectId","level","passed","submittedAt","scorePercent"])&&Number.isFinite(x.scorePercent)&&x.scorePercent>=0&&x.scorePercent<=100))return false;
+  if(!Array.isArray(value.recentFinalBuilds)||value.recentFinalBuilds.length>50||!value.recentFinalBuilds.every(x=>keysExact(x,["level","variantId","state","startedAt","deadlineAt","submittedAt","passed"])&&integer(x.level)&&x.level>=1&&x.level<=6&&token(x.variantId)&&["started","awaiting-inspection","passed","failed","expired"].includes(x.state)&&date(x.startedAt)&&date(x.deadlineAt)&&(x.submittedAt===null||date(x.submittedAt))&&typeof x.passed==="boolean"))return false;
+  if(!Array.isArray(value.recentChallenges)||value.recentChallenges.length>50||!value.recentChallenges.every(x=>attempt(x)&&keysExact(x,["projectId","level","passed","submittedAt","criteriaMet","elapsedSeconds","overtimeSeconds"])&&integer(x.criteriaMet)&&integer(x.elapsedSeconds)&&integer(x.overtimeSeconds)))return false;
+  return true;
+ }
+ async function readDashboard(signal){
+  const r=await read("student/dashboard",signal);
+  if(!r?.ok||r.source!==expectedSource||!dashboard(r.value,r.serverNow))throw Error("UNAVAILABLE");
+  return r;
+ }
  async function signIn(nickname,pin,signal){
   if(typeof nickname!=="string"||!nickname.trim()||typeof pin!=="string"||!/^[0-9]{6}$/.test(pin))throw Error("INVALID_INPUT");
   return request("auth/sign-in","POST",{nickname:nickname.trim(),pin},signal);
@@ -76,15 +100,33 @@ export function createStudentClient(fetcher=globalThis.fetch,newId=()=>globalThi
   }catch{}
   return {status:"unconfirmed",requestId};
  }
+ async function academicCommand(operation,input,version,signal){
+  if(academicMounted!==true||!journal)throw Error("POLICY_PENDING");
+  const payload=academicInput(operation,input);
+  if(!payload||!token(version)||signal?.aborted)throw Error("INVALID_INPUT");
+  if(journalState()!=="ready")throw Error("RECONCILIATION_REQUIRED");
+  const requestId=newId();if(!token(requestId))throw Error("INVALID_INPUT");
+  const record={operation,requestId};
+  if(!persist(record))throw Error("RECONCILIATION_REQUIRED");
+  pending.set(requestId,record);
+  try{
+   const reply=await request(operation,"POST",{requestId,expectedVersion:version,input:payload},signal);
+   if(signal?.aborted)return {status:"unconfirmed",requestId};
+   if(academicReceipt(reply,expectedSource,requestId)&&settle(requestId))return {status:"committed",requestId};
+   return await reconcile(requestId,signal);
+  }catch{return {status:"unconfirmed",requestId};}
+ }
  async function reconcile(requestId,signal){
   if(journalState()==="unavailable")throw Error("RECONCILIATION_REQUIRED");
   const p=pending.get(requestId);if(!p)throw Error("INVALID_INPUT");
+  if(isAcademicOperation(p.operation)&&(academicMounted!==true||!journal||signal?.aborted))return {status:"unconfirmed",requestId};
   const query=new URLSearchParams({operation:p.operation,requestId});
   const r=await request("commands/status?"+query,"GET",undefined,signal);
+  if(isAcademicOperation(p.operation)){if(!signal?.aborted&&academicReceipt(r,expectedSource,requestId)&&settle(requestId))return {status:"committed",requestId};return {status:"unconfirmed",requestId};}
   if(r.ok&&r.source===expectedSource&&r.value?.status==="committed"&&token(r.value.version)&&token(r.value.auditRef)){if(settle(requestId))return {status:"committed",requestId};}
   return {status:"unconfirmed",requestId};
  }
- return {read,signIn,signOut,command,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
+ return {read,readDashboard,signIn,signOut,command,academicCommand,reconcile,journalState,pending:()=>{journalState();return Array.from(pending.values(),x=>({...x}));}};
 }
 export function combineReads(dashboard,slots,grant,mode="verified"){
  if(!["verified","isolated-fixture"].includes(mode))return null;

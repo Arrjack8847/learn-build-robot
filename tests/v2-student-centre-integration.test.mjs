@@ -201,3 +201,21 @@ test("continuous registration to Level 2 uses automatic enrollment, trusted comp
  await endSession(journey);
  assert.equal((await learning.authorizeCourse(actor,2,resolveLevel)).ok,false);assert.equal((await learning.history(actor)).value.currentLevel,2);
 });
+
+test("student dashboard binds verified profile, immutable assignment and ledger history",async t=>{
+ const f=await setup(t),student=await f.register("dashboard");
+ const result=await student.client.readDashboard();
+ assert.equal(result.ok,true);assert.equal(result.source,"fixture");
+ assert.equal(result.value.profile.displayName,"Fictional Student");
+ assert.equal(result.value.profile.studentCode,null);
+ assert.equal(typeof result.value.profile.enrolledAt,"string");
+ assert.equal(typeof result.value.profile.progressVersion,"string");assert.ok(result.value.profile.progressVersion.length>0);
+ assert.equal(result.value.curriculumVersion,null);
+ assert.equal(result.value.curriculumAssignment.levels.length,6);
+ assert.equal(result.value.curriculumAssignment.levels[0].activities.length,3);
+ assert.equal(result.value.capabilities.challenges,"unavailable");
+ assert.equal(result.value.capabilities.achievements,"unavailable");
+ assert.equal(result.value.levels.length,6);
+ assert.equal(result.value.recentFinalBuilds.length,0);
+ assert.deepEqual(result.value.recentChallenges,[]);
+});

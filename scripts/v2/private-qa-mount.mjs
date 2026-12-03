@@ -1,5 +1,5 @@
 // Separate, local-only request boundary. Never import into production server.ts.
-const roles = new Map([['/v2/student','student'],['/v2/admin','admin']]);
+const roles = new Map([['/v2/student','student'],['/v2/parent','student'],['/v2/admin','admin']]);
 const headers = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const deny = (status=403) => new Response('Private QA unavailable',{status,headers});
 const loopback = value => {

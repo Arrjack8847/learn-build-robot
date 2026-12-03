@@ -43,7 +43,7 @@ export function createRegistrationService({scope,store,clock=Date.now,resolvePro
    if(initial.version!==input.expectedVersion)return fail('CONFLICT');if(!approved(prior,initial,action))return fail('POLICY_PENDING');
    const id=input.attemptId;let result;
    const fence=createRegistrationFence({store,expectedVersion:input.expectedVersion,action,attemptId:id,actor,authorize:(state,version)=>{const fresh=inspect(actor,id,{state,version});return !!fresh&&same(prior.p,fresh.p)&&approved(fresh,{state,version},action);}});
-   if(action==='begin'){if(prior.a)return fail('CONFLICT');result=await accounts.begin(actor,id,fence);}
+   if(action==='begin'){result=await accounts.begin(actor,id,fence);}
    else if(action==='checkout/open'){if(prior.value.status!=='awaiting-payment'||prior.e)return fail('RECONCILIATION_REQUIRED');result=await effects.openCheckout(request,id,fence);}
    else if(action==='checkout/recover'){if(prior.value.status!=='awaiting-payment'||!prior.e)return fail('CONFLICT');result=await effects.reconcileCheckout(request,id,fence);}
    else if(action==='checkout/reconcile'){if(prior.value.status!=='awaiting-payment'||prior.e?.state!=='accepted')return fail('CONFLICT');result=await accounts.reconcile(id,fence);}

@@ -43,6 +43,8 @@ type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
 
+export {createServerEntryWithIsolatedV2} from "../scripts/v2/isolated-server-entry.mjs";
+
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
@@ -80,7 +82,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-export default {
+const serverEntry: ServerEntry = {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const path=new URL(request.url).pathname;
@@ -148,3 +150,5 @@ export default {
     }
   },
 };
+
+export default serverEntry;

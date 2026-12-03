@@ -41,7 +41,7 @@ function RegistrationBody({attemptId,consentVersion,bindings,qaTransport}:Props)
     if(!result.checkoutUrl||!bindings.isAllowedCheckoutUrl(result.checkoutUrl))throw Error("RECONCILIATION_REQUIRED");
     await bindings.openCheckout(result.checkoutUrl,c.signal);
     if(c.signal.aborted)return;
-    setMessage("Checkout opened. Only verified payment reconciliation advances registration.");
+    setMessage(mode==="isolated-fixture"?"Fictional sandbox checkout prepared locally. Check the signed test payment event to continue.":"Checkout opened. Only verified payment reconciliation advances registration.");
    }else setMessage(action==="complete"?"Account completion confirmed. Use the student's nickname and PIN to sign in.":action==="checkout/reconcile"?"Payment confirmed by the registration service.":"Current registration confirmed.");
    setView(current);
    if(current.status==="complete"){setDetails(blank());setConfirm("");}

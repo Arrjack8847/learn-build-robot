@@ -11,6 +11,7 @@
 // Catalog and ledger are private immutable snapshots; never pass raw context to client.
 import {selectQuiz,quizQuestions,gradeQuiz,FINAL_BUILD_MS} from "./v2-learning-rules.mjs";
 import {randomUUID,randomInt} from "node:crypto";
+import {safeWixReference} from "./v2-wix-document-policy.mjs";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=code=>({ok:false,code});
 const ok=value=>({ok:true,value});
@@ -23,7 +24,8 @@ const keys={"learning/checkpoint":["resourceId","position"],"quiz/begin":["activ
 const withDiagram=(q,original)=>["large-to-small","small-to-large"].includes(original?.diagram)?{...q,diagram:original.diagram}:q;
 const safeQuestions=questions=>quizQuestions(questions).map((q,i)=>withDiagram(q,questions[i]));
 const safeQuiz=a=>({id:a.id,activityId:a.activityId,level:a.level,version:a.version,state:a.state,...(a.state==="started"?{questions:safeQuestions(a.questions),...(a.draftAnswers?{answers:clone(a.draftAnswers)}:{})}:{result:clone(a.result)})});
-const safeReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
+const legacyReference=v=>v&&typeof v.title==="string"&&/^\/api\/dev\/j5\/pdf\/pdf-\d{4}$/.test(v.reference?.url)&&Number.isInteger(v.reference.page)&&v.reference.page>0&&v.reference.crop?{title:v.title,reference:{url:v.reference.url,page:v.reference.page,crop:{...v.reference.crop},sourceLimited:v.reference.sourceLimited===true}}:{};
+const safeReference=v=>{const ref=safeWixReference(v?.reference);return ref&&typeof v.title==="string"?{title:v.title,reference:ref}:legacyReference(v);};
 const safeBuild=a=>({id:a.id,level:a.level,variantId:a.variantId,version:a.version,state:a.state,startedAt:a.startedAt,deadlineAt:a.deadlineAt,submittedAt:a.submittedAt??null,...(a.state==="started"?safeReference(a):{})});
 export function createLearningLedger(studentId,version){
  if(!token(studentId)||!token(version)||version==="absent")throw Error("INVALID_LEDGER");
@@ -140,9 +142,24 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    }
    s.version=version();result.version=s.version;
    s.commands.push({scope,role:p.role,op,requestId:cmd.requestId,fingerprint,result:clone(result)});
-   s.audit.push({scope,role:p.role,op,requestId:cmd.requestId,at:c.now});
+   s.audit.push({id:randomUUID(),scope,role:p.role,op,requestId:cmd.requestId,at:c.now,version:s.version});
    return {result,ledger:s};
   },op==="admin/final-build/decide"?{attemptId:cmd.input.attemptId}:null);
+ }
+ // Read-only receipt recovery through the same authenticated ledger authority.
+ async function commandStatus(actor,op,requestId){
+  if(!token(requestId)||requestId==="absent"||!(Object.hasOwn(keys,op)&&op!=="admin/final-build/decide"||op==="quiz/checkpoint"))return {status:"unconfirmed"};
+  const receipt=await run(actor,"history",c=>{
+   const p=principalScope(c.principal,"student");
+   if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};
+   const matches=c.ledger.commands.filter(x=>x.scope===p.studentId&&x.role===p.role&&x.op===op&&x.requestId===requestId);
+   const record=matches.length===1?matches[0]:null;
+   const audits=c.ledger.audit.filter(x=>x.scope===p.studentId&&x.role===p.role&&x.op===op&&x.requestId===requestId);
+   const audit=audits.length===1?audits[0]:null;
+   if(record?.result?.ok!==true||!token(record.result.version)||!token(audit?.id)||audit.version!==record.result.version)return {result:fail("UNAVAILABLE")};
+   return {result:ok({status:"committed",version:audit.version,auditRef:audit.id})};
+  });
+  return receipt?.ok===true?receipt.value:{status:"unconfirmed"};
  }
  // Called only by an authorized server evidence producer, never a browser command.
  async function recordVerifiedActivity(actor,evidenceId,expectedVersion){
@@ -156,9 +173,52 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    mark(s,a,l,cat,c.now,e.id);s.version=version();s.audit.push({op:"internal/verified-activity",evidenceId:e.id,at:c.now});return {result:ok({completed:true,version:s.version}),ledger:s};
   },{evidenceId});
  }
- async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?ok(projection(c.ledger,c.catalog)):fail("FORBIDDEN")};});}
- async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?ok(safeQuiz(a)):fail("CONTENT_UNAVAILABLE")};});}
- async function resume(actor){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);return {result:ok({version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})};});}
+ async function history(actor){return run(actor,"history",c=>{const p=principalScope(c.principal,"student");return {result:validContext(c)&&p?.studentId===c.ledger.studentId?{...ok(projection(c.ledger,c.catalog)),version:c.ledger.version,serverNow:c.now}:fail("FORBIDDEN")};});}
+ async function readDashboard(actor){
+  return run(actor,"history",c=>{
+   const p=principalScope(c.principal,"student"),s=c.ledger,student=c.student,catalog=c.catalog;
+   if(!validContext(c)||p?.studentId!==s.studentId||student?.id!==s.studentId||typeof student.fullName!=="string"||!Array.isArray(catalog?.levels)||catalog.levels.length!==6)return {result:fail("FORBIDDEN")};
+   const levelRows=Array.from({length:6},(_,index)=>{
+    const n=index+1,assigned=catalog.levels.find(x=>x.level===n),activities=assigned?.activities??[];
+    if(!assigned||assigned.approved!==true||!token(assigned.version)||!Array.isArray(activities))return null;
+    const ids=new Set(activities.map(x=>x.id));
+    const progress=s.progress.filter(x=>x.level===n&&x.contentVersion===assigned.version&&ids.has(x.activityId)&&x.completed===true);
+    const learningCompleted=progress.filter(x=>x.mode==="learning").length;
+    const buildingCompleted=progress.filter(x=>x.mode==="building").length;
+    const quizActivities=activities.filter(x=>x.mode==="quiz");
+    const quizPassed=s.quizzes.some(q=>q.level===n&&q.contentVersion===assigned.version&&quizActivities.some(a=>a.id===q.activityId)&&q.state==="submitted"&&q.result?.passed===true);
+    const completed=s.completedLevels.some(x=>x.level===n&&x.contentVersion===assigned.version);
+    const status=completed?"Completed":n>current(s)?"Locked":progress.length?"In progress":"Unlocked";
+    return {level:n,status,learningCompleted,buildingCompleted,quizPassed,challengePassed:null};
+   });
+   if(levelRows.some(x=>x===null))return {result:fail("CONTENT_UNAVAILABLE")};
+   const recentQuizzes=s.quizzes.filter(q=>q.state==="submitted"&&q.result&&token(q.activityId)&&Number.isInteger(q.level)&&q.level>=1&&q.level<=6&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0)
+    .sort((a,b)=>b.submittedAt-a.submittedAt).slice(0,50).map(q=>{
+     const activity=catalog.levels.find(x=>x.level===q.level)?.activities.find(x=>x.id===q.activityId);
+     return {projectId:typeof activity?.projectId==="string"?activity.projectId:q.activityId,level:q.level,passed:q.result.passed===true,submittedAt:new Date(q.submittedAt).toISOString(),scorePercent:Number.isFinite(q.result.scorePercent)?q.result.scorePercent:q.result.correctCount*20};
+    });
+   const recentFinalBuilds=s.builds.filter(a=>Number.isInteger(a.level)&&a.level>=1&&a.level<=6&&token(a.variantId)&&Number.isSafeInteger(a.startedAt)&&a.startedAt>0&&Number.isSafeInteger(a.deadlineAt)&&a.deadlineAt>=a.startedAt)
+    .sort((a,b)=>(b.submittedAt??b.startedAt)-(a.submittedAt??a.startedAt)).slice(0,50)
+    .map(a=>({level:a.level,variantId:a.variantId,state:a.state,startedAt:new Date(a.startedAt).toISOString(),deadlineAt:new Date(a.deadlineAt).toISOString(),submittedAt:Number.isSafeInteger(a.submittedAt)?new Date(a.submittedAt).toISOString():null,passed:a.state==="passed"}));
+   const enrolledAt=typeof student.enrolledAt==="string"&&Number.isFinite(Date.parse(student.enrolledAt))?student.enrolledAt:null;
+   const studentCode=typeof student.studentCode==="string"&&token(student.studentCode)?student.studentCode:null;
+   const curriculumVersion=token(catalog.version)?catalog.version:null;
+   const curriculumAssignment={levels:Array.from({length:6},(_,index)=>catalog.levels.find(x=>x.level===index+1)).map(x=>({level:x.level,version:x.version,activities:x.activities.map(a=>({id:a.id,mode:a.mode,...(token(a.projectId)?{projectId:a.projectId}:{})}))}))};
+   const value={
+    studentId:s.studentId,serverNow:c.now,
+    profile:{studentCode,displayName:student.fullName,accountStatus:"active",enrolledAt,progressVersion:s.version},
+    curriculumVersion,curriculumAssignment,capabilities:{challenges:"unavailable",achievements:"unavailable"},
+    levels:levelRows,
+    totals:{learningCompleted:s.progress.filter(x=>x.mode==="learning"&&x.completed===true).length,buildingCompleted:s.progress.filter(x=>x.mode==="building"&&x.completed===true).length,quizAttempts:s.quizzes.filter(x=>x.state==="submitted").length,finalBuildAttempts:s.builds.length,buildChallenges:0,achievements:0},
+    achievements:[],hasMoreAchievements:false,recentQuizzes,recentFinalBuilds,recentChallenges:[],
+    membership:c.membership?{id:c.membership.id,status:c.membership.status,startAt:c.membership.startAt,endAtExclusive:c.membership.endAtExclusive,version:c.membership.version}:null,
+    grantStatus:c.grant?"active":c.membership?"policy-pending":"none"
+   };
+   return {result:{...ok(value),version:s.version,serverNow:c.now}};
+  });
+ }
+ async function quizReview(actor,attemptId){if(!token(attemptId))return fail("INVALID_INPUT");return run(actor,"history",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId)return {result:fail("FORBIDDEN")};const a=c.ledger.quizzes.find(x=>x.id===attemptId&&x.state==="submitted");return {result:a?{...ok(safeQuiz(a)),version:c.ledger.version,serverNow:c.now}:fail("CONTENT_UNAVAILABLE")};});}
+ async function resume(actor,requestedLevel){return run(actor,"resume",c=>{const p=principalScope(c.principal,"student");if(!validContext(c)||p?.studentId!==c.ledger.studentId||!access(c))return {result:fail("FORBIDDEN")};const s=c.ledger,l=current(s),cat=requirements(c.catalog,l);if(requestedLevel!==undefined&&requestedLevel!==l)return {result:fail("LEVEL_LOCKED")};return {result:{version:s.version,serverNow:c.now,...ok({level:l,currentLevel:l,version:s.version,serverNow:c.now,endsAt:Math.min(c.grant.endsAt,c.membership.endAtExclusive),navigation:navigation(s,cat,l,c.now,c.grant.id),quizzes:s.quizzes.filter(a=>a.state==="started"&&a.level===l&&a.contentVersion===cat?.version).map(safeQuiz),builds:s.builds.filter(a=>a.level===l&&a.contentVersion===cat?.version&&(a.state==="awaiting-inspection"||a.grantId===c.grant.id&&a.state==="started"&&c.now<=a.deadlineAt)).map(safeBuild)})}};});}
  // Existing course route and PDF transport consume this decision, never a browser clock.
  async function authorizeCourse(actor,resource,resolveResource){
   return run(actor,"course/read",c=>{
@@ -168,8 +228,8 @@ export function createLearningService({authority,boundary,isCommand,principalSco
    if(!route||!level(route.level)||route.level>current(c.ledger))return {result:fail("LEVEL_LOCKED")};
    const cat=requirements(c.catalog,route.level);
    if(!cat)return {result:fail("CONTENT_UNAVAILABLE")};
-   return {result:ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now})};
+   return {result:{...ok({validUntil:Math.min(c.grant.endsAt,c.membership.endAtExclusive),serverNow:c.now}),version:c.ledger.version,serverNow:c.now}};
   });
  }
- return {command,recordVerifiedActivity,history,quizReview,resume,authorizeCourse};
+ return {command,commandStatus,recordVerifiedActivity,history,readDashboard,quizReview,resume,authorizeCourse};
 }

@@ -56,3 +56,8 @@ function resolveV2AssessmentCandidates(level:number,requirement:unknown):Candida
 export function resolveV2AssignedCurriculum(assignment:unknown,resolvePrivatePdf:(source:string,projectId:string,variantId:string)=>string|null){
  return bindExistingCurriculum(assignment,{getProject,resolveQuiz:resolveAssessmentQuiz,resolveCandidates:resolveV2AssessmentCandidates,resolvePrivatePdf,requireRegisteredInventory:true});
 }
+
+// Read-only inventory derived from the actual runtime catalog for independent acceptance.
+export function inspectV2RegisteredVariantInventory(){
+ return Array.from({length:6},(_,i)=>resolveV2AssessmentCandidates(i+1,null).map(candidate=>({...candidate,registered:true as const})));
+}

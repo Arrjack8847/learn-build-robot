@@ -6,13 +6,24 @@ export function createRegistrationFence({store,expectedVersion,action,attemptId,
  const fence=Object.freeze({});let version=expectedVersion,closed=false;
  function allowed(state){try{return !closed&&authorize(structuredClone(state),version)===true;}catch{return false;}}
  async function read(){if(closed)throw Error('REGISTRATION_CONFLICT');const snap=await store.read();if(snap.version!==version){closed=true;throw Error('REGISTRATION_CONFLICT');}if(!allowed(snap.state)){closed=true;throw Error('REGISTRATION_FORBIDDEN');}return snap;}
+ async function advance(saved,next){
+  if(saved?.status==='committed'&&token(saved.version)&&saved.version!==version&&(next===undefined||next===saved.version)){version=saved.version;return saved;}
+  if(saved?.status==='already-committed'&&token(saved.version)&&saved.version!==version){
+   try{const snap=await store.read();if(snap.version===saved.version&&allowed(snap.state)){version=saved.version;return saved;}}catch{}
+  }
+  closed=true;return {status:saved?.status==='conflict'?'conflict':'unconfirmed'};
+ }
  async function compareAndSet(expected,state,next,guard=()=>true){
   if(closed||expected!==version||typeof guard!=='function'){closed=true;return {status:'conflict'};}
   let saved;try{saved=await store.compareAndSet(expected,state,next,current=>allowed(current)&&guard(current)===true);}catch{closed=true;return {status:'unconfirmed'};}
-  if(saved?.status==='committed'&&token(saved.version)&&saved.version!==version&&(next===undefined||next===saved.version)){version=saved.version;return saved;}
-  closed=true;return {status:saved?.status==='conflict'?'conflict':'unconfirmed'};
+  return advance(saved,next);
  }
- capabilities.set(fence,{store,action,attemptId,actor,scoped:Object.freeze({read,compareAndSet})});return fence;
+ async function commit(expected,state,mutate){
+  if(closed||expected!==version||typeof mutate!=='function'){closed=true;return {status:'conflict'};}
+  let saved;try{saved=await mutate({expectedVersion:expected,state,guard:current=>allowed(current)});}catch{closed=true;return {status:'unconfirmed'};}
+  return advance(saved,saved?.version);
+ }
+ capabilities.set(fence,{store,action,attemptId,actor,scoped:Object.freeze({read,compareAndSet,commit})});return fence;
 }
 export function registrationStore(store,fence,action,attemptId,actor){
  if(fence===undefined)return store; // Legacy internal methods; canonical parent composition always supplies a fence.

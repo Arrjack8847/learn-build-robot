@@ -13,20 +13,20 @@ export function OperationalPanel({client,module,revision,busy,onBusy,onRefresh,r
  const pending=client.state();
  const blocked=pending.state!=='clear';
  const recoverable=pending.state==='pending'&&pending.operation!=='admin/command';
- useEffect(()=>{const abort=new AbortController();setView(null);setSelection(null);setLoading(!!module);if(module)void client.read(module,abort.signal).then(r=>{if(abort.signal.aborted)return;if(r.ok)setView({client,revision,data:r.value});else setMessage(errors[r.code]??errors.UNAVAILABLE);}).catch(()=>{if(!abort.signal.aborted)setMessage(errors.UNAVAILABLE);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[client,module,revision]);
+ useEffect(()=>{const abort=new AbortController();setView(null);setSelection(null);setLoading(!!module);if(module)void client.read(module,abort.signal).then(r=>{if(abort.signal.aborted)return;if(r.ok)setView({client,revision,data:r.value});else setMessage(errors[r.code]??errors['UNAVAILABLE']!);}).catch(()=>{if(!abort.signal.aborted)setMessage(errors['UNAVAILABLE']!);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[client,module,revision]);
  const begin=(offer:Offer)=>{setMessage('');setSelection(offer);setReason('');setConfirmed(false);setDate('');setPrice('');setDocumentId('');setTitle('');setBody('');};
- const current=view?.client===client&&view.revision===revision&&view.data.module===module?view.data:null;
- const run=async(fn:()=>Promise<void>)=>{if(busy||running.current)return;running.current=true;onBusy(true);try{await fn();}catch{setMessage(errors.UNAVAILABLE);}finally{running.current=false;onBusy(false);}};
+ const current=view!==null&&view.client===client&&view.revision===revision&&view.data.module===module?view.data:null;
+ const run=async(fn:()=>Promise<void>)=>{if(busy||running.current)return;running.current=true;onBusy(true);try{await fn();}catch{setMessage(errors['UNAVAILABLE']!);}finally{running.current=false;onBusy(false);}};
  const submit=()=>run(async()=>{if(!selection||!current||selection.module!==current.module||selection.version!==current.version||blocked)return;const o=selection;let fields:Record<string,unknown>={};if(o.action==='draft'){
   if(o.module==='memberships')fields={endAtExclusive:parseMalaysiaMinute(date)};
   if(o.module==='content')fields={documentId};
   if(o.module==='announcements')fields={title,body};
   if(o.module==='settings')fields={priceMinor:Number(price),effectiveAt:parseMalaysiaMinute(date)};
  }else if(o.action==='rollback'&&o.module==='settings')fields={effectiveAt:parseMalaysiaMinute(date)};
- const r=await client.submit(o,crypto.randomUUID(),reason,confirmed,fields);if(!r.ok){setMessage(errors[r.code]??errors.UNAVAILABLE);if(r.code!=='INVALID_INPUT'){setSelection(null);setView(null);onRefresh();}return;}
+ const r=await client.submit(o,crypto.randomUUID(),reason,confirmed,fields);if(!r.ok){setMessage(errors[r.code]??errors['UNAVAILABLE']!);if(r.code!=='INVALID_INPUT'){setSelection(null);setView(null);onRefresh();}return;}
  setMessage((r.value.outcome==='approved-pending-policy'?'Refund approval recorded; settlement not completed. ':r.value.outcome==='completed'?'Verified refund settlement recorded; no money was moved by this action. ':'Recorded '+r.value.outcome+'. ')+'Audit reference: '+r.value.auditRef);setSelection(null);setView(null);onRefresh();});
  const reconcile=()=>run(async()=>{const r=await client.reconcile();if(!r.ok){setMessage('Outcome remains uncertain. Do not resubmit.');return;}setMessage('Recorded outcome reconciled. Audit reference: '+r.value.auditRef);setSelection(null);setView(null);onRefresh();});
- const download=(selector:string,format:OwnerReportFormat)=>run(async()=>{if(!current||!reportsEnabled||blocked)return;const r=await client.exportReport(selector,format,current.version);if(!r.ok){setMessage(errors[r.code]??errors.UNAVAILABLE);return;}const url=URL.createObjectURL(r.value.bytes);try{const a=document.createElement('a');a.href=url;a.download=r.value.filename;a.click();setMessage('Aggregate report authorized. Audit reference: '+r.value.auditRef);setView(null);onRefresh();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
+ const download=(selector:string,format:OwnerReportFormat)=>run(async()=>{if(!current||!reportsEnabled||blocked)return;const r=await client.exportReport(selector,format,current.version);if(!r.ok){setMessage(errors[r.code]??errors['UNAVAILABLE']!);return;}const url=URL.createObjectURL(r.value.bytes);try{const a=document.createElement('a');a.href=url;a.download=r.value.filename;a.click();setMessage('Aggregate report authorized. Audit reference: '+r.value.auditRef);setView(null);onRefresh();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
  if(!module&&!recoverable&&pending.state!=='blocked')return null;
  const draft=selection?.action==='draft',rollback=selection?.action==='rollback';
  return <section aria-label="Authorized administrative operations" className="min-w-0 space-y-3 rounded-xl border bg-white p-4">

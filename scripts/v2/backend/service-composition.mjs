@@ -51,3 +51,35 @@ export function composeAdmissionAuthorization({store,clock=Date.now,maxDurationM
  const {composeWixRequestBridge}=await import('./wix-service-bridge.mjs');
  return composeWixRequestBridge({storageOptions,resolveTrustedRequest});
  }
+
+// Explicit isolated integration root. No live activation or fixture promotion.
+export async function composeIsolatedV2Http(options){
+ const {scope,env,store,origin,clock=Date.now,centreOptions,learningOptions,httpOptions,approveRequest,readDashboard,mapAdminAction}=options;
+ if(scope!=='isolated-local-test'||env?.V2_LOCAL_AUTHORITY!==scope||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||typeof approveRequest!=='function')throw Error('LOCAL_PREVIEW_REQUIRED');
+ required(store,['read','compareAndSet']);
+ const {createLocalHttpBindings}=await import('./local-http-bindings.mjs');
+ const {createLocalCentreRuntime}=await import('./centre-runtime.mjs');
+ const {createV2LearningBindings}=await import('../../j12345/v2-learning-bindings.mjs');
+ const {createV2LocalDispatcher}=await import('../local-dispatcher.mjs');
+ const contracts=await import('../../../src/lib/v2/contracts.mjs');
+ const http=await createLocalHttpBindings({...httpOptions,scope,env,store,origin,clock});
+ const centre=createLocalCentreRuntime({...centreOptions,scope,store,auth:http.auth,clock});
+ const academic=createV2LearningBindings({...learningOptions,scope,centre,contracts,clock});
+ const dispatch=createV2LocalDispatcher({scope,origin,auth:http.auth,centre,learning:academic.learning,authorizeCourse:academic.authorizeCourse,readWixDocument:academic.readWixDocument,approveRequest,readDashboard,mapAdminAction,clock});
+ const dispatchShared=async request=>{
+  const unavailable=()=>new Response(JSON.stringify({ok:false,code:'UNAVAILABLE'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
+  try{
+   const url=new URL(request.url),prefix='/api/v2/';
+   if(url.origin!==origin||!url.pathname.startsWith(prefix)||request.signal.aborted)return unavailable();
+   const op=url.pathname.slice(prefix.length);
+   let handler;
+   if(op.startsWith('parent/registration/'))handler=http.handleRegistration;
+   else if(op.startsWith('parent/'))handler=http.handleParent;
+   else if(op==='student/notification-preferences')handler=http.handleNotificationPreferences;
+   else return await dispatch(request);
+   if(await approveRequest(request,op)!==true||request.signal.aborted||typeof handler!=='function')return unavailable();
+   return await handler(request);
+  }catch{return unavailable();}
+ };
+ return Object.freeze({...http,centre,academic,dispatch:dispatchShared});
+}
