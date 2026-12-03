@@ -39,7 +39,7 @@ export function AccountPaymentControls({purpose="payments"}:{purpose?:"payments"
    if(action==="verify"){const r=await session.verify(email,code);if(!current())return;if(!r.ok||!r.noticeVersion){setError(errorMessage(r.status));return;}setNotice(r.noticeVersion);setCode("");setStage("consent");return;}
    if(action==="consent"){if(!accepted)return;const r=await session.consent(true,notice);if(!current())return;if(!r.ok){setError(errorMessage(r.status));return;}setStage("confirm");setAccepted(false);}
    const identity=await session.pinRecovery();if(!current())return;
-   if(!identity.ok||!identity.recovery){setError("Wix could not identify the account associated with this email. Account management remains locked.");return;}
+   if(!identity.ok||!identity.recovery){setError(identity.status==="MEMBERSHIP_NOT_ENROLLED"?"No completed membership is linked to this verified email. Finish registration with the same email and check your existing sandbox payment before creating another checkout. Account management remains locked.":"Wix could not identify the account associated with this email. Account management remains locked.");return;}
    setNickname(identity.recovery.nickname);setStage("confirm");
   }catch{if(current())setError("Wix could not confirm this request. Try again.");}
   finally{if(current()){lock.current=false;setBusy(false);}}
