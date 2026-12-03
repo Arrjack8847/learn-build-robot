@@ -155,3 +155,21 @@ test("R9 admin sections use validated URL navigation and require confirmed staff
  assert.ok(admin.includes('search={s.key==="overview"?{}:{section:s.key}}'));
  for(const component of ["AdminStudentDirectory","AdminMembershipDirectory","AdminBookingDirectory","AdminAttendanceDirectory","AdminCheckinDirectory","AdminLearningDirectory","AdminCurriculumPanel","AdminCentreHoursPanel","AdminCentreCapacityPanel","AdminCentreClosuresPanel","AdminInstructorsPanel","AdminEquipmentPanel","AdminCentreAnalyticsPanel","AdminPaymentsPanel","AdminDepositReviewPanel","AdminActivityPanel","AdminReportsPanel"])assert.ok(admin.includes("<"+component),component);
 });
+
+test("R10 integrated route inventory and compatibility entry points",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const tree=read("src/routeTree.gen.ts");
+ for(const path of ["/","/auth/","/parent/sign-in","/parent/dashboard","/student/dashboard","/student/check-in","/staff/admin","/practical/levels/","/practical/$projectId","/projects/$projectId","/quiz/$projectId",...Array.from({length:6},(_,i)=>"/practical/level-"+(i+1)+"/final-build")])assert.ok(tree.includes("fullPath: '"+path+"'"),path);
+ const compatibility=read("src/routes/parent.dashboard.tsx");
+ assert.ok(compatibility.includes('if(m1ProgressEnabled)throw redirect({to:"/student/dashboard",replace:true})'));
+ assert.ok(compatibility.includes('throw redirect({to:"/parent/sign-in",replace:true})'));
+ const login=read("src/components/student-nickname-login.tsx");
+ assert.ok(login.includes("h-full min-h-0 flex-col items-center overflow-y-auto"));
+ const root=read("src/routes/__root.tsx");
+ assert.ok(root.includes("<MembershipCourseGate><Outlet /></MembershipCourseGate>"));
+ const gate=read("src/components/membership-course-gate.tsx");
+ for(const check of ['m.status!=="active"','l.status!=="LEARNING_RUNNING"','a.status!=="PROJECT_ACCESS_GRANTED"'])assert.ok(gate.includes(check),check);
+ const admin=read("src/routes/staff.admin.tsx").split("function M1AdminOverview(){")[1];
+ assert.ok(admin.includes('const authorized=status==="ready"&&data?.actor.role==="admin"'));
+ assert.ok(admin.indexOf('{!authorized?<section')<admin.indexOf('<AdminStudentDirectory'));
+});
