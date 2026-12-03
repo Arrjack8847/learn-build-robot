@@ -1,3 +1,4 @@
+import {validAdminAttendanceCommand,validAdminAttendanceResponse} from "../../src/lib/admin-attendance.mjs";
 import {validAdminBookingCommand,validAdminBookingResponse} from "../../src/lib/admin-bookings.mjs";
 import {validAdminMembershipCommand,validAdminMembershipResponse} from "../../src/lib/admin-memberships.mjs";
 import {validAdminStudentCommand,validAdminStudentResponse} from "../../src/lib/admin-students.mjs";
@@ -21,11 +22,11 @@ export function localAdminOverviewPlugin(key,request=fetch){
     let rawInput="";for await(const chunk of req){rawInput+=chunk.toString();if(Buffer.byteLength(rawInput)>1024)return send(400,{ok:false,status:"INVALID_INPUT"});}
     let input;try{input=JSON.parse(rawInput);}catch{return send(400,{ok:false,status:"INVALID_INPUT"});}
     const overview=input&&typeof input==="object"&&!Array.isArray(input)&&Object.keys(input).length===0;
-    const membership=validAdminMembershipCommand(input),booking=validAdminBookingCommand(input);
-    if(!overview&&!membership&&!booking&&!validAdminStudentCommand(input))return send(400,{ok:false,status:"INVALID_INPUT"});
+    const membership=validAdminMembershipCommand(input),booking=validAdminBookingCommand(input),attendance=validAdminAttendanceCommand(input);
+    if(!overview&&!membership&&!booking&&!attendance&&!validAdminStudentCommand(input))return send(400,{ok:false,status:"INVALID_INPUT"});
     const r=await request(URL,{method:"POST",headers:{"Content-Type":"application/json","x-stem-combined-staff":key},body:JSON.stringify(input),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
-    if(!r.ok){let status;try{status=(await r.json()).status;}catch{}const known=["ADMIN_ACCESS_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND","INVALID_INPUT","OVERVIEW_CHANGED","MEMBERSHIP_UNAVAILABLE","BOOKINGS_CHANGED","BOOKINGS_UNAVAILABLE"];return send(r.status===403?403:r.status===400?400:r.status===409?409:503,{ok:false,status:known.includes(status)?status:"ADMIN_OVERVIEW_UNAVAILABLE"});}
-    const raw=await r.text();if(raw.length>65536)throw Error("INVALID_RESPONSE");const data=JSON.parse(raw);if(!(overview?validAdminOverview(data):membership?validAdminMembershipResponse(input,data):booking?validAdminBookingResponse(input,data):validAdminStudentResponse(input,data)))throw Error("INVALID_RESPONSE");
+    if(!r.ok){let status;try{status=(await r.json()).status;}catch{}const known=["ADMIN_ACCESS_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND","INVALID_INPUT","OVERVIEW_CHANGED","MEMBERSHIP_UNAVAILABLE","BOOKINGS_CHANGED","BOOKINGS_UNAVAILABLE","ATTENDANCE_CHANGED","ATTENDANCE_UNAVAILABLE","MEMBERSHIP_REQUIRED","INVALID_ATTENDANCE_TRANSITION","COMMIT_UNCONFIRMED","REQUEST_ID_CONFLICT"];return send(r.status===403?403:r.status===400?400:r.status===409?409:503,{ok:false,status:known.includes(status)?status:"ADMIN_OVERVIEW_UNAVAILABLE"});}
+    const raw=await r.text();if(raw.length>65536)throw Error("INVALID_RESPONSE");const data=JSON.parse(raw);if(!(overview?validAdminOverview(data):membership?validAdminMembershipResponse(input,data):booking?validAdminBookingResponse(input,data):attendance?validAdminAttendanceResponse(input,data):validAdminStudentResponse(input,data)))throw Error("INVALID_RESPONSE");
     return send(200,data);
    }catch{return send(503,{ok:false,status:"ADMIN_OVERVIEW_UNAVAILABLE"});}
   });
