@@ -1,4 +1,5 @@
 import { normalizeAuthSearch } from "../lib/student-auth-route.mjs";
+import { AccountPaymentControls } from "@/components/account-payment-controls";
 import { StudentNicknameLogin } from "../components/student-nickname-login";
 import { StudentRegistration } from "../components/student-registration";
 import { StudentSignIn } from "../components/student-sign-in";
@@ -15,7 +16,11 @@ export const Route = createFileRoute("/auth/")({
   component:Entry,
 });
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-function Entry(){const search=Route.useSearch();if(search.register==="1")return <StudentRegistration/>;if(search.parent==="1")return <StudentSignIn/>;return !__J12345_STUDENT_PREVIEW__&&search.legacy==="1"?<StudentAccount/>:<StudentNicknameLogin/>;}
+function Entry(){const search=Route.useSearch();if(m1ProgressEnabled&&search.recover==="1")return <RecoveryEntry/>;if(search.register==="1")return <StudentRegistration/>;if(search.parent==="1")return <StudentSignIn/>;return !__J12345_STUDENT_PREVIEW__&&search.legacy==="1"?<StudentAccount/>:<StudentNicknameLogin/>;}
+
+function RecoveryEntry(){
+ return <main className="h-full overflow-y-auto bg-[#f3faff] p-4 text-[#132654]"><div className="mx-auto max-w-lg space-y-4 py-6"><img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="mx-auto h-16"/><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Private QA only. Use a registered test email you control.</p><AccountPaymentControls purpose="recovery"/><a href="/auth/" className="block text-center font-bold text-sky-700">Back to login</a></div></main>;
+}
 
 function StudentAccount() {
   const [status,setStatus]=useState<"loading"|"guest"|"member">("loading");
