@@ -1,0 +1,14 @@
+const id=x=>typeof x==="string"&&/^s1-[a-f0-9]{64}$/.test(x),nick=x=>typeof x==="string"&&/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(x),time=x=>Number.isSafeInteger(x)&&x>0&&x<8640000000000000;
+const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+const base=x=>id(x?.accountId)&&nick(x.nickname)&&time(x.registeredAt);
+export function validAdminStudentCommand(x){return x?.action==="students"?exact(x,["action","page","nickname"])&&Number.isInteger(x.page)&&x.page>=1&&x.page<=1000&&(x.nickname===""||nick(x.nickname)&&x.page===1):x?.action==="student-profile"&&exact(x,["action","accountId"])&&id(x.accountId);}
+export function validAdminStudentResponse(cmd,x){
+ if(!validAdminStudentCommand(cmd)||x?.ok!==true)return false;
+ if(cmd.action==="students")return exact(x,["ok","status","page","total","items"])&&x.status==="ADMIN_STUDENTS"&&x.page===cmd.page&&Number.isSafeInteger(x.total)&&x.total>=0&&Array.isArray(x.items)&&x.items.length===Math.min(10,Math.max(0,x.total-(cmd.page-1)*10))&&new Set(x.items.map(a=>a?.accountId)).size===x.items.length&&x.items.every(a=>exact(a,["accountId","nickname","registeredAt"])&&base(a)&&(!cmd.nickname||a.nickname.toLowerCase()===cmd.nickname.toLowerCase()));
+ const s=x.student,integer=n=>Number.isSafeInteger(n)&&n>=0;
+ return exact(x,["ok","status","student"])&&x.status==="ADMIN_STUDENT_PROFILE"&&exact(s,["accountId","nickname","registeredAt","membershipStatus","expiresAt","completedLessons","totalLessons","completedProjects","totalProjects","completionPercent","verifiedQuizAttempts","lastActivityAt"])&&base(s)&&s.accountId===cmd.accountId&&["active","expired","not_enrolled"].includes(s.membershipStatus)&&(s.membershipStatus==="not_enrolled"?s.expiresAt===null:time(s.expiresAt))&&integer(s.completedLessons)&&integer(s.totalLessons)&&s.totalLessons>0&&s.completedLessons<=s.totalLessons&&integer(s.completedProjects)&&integer(s.totalProjects)&&s.totalProjects>0&&s.completedProjects<=s.totalProjects&&s.completionPercent===Math.round(100*(s.completedLessons+s.completedProjects)/(s.totalLessons+s.totalProjects))&&integer(s.verifiedQuizAttempts)&&(s.lastActivityAt===null||time(s.lastActivityAt));
+}
+export async function readAdminStudents(cmd,request=fetch,signal){
+ if(!validAdminStudentCommand(cmd))return {ok:false,status:"INVALID_INPUT"};
+ try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd),signal});const x=await r.json();if(!r.ok)return {ok:false,status:["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND"].includes(x?.status)?x.status:"DIRECTORY_UNAVAILABLE"};return validAdminStudentResponse(cmd,x)?x:{ok:false,status:"DIRECTORY_UNAVAILABLE"};}catch{return {ok:false,status:"DIRECTORY_UNAVAILABLE"};}
+}

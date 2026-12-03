@@ -1,3 +1,4 @@
+import {validAdminStudentCommand,validAdminStudentResponse} from "../../src/lib/admin-students.mjs";
 // Transport-only local development relay. Never mounted in a production build.
 import {validAdminOverview} from "../../src/lib/admin-overview.mjs";
 const PATH="/api/dev/m1-admin/overview",URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrAdminOverview?rc=test-site";
@@ -14,9 +15,14 @@ export function localAdminOverviewPlugin(key,request=fetch){
    if(!localAdminRequestAllowed(req,server.config.server.host))return send(403,{ok:false,status:"ADMIN_ACCESS_REQUIRED"});
    if(typeof key!=="string"||!(/^[a-f0-9]{64}$/.test(key))||new Set(Buffer.from(key,"hex")).size<16)return send(503,{ok:false,status:"ADMIN_CONNECTION_REQUIRED"});
    try{
-    const r=await request(URL,{method:"POST",headers:{"Content-Type":"application/json","x-stem-combined-staff":key},body:"{}",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
-    if(!r.ok)return send(r.status===403?403:503,{ok:false,status:r.status===403?"ADMIN_ACCESS_REQUIRED":"ADMIN_OVERVIEW_UNAVAILABLE"});
-    const raw=await r.text();if(raw.length>16384)throw Error("INVALID_RESPONSE");const data=JSON.parse(raw);if(!validAdminOverview(data))throw Error("INVALID_RESPONSE");
+    if(!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]??""))return send(400,{ok:false,status:"INVALID_INPUT"});
+    let rawInput="";for await(const chunk of req){rawInput+=chunk.toString();if(Buffer.byteLength(rawInput)>1024)return send(400,{ok:false,status:"INVALID_INPUT"});}
+    let input;try{input=JSON.parse(rawInput);}catch{return send(400,{ok:false,status:"INVALID_INPUT"});}
+    const overview=input&&typeof input==="object"&&!Array.isArray(input)&&Object.keys(input).length===0;
+    if(!overview&&!validAdminStudentCommand(input))return send(400,{ok:false,status:"INVALID_INPUT"});
+    const r=await request(URL,{method:"POST",headers:{"Content-Type":"application/json","x-stem-combined-staff":key},body:JSON.stringify(input),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
+    if(!r.ok){let status;try{status=(await r.json()).status;}catch{}const known=["ADMIN_ACCESS_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND","INVALID_INPUT","OVERVIEW_CHANGED"];return send(r.status===403?403:r.status===400?400:r.status===409?409:503,{ok:false,status:known.includes(status)?status:"ADMIN_OVERVIEW_UNAVAILABLE"});}
+    const raw=await r.text();if(raw.length>16384)throw Error("INVALID_RESPONSE");const data=JSON.parse(raw);if(!(overview?validAdminOverview(data):validAdminStudentResponse(input,data)))throw Error("INVALID_RESPONSE");
     return send(200,data);
    }catch{return send(503,{ok:false,status:"ADMIN_OVERVIEW_UNAVAILABLE"});}
   });
