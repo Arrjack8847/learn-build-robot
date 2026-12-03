@@ -6,7 +6,7 @@ export type ProgressEvent={kind:"visit"|"finish";projectId:string;mode:"learning
 export function captureProgressWriter(options:{storage:Storage;request?:typeof fetch;url?:string}):((event:ProgressEvent)=>Promise<Reply>)|null;
 
 export type ReportedQuiz={attemptId:string;projectId:string;score:number;total:5;scorePercent:number;status:"reported-pass"|"reported-retry";verification:"client-reported";submittedAt:number};
-export type CourseProgress={course:"robot"|"drone";available:boolean;totalLessons:number;totalProjects:number;completedLessonIds:string[];completedProjectIds:string[];currentLessonId:string;quizResults:ReportedQuiz[];completionPercent:number|null;lastActivityAt:number|null;completionTimes?:Record<string,number>};
+export type CourseProgress={course:"robot"|"drone";available:boolean;totalLessons:number;totalProjects:number;completedLessonIds:string[];completedProjectIds:string[];currentLessonId:string;quizResults:ReportedQuiz[];completionPercent:number|null;lastActivityAt:number|null;completionTimes?:Record<string,number>;resumeActivity?:{projectId:string;mode:"learning"|"building";kind:"visit"|"finish"}|null};
 export type ProgressSnapshot={student:{id:string;name:string};courses:CourseProgress[]};
 export function captureProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 

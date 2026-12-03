@@ -96,6 +96,7 @@ function validProgressSnapshot(data){
  if(typeof data.student?.id!=="string"||!/^qa-j2-[a-f0-9]{64}$/.test(data.student.id)||typeof data.student.name!=="string"||!Array.isArray(data.courses)||data.courses.length!==2||new Set(data.courses.map(c=>c?.course)).size!==2)return false;
  return data.courses.every(c=>{
   if(!c||!["robot","drone"].includes(c.course)||c.available!==(c.course==="robot")||!count(c.totalLessons)||!count(c.totalProjects)||!ids(c.completedLessonIds)||!ids(c.completedProjectIds)||c.completedLessonIds.length>c.totalLessons||c.completedProjectIds.length>c.totalProjects||typeof c.currentLessonId!=="string"||c.currentLessonId.length>128||!activityTime(c.lastActivityAt)||!Array.isArray(c.quizResults)||c.quizResults.length>1000)return false;
+  if(c.resumeActivity!=null){const v=c.resumeActivity;if(c.course!=="robot"||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==3||v.projectId!==c.currentLessonId||!["visit","finish"].includes(v.kind)||!["learning","building"].includes(v.mode))return false;}
   if(c.completionTimes!==undefined){const t=c.completionTimes,allowed=new Set([...c.completedLessonIds.map(id=>"learning:"+id),...c.completedProjectIds.map(id=>"building:"+id)]);if(!t||typeof t!=="object"||Array.isArray(t)||Object.entries(t).some(([k,v])=>!allowed.has(k)||!Number.isSafeInteger(v)||v<=0))return false;}
   if(!c.available)return c.totalLessons===0&&c.totalProjects===0&&c.quizResults.length===0&&c.currentLessonId===""&&c.completionPercent===null;
   const n=c.totalLessons+c.totalProjects;
@@ -116,5 +117,5 @@ export function captureNicknameProgressWriter(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return event=>["visit","finish"].includes(event?.kind)?auth("nickname-progress-save",{course:"robot",event},s.student):Promise.resolve({ok:false,status:"QUIZ_NOT_AVAILABLE"});}catch{return null;}
 }
 export function captureNicknameCourseSelector(options){
- try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return course=>["robot","drone"].includes(course)?auth("nickname-course-select",{course},s.student):Promise.resolve({ok:false,status:"INVALID_INPUT"});}catch{return null;}
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return course=>course==="robot"?auth("nickname-course-select",{course},s.student):Promise.resolve({ok:false,status:"INVALID_INPUT"});}catch{return null;}
 }
