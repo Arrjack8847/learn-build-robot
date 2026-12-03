@@ -139,7 +139,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     if(data.status!=="LEVEL_PROGRESS"||Object.keys(data).length!==3||!validLevelProgress(data.progression))return invalid();
     return {ok:true,status:data.status,progression:data.progression};
    }else if(action==="nickname-learning-status"||action==="nickname-learning-start"){
-    if(Object.keys(data).length!==4||!["LEARNING_READY","LEARNING_RUNNING"].includes(data.status)||!Number.isSafeInteger(data.observedAt)||data.observedAt<=0||!(data.status==="LEARNING_READY"?data.endsAt===null:Number.isSafeInteger(data.endsAt)&&data.endsAt>data.observedAt&&data.endsAt-data.observedAt<=3600000))return invalid();
+    if(Object.keys(data).length!==4||!["LEARNING_READY","LEARNING_RUNNING"].includes(data.status)||!Number.isSafeInteger(data.observedAt)||data.observedAt<=0||!(data.status==="LEARNING_READY"?data.endsAt===null:Number.isSafeInteger(data.endsAt)&&data.endsAt>data.observedAt&&data.endsAt-data.observedAt<=7200000))return invalid();
     return {ok:true,status:data.status,observedAt:data.observedAt,endsAt:data.endsAt};
    }else if(action==="nickname-checkin-redeem"){
     if(data.status!=="CHECKED_IN"||Object.keys(data).length!==4||data.bookingId!==body?.bookingId||!Number.isSafeInteger(data.validUntil)||data.validUntil<=0)return invalid();
