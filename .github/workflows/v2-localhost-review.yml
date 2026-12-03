@@ -71,7 +71,10 @@ jobs:
           echo "FAILING TEST FILES:"
           grep -E '^not ok [0-9]+ - .*tests/' full-tests.tap | sed 's/^not ok [0-9]* - //' | sort | tee failing-files.txt
           echo "FAILING SUBTESTS:"
-          grep -E '^\s+not ok' full-tests.tap | sed 's/^ *not ok [0-9]* - //' | sort | head -300
+          for f in $(cat failing-files.txt); do
+            echo "== $f"
+            node --test --test-reporter=spec "$f" 2>&1 | grep -E '✖|AssertionError|Error:' | head -40 || true
+          done
       - name: Summary
         run: |
           echo "tsc=${{ steps.tsc.outcome }} pdf=${{ steps.pdf.outcome }} foundation=${{ steps.foundation.outcome }} build=${{ steps.build.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
