@@ -5,8 +5,8 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
-const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout","nickname-progress-read"]);
-const actions=new Set(["nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout","nickname-progress-read","nickname-progress-save","nickname-course-select"]);
+const actions=new Set(["nickname-progress-save","nickname-course-select","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -40,7 +40,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     return {ok:false,status:"LOGOUT_UNCONFIRMED"};
    }
    const started=epoch(storage);
-   if((action==="progress-save"||action==="progress-read"||action==="nickname-progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await send(action,body,previous);
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -65,8 +65,10 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="progress-read"||action==="nickname-progress-read"){
     if(data.status!=="PROGRESS_LOADED"||!validProgressSnapshot(data))return invalid();
     return {ok:true,status:data.status,student:data.student,courses:data.courses};
-   }else if(action==="progress-save"){
+   }else if(action==="progress-save"||action==="nickname-progress-save"){
     if(data.status!=="PROGRESS_SAVED")return invalid();
+   }else if(action==="nickname-course-select"){
+    if(data.status!=="PROGRESS_READY"||data.course!==body?.course)return invalid();
    }else if(action==="status"||action==="nickname-status"){
     if(data.status==="NOT_VERIFIED"){if(current.student)save({...current,student:""},storageKey);}
     else if(data.status!=="VERIFIED"||!previous.student||typeof data.student?.id!=="string"||!data.student.id||typeof data.student?.name!=="string")return invalid();
@@ -94,6 +96,7 @@ function validProgressSnapshot(data){
  if(typeof data.student?.id!=="string"||!/^qa-j2-[a-f0-9]{64}$/.test(data.student.id)||typeof data.student.name!=="string"||!Array.isArray(data.courses)||data.courses.length!==2||new Set(data.courses.map(c=>c?.course)).size!==2)return false;
  return data.courses.every(c=>{
   if(!c||!["robot","drone"].includes(c.course)||c.available!==(c.course==="robot")||!count(c.totalLessons)||!count(c.totalProjects)||!ids(c.completedLessonIds)||!ids(c.completedProjectIds)||c.completedLessonIds.length>c.totalLessons||c.completedProjectIds.length>c.totalProjects||typeof c.currentLessonId!=="string"||c.currentLessonId.length>128||!activityTime(c.lastActivityAt)||!Array.isArray(c.quizResults)||c.quizResults.length>1000)return false;
+  if(c.completionTimes!==undefined){const t=c.completionTimes,allowed=new Set([...c.completedLessonIds.map(id=>"learning:"+id),...c.completedProjectIds.map(id=>"building:"+id)]);if(!t||typeof t!=="object"||Array.isArray(t)||Object.entries(t).some(([k,v])=>!allowed.has(k)||!Number.isSafeInteger(v)||v<=0))return false;}
   if(!c.available)return c.totalLessons===0&&c.totalProjects===0&&c.quizResults.length===0&&c.currentLessonId===""&&c.completionPercent===null;
   const n=c.totalLessons+c.totalProjects;
   return n>0&&c.completionPercent===Math.round(100*(c.completedLessonIds.length+c.completedProjectIds.length)/n)&&new Set(c.quizResults.map(q=>q?.attemptId)).size===c.quizResults.length&&c.quizResults.every(q=>q&&uuid(q.attemptId)&&typeof q.projectId==="string"&&q.projectId.length>0&&q.projectId.length<=128&&Number.isInteger(q.score)&&q.score>=0&&q.score<=5&&q.total===5&&q.scorePercent===q.score*20&&q.status===(q.score>=4?"reported-pass":"reported-retry")&&q.verification==="client-reported"&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0);
@@ -106,4 +109,12 @@ export function captureProgressReader(options){
 // S4 dashboard uses only the new nickname identity; never fall back to an older parent-OTP account.
 export function captureNicknameProgressReader(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-progress-read",{},s.student);}catch{return null;}
+}
+
+// S5/S6: capture the authenticated nickname session, not a shared browser identity.
+export function captureNicknameProgressWriter(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return event=>["visit","finish"].includes(event?.kind)?auth("nickname-progress-save",{course:"robot",event},s.student):Promise.resolve({ok:false,status:"QUIZ_NOT_AVAILABLE"});}catch{return null;}
+}
+export function captureNicknameCourseSelector(options){
+ try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return course=>["robot","drone"].includes(course)?auth("nickname-course-select",{course},s.student):Promise.resolve({ok:false,status:"INVALID_INPUT"});}catch{return null;}
 }

@@ -115,7 +115,7 @@ function QuizSession({projectId}:{projectId:string}) {
       finally{running.current=false;if(mounted.current)setBusy(false);}
       return;
     }
-    if(m1ProgressEnabled){if(!m1Writer.current){setServerError("Sign in to save quiz results.");return;}m1Attempt.current=crypto.randomUUID();submittedAnswers.current=null;}
+    if(m1ProgressEnabled){setServerError("Saved quizzes will be enabled in S8 with server-validated scoring.");return;}
     const selection = selectQuizQuestions(bank!, record.lastQuestionIds);
     const nextDraft: QuizDraft = {
       questionIds: selection.map(item => item.id),
@@ -208,7 +208,7 @@ function QuizSession({projectId}:{projectId:string}) {
         <span className="rounded-full bg-[#eaf5ff] px-3 py-1 text-xs font-extrabold text-[#168eea]">5 Questions</span>
       </header>
 
-      {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Student progress preview · Quiz scores recorded as learner-reported, pending server grading.</p>}
+      {m1ProgressEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Student progress preview · Saved quizzes are pending S8 server grading.</p>}
       {quizSyncEnabled && <p className="shrink-0 bg-sky-50 px-3 py-1 text-center text-xs text-slate-700">Wix quiz preview · Results saved on submission. Unfinished answers stay in this open page only.</p>}
       {serverError && <p role="alert" className="shrink-0 bg-rose-50 px-3 py-2 text-center text-xs font-bold text-rose-800">{serverError} <a className="underline" href="/student/dashboard">Student dashboard</a></p>}
       {saveFailed ? (

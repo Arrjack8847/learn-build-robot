@@ -1,8 +1,14 @@
-import {captureNicknameProgressReader,type ProgressEvent, type Reply} from "./student-auth-wix.mjs";
+import {captureNicknameProgressReader,captureNicknameProgressWriter,captureNicknameCourseSelector,type ProgressEvent, type Reply} from "./student-auth-wix.mjs";
 // Only the existing local development review uses M1, until live deployment is verified.
 export const m1ProgressEnabled=import.meta.env.DEV&&import.meta.env["VITE_J5_PRIVATE_UI"]!=="true";
-// S4 is read-only; do not let a stale legacy token write activity for a different identity.
-export function openProgressWriter():((event:ProgressEvent)=>Promise<Reply>)|null{return null;}
+export function openProgressWriter():((event:ProgressEvent)=>Promise<Reply>)|null{
+ if(typeof window==="undefined")return null;
+ try{const writer=captureNicknameProgressWriter({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});return writer?async(event)=>{const r=await writer(event);if(r.ok)window.dispatchEvent(new Event("bsr-m1-progress-saved"));return r;}:null;}catch{return null;}
+}
+export function openCourseSelector(){
+ if(typeof window==="undefined")return null;
+ try{return captureNicknameCourseSelector({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});}catch{return null;}
+}
 export type {ProgressEvent};
 
 export function openProgressReader(){
