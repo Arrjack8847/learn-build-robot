@@ -1,7 +1,9 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
 export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
 const key="bsr.m1.student-session.v1";
-const actions=new Set(["register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
+const nicknameKey="bsr.s2.student-session.v1";
+const nicknameActions=new Set(["register","nickname-login","nickname-status","nickname-logout"]);
+const actions=new Set(["nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -12,47 +14,48 @@ function endpoint(raw){
  return url.href;
 }
 const empty=()=>({student:"",proof:""});
-function load(storage){
- const raw=storage.getItem(key);
+function load(storage,storageKey=key){
+ const raw=storage.getItem(storageKey);
  if(!raw)return empty();
  try{const s=JSON.parse(raw);return {student:token(s?.student)?s.student:"",proof:token(s?.proof)?s.proof:""};}catch{return empty();}
 }
 export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_URL}){
  const target=endpoint(url);
  // Only opaque, short-lived tokens in the current browser tab; never PINs, OTPs, or localStorage.
- function save(s){if(s.student||s.proof)storage.setItem(key,JSON.stringify(s));else storage.removeItem(key);}
+ function save(s,storageKey){if(s.student||s.proof)storage.setItem(storageKey,JSON.stringify(s));else storage.removeItem(storageKey);}
  return async function auth(action,body,expectedStudent){
   if(!actions.has(action))return invalid();
   try{
-   const previous=load(storage);
+   const storageKey=nicknameActions.has(action)?nicknameKey:key;
+   const previous=load(storage,storageKey);
    if((action==="progress-save"||action==="progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(previous.student?{Authorization:"Bearer "+previous.student}:{}),...(previous.proof?{"X-BSR-Student-Proof":previous.proof}:{})},body:JSON.stringify({...body,action})});
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
    if(!data.ok)return {ok:false,status:data.status};
-   const current=load(storage);
+   const current=load(storage,storageKey);
    if(current.student!==previous.student||current.proof!==previous.proof)return invalid();
    if(action==="register"){if(data.status!=="REGISTERED")return invalid();}
    else if(action==="verify"){
     if(data.status!=="EMAIL_VERIFIED"||!token(data.proofToken))return invalid();
-    save({proof:data.proofToken,student:""});
-   }else if(action==="sign-in"){
+    save({proof:data.proofToken,student:""},storageKey);
+   }else if(action==="sign-in"||action==="nickname-login"){
     if(data.status!=="VERIFIED"||!token(data.studentToken))return invalid();
-    save({student:data.studentToken,proof:""});
-   }else if(action==="logout"){
+    save({student:data.studentToken,proof:""},storageKey);
+   }else if(action==="logout"||action==="nickname-logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
-    save(empty());
+    save(empty(),storageKey);
    }else if(action==="progress-read"){
     if(data.status!=="PROGRESS_LOADED"||!validProgressSnapshot(data))return invalid();
     return {ok:true,status:data.status,student:data.student,courses:data.courses};
    }else if(action==="progress-save"){
     if(data.status!=="PROGRESS_SAVED")return invalid();
-   }else if(action==="status"){
-    if(data.status==="NOT_VERIFIED"){if(current.student)save({...current,student:""});}
+   }else if(action==="status"||action==="nickname-status"){
+    if(data.status==="NOT_VERIFIED"){if(current.student)save({...current,student:""},storageKey);}
     else if(data.status!=="VERIFIED"||!previous.student||typeof data.student?.id!=="string"||!data.student.id||typeof data.student?.name!=="string")return invalid();
    }else if(action==="list"&&(!Array.isArray(data.students)||data.students.some(s=>typeof s?.id!=="string"||typeof s?.name!=="string")))return invalid();
    // Do not expose the proof/session bearer tokens to React components.
-   return {ok:true,status:data.status,...(action==="status"&&data.status==="VERIFIED"?{student:{id:data.student.id,name:data.student.name}}:{}),...(action==="list"?{students:data.students.map(s=>({id:s.id,name:s.name}))}:{})};
+   return {ok:true,status:data.status,...((action==="status"||action==="nickname-status")&&data.status==="VERIFIED"?{student:{id:data.student.id,name:data.student.name}}:{}),...(action==="list"?{students:data.students.map(s=>({id:s.id,name:s.name}))}:{})};
   }catch{return invalid();}
  };
 }
