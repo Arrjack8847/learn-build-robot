@@ -19,6 +19,8 @@ One new record, `qa-v2-phase2-cas-20261203-001`, received two simultaneous condi
 
 An independent empty V2 aggregate record, `qa-v2-phase2-authority-20261203-001`, was inserted in the same private collection. A consistent read confirmed schema version 1, version `phase2-initial`, and all 16 expected empty arrays. Set `V2_PHASE2_PROVIDER_RECORD` to this exact QA ID when preparing the Phase 2 server-only adapter. Never send this value from a browser.
 
+A separate create-only attempt using the same authority ID was rejected; a subsequent consistent read retained `phase2-initial` and all 16 fields. This establishes duplicate-ID rejection for that QA record, not complete payment or enrollment deduplication.
+
 ## Configuration and acceptance still needed
 
 - The Wix adapter requires preview execution on the exact Phase 2 branch, the development site ID, a server-only `WIX_DEV_DATA_API_KEY`, and trusted authorization and request resolvers. No key is committed. The aggregate is bounded to 100 KB; a capacity/migration strategy must be accepted before broad accounts are loaded.
@@ -28,3 +30,5 @@ An independent empty V2 aggregate record, `qa-v2-phase2-authority-20261203-001`,
 - Wix data CAS is demonstrated only for one QA record. Cross-session account separation, parent/admin authorization, concurrent bookings and progress, recovery, end-to-end payment, email inbox delivery, and full production-data isolation acceptance remain outstanding.
 
 Focused local check: `node --test scripts/v2/providers/*.test.mjs scripts/v2/backend/wix-rest-transport.test.mjs scripts/v2/backend/wix-request-storage.test.mjs scripts/v2/backend/wix-admission-storage.test.mjs` — 17 passed, 0 failed at this checkpoint.
+
+Additional existing provider suites for Wix store, parent OTP, sandbox billing, webhook inbox, and V2 one-off payment/inbox ran locally: 26 Node tests passed, 0 failed, plus 20 checks in the OTP fixture script. These tests use injected transports and fixtures; no actual Resend delivery or HitPay transaction was exercised.
