@@ -2,7 +2,7 @@
 const defaultUrl = "https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrHealth?siteRevision=461d46a4cea268307267f95eb3bf671845d81933&branchId=main";
 
 export async function checkWixConnection(signal?: AbortSignal) {
-  const raw = import.meta.env.VITE_BSR_WIX_HEALTH_URL || defaultUrl;
+  const raw = import.meta.env["VITE_BSR_WIX_HEALTH_URL"] || defaultUrl;
   const url = new URL(raw);
   if (url.origin !== "https://designerbestemread.wixstudio.com" ||
       !["/my-site-1/_functions/bsrHealth", "/my-site-1/_functions-dev/bsrHealth"].includes(url.pathname) ||

@@ -27,7 +27,7 @@ export default defineConfig(({mode,command})=>{
     tsconfigPaths: true,
   },
   plugins: [
-    ...(command==="serve"&&!privatePreview&&!VERCEL_ENV?[localAdminOverviewPlugin(localStaff.BSR_LOCAL_STAFF_KEY??process.env.BSR_LOCAL_STAFF_KEY)]:[]),
+    ...(command==="serve"&&!privatePreview&&!VERCEL_ENV?[localAdminOverviewPlugin(localStaff["BSR_LOCAL_STAFF_KEY"]??process.env["BSR_LOCAL_STAFF_KEY"])]:[]),
     ...(privatePreview?[privateAssessmentBuildPlugin(),j5PrivatePdfPlugin()]:[]),
     tailwindcss(),
     tanstackStart({ server: { entry: "./server.ts" } }),
