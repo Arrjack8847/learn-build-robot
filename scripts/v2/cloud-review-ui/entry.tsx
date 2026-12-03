@@ -5,9 +5,12 @@ import {AdminConnectedWorkspace} from "../../../src/components/v2/admin/AdminWor
 import {ParentAccount} from "../../../src/components/v2/student/ParentAccount";
 import {v2Fetch} from "../../../src/components/v2/runtime-transport.mjs";
 import "../../../src/styles.css";
+import {isAllowedSandboxCheckoutUrl,openLocalSandboxCheckout} from "./sandbox-checkout.mjs";
 const root=document.getElementById("review-root");
 const hosted=import.meta.env.MODE==="v2-protected-cloud-review";
 if(!root||(!hosted&&window.location.origin!=="http://localhost:8000")||(hosted&&window.location.protocol!=="https:"))throw Error("REVIEW_ORIGIN_REQUIRED");
 const path=window.location.pathname;
 if(!["/","/v2/student","/v2/parent","/v2/admin","/parent/payment-return"].includes(path))throw Error("REVIEW_ROUTE_REQUIRED");
-createRoot(root).render(<>{<aside role="status" className="border-b border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Cloud UI review. Backend authority acceptance is pending; unaccepted operations remain unavailable.</aside>}<nav aria-label="Owner review" className="flex gap-4 p-3"><a href="/v2/student">Student</a><a href="/v2/parent">Parent</a><a href="/v2/admin">Admin</a></nav>{path==="/v2/admin"?<AdminConnectedWorkspace request={v2Fetch} mode="verified"/>:(path==="/v2/parent"||path==="/parent/payment-return")?<ParentAccount/>:<ConnectedStudent openParentHelp={()=>window.location.assign("/v2/parent")}/>}</>);
+if(!hosted&&path==="/parent/payment-return"&&(window.location.search||window.location.hash))window.history.replaceState(null,"",path);
+const checkoutBindings={isAllowedCheckoutUrl:isAllowedSandboxCheckoutUrl,openCheckout:openLocalSandboxCheckout};
+createRoot(root).render(<>{<aside role="status" className="border-b border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Cloud UI review. Backend authority acceptance is pending; unaccepted operations remain unavailable.</aside>}<nav aria-label="Owner review" className="flex gap-4 p-3"><a href="/v2/student">Student</a><a href="/v2/parent">Parent</a><a href="/v2/admin">Admin</a></nav>{path==="/v2/admin"?<AdminConnectedWorkspace request={v2Fetch} mode="verified"/>:(path==="/v2/parent"||path==="/parent/payment-return")?<>{path==="/parent/payment-return"&&<p role="status" className="p-3 text-sm">Returning from checkout does not confirm payment. Check registration status with the centre.</p>}<ParentAccount {...(!hosted?{reviewCheckoutBindings:checkoutBindings}:{})}/></>:<ConnectedStudent openParentHelp={()=>window.location.assign("/v2/parent")}/>}</>);
