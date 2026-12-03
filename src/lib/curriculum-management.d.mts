@@ -1,0 +1,11 @@
+export type Draft={title:string;category:string;learningPdf:string;buildingPdf:string;prerequisiteNotes:string;assessmentNotes:string};
+export type CurriculumItem={projectId:string;level:number;learning:boolean;building:boolean;reference:boolean;quiz:boolean};
+export type DraftRecord={revision:string|null;draft:Draft|null;history:{revision:string;at:number;kind:"saved"|"discarded"}[]};
+export type CurriculumCommand={action:"curriculum-list";level:number;page:number;search:string}|{action:"curriculum-detail";projectId:string}|{action:"curriculum-save";projectId:string;revision:string|null;draft:Draft}|{action:"curriculum-discard";projectId:string;revision:string|null};
+export type CurriculumList={ok:true;status:"CURRICULUM_LIST";level:number;page:number;total:number;catalogRevision:string;quizRevision:string;canEdit:boolean;items:CurriculumItem[]};
+export type CurriculumDetail={ok:true;status:"CURRICULUM_DETAIL";project:CurriculumItem;canEdit:boolean}&DraftRecord;
+export function validWixPdf(s:unknown):boolean;
+export function validDraft(d:unknown):boolean;
+export function validCurriculumCommand(c:unknown):boolean;
+export function validCurriculumResponse(c:unknown,r:unknown):boolean;
+export function curriculum(c:CurriculumCommand,request?:typeof fetch,signal?:AbortSignal):Promise<CurriculumList|CurriculumDetail|({ok:true;status:"CURRICULUM_DRAFT_SAVED";projectId:string}&DraftRecord)|{ok:false;status:string}>;
