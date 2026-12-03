@@ -17,15 +17,31 @@ import {StudentLearningHistory} from "@/components/student-learning-history";
 import {m1ProgressEnabled,openCourseSelector} from "@/lib/m1-progress";
 import {useProgress} from "@/context/ProgressContext";
 import {studentAuth,studentAuthError} from "@/lib/student-auth";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect,useState } from "react";
-import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw } from "lucide-react";
+import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw,LayoutDashboard,CalendarDays,ChartNoAxesCombined,CreditCard,Wallet,Bell,Settings } from "lucide-react";
 import {resumeTarget} from "@/lib/resume-target.mjs";
 import { getProject, practicalProjects } from "@/data/practical";
 import { loadStudentDashboard,loadLevelReadiness,LmsError,type StudentDashboard,type LevelReadiness } from "@/lib/wix-lms";
 import {J12345Profile} from "../components/j5/J12345Profile";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-export const Route=createFileRoute("/student/dashboard")({component:()=>m1ProgressEnabled?<M1Dashboard/>:__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
+const dashboardSections=[
+ {id:"overview",label:"Overview",Icon:LayoutDashboard},
+ {id:"booking",label:"Booking",Icon:CalendarDays},
+ {id:"learning",label:"Learning",Icon:BookOpen},
+ {id:"progress",label:"Progress",Icon:ChartNoAxesCombined},
+ {id:"rewards",label:"Rewards",Icon:Trophy},
+ {id:"membership",label:"Membership",Icon:CreditCard},
+ {id:"payments",label:"Payments",Icon:Wallet},
+ {id:"notifications",label:"Notifications",Icon:Bell},
+ {id:"settings",label:"Account settings",Icon:Settings},
+] as const;
+type DashboardSection=(typeof dashboardSections)[number]["id"];
+function normalizeDashboardSearch(search:Record<string,unknown>):{section?:DashboardSection}{
+ const section=dashboardSections.find(item=>item.id===search.section)?.id;
+ return section&&section!=="overview"?{section}:{};
+}
+export const Route=createFileRoute("/student/dashboard")({validateSearch:normalizeDashboardSearch,component:()=>m1ProgressEnabled?<M1Dashboard/>:__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
 const names=["Little Inventors","Creative Builders","Problem Solvers","Tech Explorers","Innovators","Future Makers"];
 const active=(status:string)=>["Unlocked","In progress","Completed"].includes(status);
 const card="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm";
@@ -112,23 +128,37 @@ function Dashboard(){
 
 function M1Dashboard(){
  const {cloudProgress,cloudStatus,refreshCloud}=useProgress();
+ const section=Route.useSearch().section??"overview";
+ const currentSection=dashboardSections.find(item=>item.id===section)!;
  const [selecting,setSelecting]=useState(false),[selectionMessage,setSelectionMessage]=useState("");
  const [signingOut,setSigningOut]=useState(false),[signOutMessage,setSignOutMessage]=useState("");
  async function signOut(){if(signingOut)return;setSigningOut(true);setSignOutMessage("");try{const result=await studentAuth("nickname-logout");if(result.ok){window.location.replace("/auth/");return;}setSignOutMessage(studentAuthError(result.status));}finally{setSigningOut(false);}}
 
  async function choose(href:string="/practical/levels"){if(selecting)return;const select=openCourseSelector();if(!select){setSelectionMessage("Sign in to select a course.");return;}setSelecting(true);setSelectionMessage("");try{const r=await select("robot");if(!r.ok){setSelectionMessage(r.status==="MEMBERSHIP_EXPIRED"?"Membership expired. Ask your parent to renew.":r.status==="MEMBERSHIP_REQUIRED"?"An active membership is required. Ask your parent to register.":"Wix could not confirm course selection. Sign in and retry.");return;}window.location.assign(href);}finally{setSelecting(false);}}
- return <main aria-label="Student dashboard" tabIndex={0} className="h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8"><div className="mx-auto min-w-0 max-w-5xl space-y-5 pb-4">
+ return <main aria-label="Student dashboard" tabIndex={0} className="h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8"><div className="mx-auto min-w-0 max-w-7xl space-y-5 pb-4">
  <header className="flex items-center justify-between gap-3"><a href="/"><img src="/home/be-stem-ready-logo.svg" className="h-10 w-auto" alt="BE STEM READY"/></a>{cloudStatus==="guest"&&!signingOut?<a href="/auth/" className="rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-bold">Log in</a>:<button type="button" disabled={signingOut} onClick={()=>void signOut()} className="rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">{signingOut?"Signing out…":"Sign out"}</button>}</header>
  {signOutMessage&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{signOutMessage} <a href="/auth/" className="font-bold underline">Return to login</a></p>}
- {cloudStatus==="loading"?<p role="status" className={card}>Loading your Wix progress…</p>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><h1 className="text-xl font-black">Student dashboard</h1><p role="alert" className="mt-3">{cloudStatus==="guest"?"Sign in to view your progress.":"Wix progress could not be confirmed. No local progress has been substituted."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a><button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button></section>:<>
- <section className={card}><div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h1><button type="button" onClick={refreshCloud} className="flex items-center gap-2 text-sm font-bold"><RefreshCw className="size-4"/>Refresh</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Completed lessons</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.completedLessonIds.length,0)}</p></div><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Quizzes passed</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.quizResults.filter(q=>q.verification==="server-verified"&&q.status==="passed").length,0)}</p></div></div></section>
- <NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/><StudentMembershipCard key={cloudProgress.student.id}/>
+ {cloudStatus==="loading"?<p role="status" className={card}>Loading your Wix progress…</p>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><h1 className="text-xl font-black">Student dashboard</h1><p role="alert" className="mt-3">{cloudStatus==="guest"?"Sign in to view your progress.":"Wix progress could not be confirmed. No local progress has been substituted."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a><button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button></section>:<div className="grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
+ <nav aria-label="Account dashboard navigation" className="grid grid-cols-2 gap-1 self-start rounded-2xl border border-sky-100 bg-white p-2 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1">
+ {dashboardSections.map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id==="overview"?undefined:id}} aria-current={section===id?"page":undefined} className={"flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 "+(section===id?"bg-sky-600 text-white":"text-slate-700 hover:bg-sky-50")}><Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></Link>)}
+ </nav>
+ <div className="min-w-0 space-y-4" aria-label={currentSection.label}>
+ <h1 className="text-xl font-black">{currentSection.label}</h1>
+ {section==="overview"&&<>
+ <section className={card}><div className="flex items-center justify-between gap-3"><h2 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h2><button type="button" onClick={refreshCloud} className="flex items-center gap-2 text-sm font-bold"><RefreshCw className="size-4"/>Refresh</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Completed lessons</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.completedLessonIds.length,0)}</p></div><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Quizzes passed</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.quizResults.filter(q=>q.verification==="server-verified"&&q.status==="passed").length,0)}</p></div></div></section>
+ <section className={card}><h2 className="text-lg font-black">Quick actions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{dashboardSections.filter(item=>["booking","learning","membership","notifications"].includes(item.id)).map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id}} className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 p-3 font-bold text-sky-700 hover:bg-sky-50"><Icon className="size-5"/>{label}</Link>)}</div></section>
+ </>}
+ {section==="notifications"&&<NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/>}
+ {section==="membership"&&<StudentMembershipCard key={cloudProgress.student.id}/>}
+ {section==="booking"&&<>
  <BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader}/>
  <a href="/student/check-in" className="block rounded-xl border border-sky-200 bg-white p-4 font-bold text-sky-800">Lab check-in — enter staff code</a>
- <LearningSessionPanel key={cloudProgress.student.id}/><RecommendationsPanel key={"recommendations-"+cloudProgress.student.id}/><ExperiencePointsPanel key={"xp-"+cloudProgress.student.id}/><AchievementBadgesPanel key={"badges-"+cloudProgress.student.id}/><StudentRankingPanel key={"ranking-"+cloudProgress.student.id}/><LearningStreakPanel key={"streak-"+cloudProgress.student.id}/><LearningChallengesPanel key={"challenges-"+cloudProgress.student.id}/><LevelRewardsPanel key={"rewards-"+cloudProgress.student.id}/><DigitalCertificatesPanel key={"certificates-"+cloudProgress.student.id}/>
- <LevelProgressPanel key={"levels-"+cloudProgress.student.id}/><PerformancePanel key={"performance-"+cloudProgress.student.id}/>
- <section className={card}><h2 className="text-xl font-black">Continue Robotics</h2><p className="mt-2 text-sm text-slate-600">Resume an unfinished activity or continue to the next unfinished lesson using your saved Wix records.</p>{(()=>{const target=resumeTarget(cloudProgress.courses.find(c=>c.course==="robot"),practicalProjects);return <><p className="mt-3 font-bold">{target?.projectId?label(target.projectId):"Explore Robotics levels"}{target?.mode?" · "+(target.mode==="learning"?"Learning":"Building"):""}</p><button type="button" disabled={selecting} onClick={()=>void choose(target?.href??"/practical/levels")} className="mt-3 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white disabled:opacity-50">{target?.kind==="resume"?"Resume activity":target?.kind==="next"?"Continue learning":"Explore Robotics"}</button></>;})()}<a href="/practical/levels" className="ml-4 text-sm font-bold text-sky-700">All Robotics levels</a>{selectionMessage&&<p role="status" className="mt-3 text-sm">{selectionMessage}</p>}</section>
- {cloudProgress.courses.filter(c=>c.course==="robot").map(c=><section key={c.course} className={card}><h2 className="text-xl font-black">Robotics</h2>{!c.available?<p className="mt-2 text-sm text-slate-600">Curriculum tracking is not connected yet.</p>:<>
+ </>}
+ {section==="learning"&&<><LearningSessionPanel key={cloudProgress.student.id}/><RecommendationsPanel key={"recommendations-"+cloudProgress.student.id}/></>}
+ {section==="rewards"&&<><ExperiencePointsPanel key={"xp-"+cloudProgress.student.id}/><AchievementBadgesPanel key={"badges-"+cloudProgress.student.id}/><StudentRankingPanel key={"ranking-"+cloudProgress.student.id}/><LearningStreakPanel key={"streak-"+cloudProgress.student.id}/><LearningChallengesPanel key={"challenges-"+cloudProgress.student.id}/><LevelRewardsPanel key={"rewards-"+cloudProgress.student.id}/><DigitalCertificatesPanel key={"certificates-"+cloudProgress.student.id}/></>}
+ {section==="progress"&&<><LevelProgressPanel key={"levels-"+cloudProgress.student.id}/><PerformancePanel key={"performance-"+cloudProgress.student.id}/></>}
+ {section==="learning"&&<section className={card}><h2 className="text-xl font-black">Continue Robotics</h2><p className="mt-2 text-sm text-slate-600">Resume an unfinished activity or continue to the next unfinished lesson using your saved Wix records.</p>{(()=>{const target=resumeTarget(cloudProgress.courses.find(c=>c.course==="robot"),practicalProjects);return <><p className="mt-3 font-bold">{target?.projectId?label(target.projectId):"Explore Robotics levels"}{target?.mode?" · "+(target.mode==="learning"?"Learning":"Building"):""}</p><button type="button" disabled={selecting} onClick={()=>void choose(target?.href??"/practical/levels")} className="mt-3 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white disabled:opacity-50">{target?.kind==="resume"?"Resume activity":target?.kind==="next"?"Continue learning":"Explore Robotics"}</button></>;})()}<a href="/practical/levels" className="ml-4 text-sm font-bold text-sky-700">All Robotics levels</a>{selectionMessage&&<p role="status" className="mt-3 text-sm">{selectionMessage}</p>}</section>}
+ {section==="progress"&&cloudProgress.courses.filter(c=>c.course==="robot").map(c=><section key={c.course} className={card}><h2 className="text-xl font-black">Robotics</h2>{!c.available?<p className="mt-2 text-sm text-slate-600">Curriculum tracking is not connected yet.</p>:<>
  <p className="mt-3 text-3xl font-black">{c.completionPercent}%</p><progress className="mt-2 h-3 w-full accent-sky-500" value={c.completionPercent??0} max={100} aria-label="Course completion"/>
  <div className="mt-3 grid grid-cols-2 gap-3 text-sm"><p><BookOpen className="inline size-4"/> {c.completedLessonIds.length}/{c.totalLessons} lessons</p><p><Wrench className="inline size-4"/> {c.completedProjectIds.length}/{c.totalProjects} building activities</p><p><ClipboardCheck className="inline size-4"/> {c.quizResults.length} quiz attempts</p></div>
  {c.currentLessonId&&<p className="mt-4 text-sm">Last activity: <a className="font-bold text-sky-700 underline" href={"/projects/"+encodeURIComponent(c.currentLessonId)}>{label(c.currentLessonId)}</a></p>}
@@ -136,6 +166,8 @@ function M1Dashboard(){
  
  <StudentLearningHistory key={cloudProgress.student.id} course={c}/>
  </>}</section>)}
- </>}
+ {section==="payments"&&<section className={card}><h2 className="text-lg font-black">Membership payments</h2><p className="mt-2 text-sm text-slate-600">Review your membership history, or verify your registered email to access the existing sandbox renewal and payment controls. No real payments.</p><div className="mt-4 flex flex-wrap gap-3"><Link to="/student/dashboard" search={{section:"membership"}} className="rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">Membership history</Link><a href="/parent/sign-in" className="rounded-xl bg-sky-600 px-4 py-3 font-bold text-white">Verify email for payment help</a></div></section>}
+ {section==="settings"&&<section className={card}><h2 className="text-lg font-black">Your account</h2><p className="mt-2 text-sm text-slate-600">Signed in as {cloudProgress.student.name}. Sensitive account recovery requires verification of the registered email.</p><a href="/parent/sign-in" className="mt-4 inline-block rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">PIN recovery and account help</a><button type="button" disabled={signingOut} onClick={()=>void signOut()} className="mt-3 block rounded-xl border px-4 py-3 font-bold disabled:opacity-50">Sign out</button></section>}
+ </div></div>}
  </div></main>;
 }
