@@ -38,7 +38,7 @@ const dashboardSections=[
 ] as const;
 type DashboardSection=(typeof dashboardSections)[number]["id"];
 function normalizeDashboardSearch(search:Record<string,unknown>):{section?:DashboardSection}{
- const section=dashboardSections.find(item=>item.id===search.section)?.id;
+ const section=dashboardSections.find(item=>item.id===search["section"])?.id;
  return section&&section!=="overview"?{section}:{};
 }
 export const Route=createFileRoute("/student/dashboard")({validateSearch:normalizeDashboardSearch,component:()=>m1ProgressEnabled?<M1Dashboard/>:__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
@@ -140,7 +140,7 @@ function M1Dashboard(){
  {signOutMessage&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{signOutMessage} <a href="/auth/" className="font-bold underline">Return to login</a></p>}
  {cloudStatus==="loading"?<p role="status" className={card}>Loading your Wix progress…</p>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><h1 className="text-xl font-black">Student dashboard</h1><p role="alert" className="mt-3">{cloudStatus==="guest"?"Sign in to view your progress.":"Wix progress could not be confirmed. No local progress has been substituted."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a><button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button></section>:<div className="grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
  <nav aria-label="Account dashboard navigation" className="grid grid-cols-2 gap-1 self-start rounded-2xl border border-sky-100 bg-white p-2 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1">
- {dashboardSections.map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id==="overview"?undefined:id}} aria-current={section===id?"page":undefined} className={"flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 "+(section===id?"bg-sky-600 text-white":"text-slate-700 hover:bg-sky-50")}><Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></Link>)}
+ {dashboardSections.map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={id==="overview"?{}:{section:id}} aria-current={section===id?"page":undefined} className={"flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 "+(section===id?"bg-sky-600 text-white":"text-slate-700 hover:bg-sky-50")}><Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></Link>)}
  </nav>
  <div className="min-w-0 space-y-4" aria-label={currentSection.label}>
  <h1 className="text-xl font-black">{currentSection.label}</h1>
