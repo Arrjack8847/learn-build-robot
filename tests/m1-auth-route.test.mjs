@@ -58,7 +58,7 @@ test("R4 dashboard sections are URL-addressable and protected by existing cloud 
  assert.ok(dashboard.includes('search={id==="overview"?{}:{section:id}}'));
  assert.ok(dashboard.indexOf('cloudStatus!=="ready"||!cloudProgress')<dashboard.indexOf('aria-label="Account dashboard navigation"'));
  for(const panel of ["NotificationCentrePanel","StudentMembershipCard","BookingAvailabilityPanel","LearningSessionPanel","RecommendationsPanel","ExperiencePointsPanel","AchievementBadgesPanel","StudentRankingPanel","LearningStreakPanel","LearningChallengesPanel","LevelRewardsPanel","DigitalCertificatesPanel","LevelProgressPanel","PerformancePanel","StudentLearningHistory"])assert.ok(dashboard.includes("<"+panel),panel);
- assert.ok(dashboard.includes('href="/parent/sign-in"'));
+ assert.ok(dashboard.includes('purpose="recovery"'));
 });
 
 test("R4 Explore Levels uses canonical login href without required typed query parameters",()=>{
@@ -115,4 +115,27 @@ test("R7 protected learning routes return users to relevant account sections",()
  assert.ok(assessment.includes('href="/student/dashboard?section=progress"'));
  assert.ok(assessment.includes('href="/student/dashboard?section=rewards"'));
  assert.ok(quiz.includes('href="/student/dashboard?section=progress"'));
+});
+
+test("R8 recovery route accepts only explicit enabled search flag",()=>{
+ for(const recover of [1,"1"])assert.equal(normalizeAuthSearch({recover}).recover,"1");
+ for(const recover of [undefined,0,"0",true,false,"true","",2,"2",["1"],null,{}])assert.equal(normalizeAuthSearch({recover}).recover,undefined);
+});
+test("R8 recovery is accessible before login and from account settings without registration",()=>{
+ const auth=readFileSync(new URL("../src/routes/auth.index.tsx",import.meta.url),"utf8");
+ const login=readFileSync(new URL("../src/components/student-nickname-login.tsx",import.meta.url),"utf8");
+ const dashboard=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8");
+ const controls=readFileSync(new URL("../src/components/account-payment-controls.tsx",import.meta.url),"utf8");
+ const recovery=readFileSync(new URL("../src/components/parent-pin-recovery-panel.tsx",import.meta.url),"utf8");
+ assert.ok(auth.includes('if(m1ProgressEnabled&&search.recover==="1")return <RecoveryEntry/>'));
+ assert.ok(auth.includes('<AccountPaymentControls purpose="recovery"/>'));
+ assert.ok(login.includes('href="/auth/?recover=1"'));
+ assert.ok(dashboard.includes('purpose="recovery"'));
+ assert.ok(controls.includes('recovery?<ParentPinRecoveryPanel session={session}/>'));
+ assert.ok(controls.includes("session.verify(email,code)"));
+ assert.ok(controls.includes("session.consent(true,notice)"));
+ assert.ok(recovery.includes('data.status!=="approved"'));
+ assert.ok(recovery.includes('session.pinRecovery({requestId:data.requestId,pin,confirmPin:confirm})'));
+ assert.ok(recovery.includes('r.status==="PIN_RESET"'));
+ assert.ok(recovery.includes('await studentAuth("nickname-logout");window.location.replace("/auth/")'));
 });
