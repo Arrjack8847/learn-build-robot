@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {createParentConsentSession,sendParentOtp,submitParentEmail} from "@/lib/parent-onboarding.mjs";
 import {ParentMembershipRenewal} from "@/components/parent-membership-renewal";
 import {ParentDepositPanel} from "@/components/parent-deposit-panel";
@@ -9,6 +9,9 @@ export function AccountPaymentControls({purpose="payments"}:{purpose?:"payments"
  const booking=purpose==="booking";
  const noun=booking?"booking":"payment";
  const [session]=useState(()=>createParentConsentSession());
+ const openAvailability=useCallback(()=>session.availability,[session]);
+ const openUpcoming=useCallback(()=>session.upcoming,[session]);
+ const openHistory=useCallback(()=>session.bookingHistory,[session]);
  const [email,setEmail]=useState(""),[code,setCode]=useState(""),[notice,setNotice]=useState("");
  const [stage,setStage]=useState<"email"|"code"|"consent"|"confirm"|"ready">("email");
  const [nickname,setNickname]=useState(""),[accepted,setAccepted]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -48,7 +51,7 @@ export function AccountPaymentControls({purpose="payments"}:{purpose?:"payments"
   {stage==="code"&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run("verify");}}><label className="block text-sm font-bold">Six-digit email code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))} disabled={busy} className={field}/></label><button disabled={busy||code.length!==6} className={button}>Verify email</button><button type="button" disabled={busy||remaining>0} onClick={()=>void run("send")} className="block text-sm font-bold text-sky-700">{remaining>0?"Resend in "+remaining+"s":"Resend code"}</button></form>}
   {stage==="consent"&&<div className="space-y-3"><p className="text-sm">Private development notice {notice}: fictional records only, stored in Wix for testing. Do not enter real children's details.</p><label className="flex gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>I accept the development test notice.</label><button type="button" disabled={busy||!accepted} onClick={()=>void run("consent")} className={button}>Continue</button></div>}
   {stage==="confirm"&&<div className="space-y-3">{nickname?<><p className="text-sm">Verified {noun} account: <strong>{nickname}</strong>. Only continue if this is the account you want to manage.</p><button type="button" disabled={busy} onClick={()=>setStage("ready")} className={button}>Manage {booking?"bookings":"payments"} for {nickname}</button></>:<button type="button" disabled={busy} onClick={()=>void run("identity")} className={button}>Check verified account</button>}</div>}
-  {stage==="ready"&&<><p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Email-verified {noun} account: {nickname}</p>{booking?<BookingAvailabilityPanel openReader={()=>session.availability} book={session.book} openUpcomingReader={()=>session.upcoming} cancelBooking={session.cancelBooking} rescheduleBooking={session.rescheduleBooking} waitlist={session.waitlist} openBookingHistory={()=>session.bookingHistory}/>:<><ParentMembershipRenewal session={session} enrolled={true} showBooking={false}/><ParentDepositPanel session={session}/></>}</>}
+  {stage==="ready"&&<><p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Email-verified {noun} account: {nickname}</p>{booking?<BookingAvailabilityPanel openReader={openAvailability} book={session.book} openUpcomingReader={openUpcoming} cancelBooking={session.cancelBooking} rescheduleBooking={session.rescheduleBooking} waitlist={session.waitlist} openBookingHistory={openHistory}/>:<><ParentMembershipRenewal session={session} enrolled={true} showBooking={false}/><ParentDepositPanel session={session}/></>}</>}
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {stage!=="email"&&<button type="button" disabled={busy} onClick={()=>void run("logout")} className="text-sm font-bold text-sky-700">End {noun} session / change email</button>}
  </section>;
