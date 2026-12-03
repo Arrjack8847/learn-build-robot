@@ -77,7 +77,19 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="STUDENT_ENROLLED"||Object.keys(r).length!==3||!r.student||Object.keys(r.student).length!==2||r.student.id!==expectedId||typeof r.student.nickname!=="string"||r.student.nickname.toLowerCase()!==nickname.trim().toLowerCase())return fail("AUTH_UNAVAILABLE");
   return {ok:true,status:r.status,student:{id:r.student.id,nickname:r.student.nickname}};
  }
- return {verify,consent,logout,checkout,studentDetails,enroll};
+ async function renewal(action="status",expectedExpiresAt){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(!["status","create","verify"].includes(action)||action==="create"&&(!Number.isSafeInteger(expectedExpiresAt)||expectedExpiresAt<=0))return fail("INVALID_INPUT");
+  const started=generation,bearer=token;
+  const r=await call(action==="create"?{action:"parent-renewal-create",accepted:true,expectedExpiresAt}:{action:"parent-renewal-"+action},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.amountMinor!==36000||r.currency!=="MYR"||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=0)return fail("AUTH_UNAVAILABLE");
+  if(r.status==="RENEWAL_PENDING"&&Object.keys(r).length===6&&allowedSandboxCheckoutUrl(r.checkoutUrl))return {ok:true,status:r.status,expiresAt:r.expiresAt,checkoutUrl:r.checkoutUrl};
+  if(["RENEWAL_AVAILABLE","RENEWAL_VERIFIED"].includes(r.status)&&Object.keys(r).length===5)return {ok:true,status:r.status,expiresAt:r.expiresAt};
+  return fail("AUTH_UNAVAILABLE");
+ }
+ return {verify,consent,logout,checkout,studentDetails,enroll,renewal};
 }
 
 export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
