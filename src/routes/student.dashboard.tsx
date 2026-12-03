@@ -13,6 +13,9 @@ import {LearningSessionPanel} from "@/components/learning-session-panel";
 import {BookingAvailabilityPanel} from "@/components/booking-availability-panel";
 import {openBookingHistoryReader,openUpcomingBookingsReader,openBookingAvailabilityReader} from "@/lib/m1-progress";
 import {StudentMembershipCard} from "@/components/student-membership-card";
+import {AccountPaymentControls} from "@/components/account-payment-controls";
+import {MembershipHistoryPanel} from "@/components/membership-history-panel";
+import {openMembershipHistoryReader} from "@/lib/m1-progress";
 import {StudentLearningHistory} from "@/components/student-learning-history";
 import {m1ProgressEnabled,openCourseSelector} from "@/lib/m1-progress";
 import {useProgress} from "@/context/ProgressContext";
@@ -149,7 +152,7 @@ function M1Dashboard(){
  <section className={card}><h2 className="text-lg font-black">Quick actions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{dashboardSections.filter(item=>["booking","learning","membership","notifications"].includes(item.id)).map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id}} className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 p-3 font-bold text-sky-700 hover:bg-sky-50"><Icon className="size-5"/>{label}</Link>)}</div></section>
  </>}
  {section==="notifications"&&<NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/>}
- {section==="membership"&&<StudentMembershipCard key={cloudProgress.student.id}/>}
+ {section==="membership"&&<><StudentMembershipCard key={cloudProgress.student.id}/><Link to="/student/dashboard" search={{section:"payments"}} className="block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Manage payments and renewal</Link></>}
  {section==="booking"&&<>
  <BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader}/>
  <a href="/student/check-in" className="block rounded-xl border border-sky-200 bg-white p-4 font-bold text-sky-800">Lab check-in — enter staff code</a>
@@ -166,7 +169,7 @@ function M1Dashboard(){
  
  <StudentLearningHistory key={cloudProgress.student.id} course={c}/>
  </>}</section>)}
- {section==="payments"&&<section className={card}><h2 className="text-lg font-black">Membership payments</h2><p className="mt-2 text-sm text-slate-600">Review your membership history, or verify your registered email to access the existing sandbox renewal and payment controls. No real payments.</p><div className="mt-4 flex flex-wrap gap-3"><Link to="/student/dashboard" search={{section:"membership"}} className="rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">Membership history</Link><a href="/parent/sign-in" className="rounded-xl bg-sky-600 px-4 py-3 font-bold text-white">Verify email for payment help</a></div></section>}
+ {section==="payments"&&<><section className={card}><h2 className="text-lg font-black">Membership payments</h2><MembershipHistoryPanel key={cloudProgress.student.id} openReader={openMembershipHistoryReader}/></section><AccountPaymentControls key={cloudProgress.student.id}/></>}
  {section==="settings"&&<section className={card}><h2 className="text-lg font-black">Your account</h2><p className="mt-2 text-sm text-slate-600">Signed in as {cloudProgress.student.name}. Sensitive account recovery requires verification of the registered email.</p><a href="/parent/sign-in" className="mt-4 inline-block rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">PIN recovery and account help</a><button type="button" disabled={signingOut} onClick={()=>void signOut()} className="mt-3 block rounded-xl border px-4 py-3 font-bold disabled:opacity-50">Sign out</button></section>}
  </div></div>}
  </div></main>;
