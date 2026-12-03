@@ -2,6 +2,12 @@ name: V2 localhost review compile
 on:
   push:
     branches: [integration/v2-p23-localhost-review-20261203]
+    paths:
+      - 'scripts/v2/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/v2-localhost-review.yml'
 permissions:
   contents: read
 jobs:
@@ -17,6 +23,8 @@ jobs:
         with:
           node-version: '22'
       - run: node --test scripts/v2/local-cloud-transport.test.mjs
+      - name: Verify actual localhost browser cookie behavior
+        run: node --test scripts/v2/localhost-cookie-browser.test.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: |
           npx --no-install vite build --config scripts/v2/cloud-review-vite.config.mjs --mode v2-cloud-review
