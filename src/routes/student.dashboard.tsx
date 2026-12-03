@@ -1,3 +1,5 @@
+import {m1ProgressEnabled} from "@/lib/m1-progress";
+import {useProgress} from "@/context/ProgressContext";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect,useState } from "react";
 import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw } from "lucide-react";
@@ -5,7 +7,7 @@ import { getProject } from "@/data/practical";
 import { loadStudentDashboard,loadLevelReadiness,LmsError,type StudentDashboard,type LevelReadiness } from "@/lib/wix-lms";
 import {J12345Profile} from "../components/j5/J12345Profile";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-export const Route=createFileRoute("/student/dashboard")({component:()=>__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
+export const Route=createFileRoute("/student/dashboard")({component:()=>m1ProgressEnabled?<M1Dashboard/>:__J12345_STUDENT_PREVIEW__?<J12345Profile/>:<Dashboard/>});
 const names=["Little Inventors","Creative Builders","Problem Solvers","Tech Explorers","Innovators","Future Makers"];
 const active=(status:string)=>["Unlocked","In progress","Completed"].includes(status);
 const card="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm";
@@ -88,4 +90,24 @@ function Dashboard(){
       </>}
     </div>
   </main>;
+}
+
+function M1Dashboard(){
+ const {cloudProgress,cloudStatus,refreshCloud}=useProgress();
+ return <main className="min-h-[100dvh] bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8"><div className="mx-auto max-w-5xl space-y-5">
+ <header className="flex items-center justify-between gap-3"><a href="/"><img src="/home/be-stem-ready-logo.svg" className="h-10 w-auto" alt="BE STEM READY"/></a><a href="/auth/" className="rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-bold">Account</a></header>
+ {cloudStatus==="loading"?<p role="status" className={card}>Loading your Wix progress…</p>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><h1 className="text-xl font-black">Student dashboard</h1><p role="alert" className="mt-3">{cloudStatus==="guest"?"Sign in to view your progress.":"Wix progress could not be confirmed. No local progress has been substituted."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a><button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button></section>:<>
+ <section className={card}><div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h1><button type="button" onClick={refreshCloud} className="flex items-center gap-2 text-sm font-bold"><RefreshCw className="size-4"/>Refresh</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p></section>
+ {cloudProgress.courses.map(c=><section key={c.course} className={card}><h2 className="text-xl font-black">{c.course==="robot"?"Robotics":"Drone"}</h2>{!c.available?<p className="mt-2 text-sm text-slate-600">Curriculum tracking is not connected yet.</p>:<>
+ <p className="mt-3 text-3xl font-black">{c.completionPercent}%</p><progress className="mt-2 h-3 w-full accent-sky-500" value={c.completionPercent??0} max={100} aria-label="Course completion"/>
+ <div className="mt-3 grid grid-cols-2 gap-3 text-sm"><p><BookOpen className="inline size-4"/> {c.completedLessonIds.length}/{c.totalLessons} lessons</p><p><Wrench className="inline size-4"/> {c.completedProjectIds.length}/{c.totalProjects} building activities</p><p><ClipboardCheck className="inline size-4"/> {c.quizResults.length} quiz attempts</p></div>
+ {c.currentLessonId&&<p className="mt-4 text-sm">Last activity: <a className="font-bold text-sky-700 underline" href={"/projects/"+encodeURIComponent(c.currentLessonId)}>{label(c.currentLessonId)}</a></p>}
+ {c.lastActivityAt&&<p className="mt-1 text-xs text-slate-500">Last saved: {new Date(c.lastActivityAt).toLocaleString()}</p>}
+ <a className="mt-4 inline-block rounded-xl bg-sky-600 px-4 py-3 text-sm font-bold text-white" href="/practical/levels">Continue learning</a>
+ <details className="mt-4"><summary className="font-bold">Completed lessons</summary><ul className="mt-2 space-y-1 text-sm">{c.completedLessonIds.map(id=><li key={id}>{label(id)}</li>)}</ul></details>
+ <details className="mt-4"><summary className="font-bold">Completed building activities (learner-reported)</summary><ul className="mt-2 space-y-1 text-sm">{c.completedProjectIds.map(id=><li key={id}>{label(id)}</li>)}</ul></details>
+ <h3 className="mt-5 font-bold">Recent reported quiz results</h3>{!c.quizResults.length?<p className="mt-2 text-sm">No attempts saved.</p>:<ul className="mt-2 divide-y divide-sky-100">{[...c.quizResults].sort((a,b)=>b.submittedAt-a.submittedAt).slice(0,20).map(q=><li key={q.attemptId} className="flex justify-between gap-3 py-2 text-sm"><span>{label(q.projectId)}</span><span>{q.score}/5 · {q.status==="reported-pass"?"Reported pass":"Reported retry"}</span></li>)}</ul>}
+ <p className="mt-3 text-xs text-slate-500">Quiz and physical completion are not independently certified.</p></>}</section>)}
+ </>}
+ </div></main>;
 }

@@ -1,3 +1,4 @@
+import {useProgress} from "@/context/ProgressContext";
 import {m1ProgressEnabled} from "@/lib/m1-progress";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Clock3, Trophy } from "lucide-react";
@@ -39,6 +40,8 @@ export function QuizPassedBadge({ projectId }: { projectId: string }) {
 /** Project detail: show the student's saved best and unfinished attempt, if any. */
 export function QuizProjectProgress({ projectId }: { projectId: string }) {
   const saved = useQuizSavedStatus(projectId);
+  const {cloudProgress}=useProgress();
+  if(m1ProgressEnabled){const results=cloudProgress?.courses.find(c=>c.course==="robot")?.quizResults.filter(q=>q.projectId===projectId)??[];if(!results.length)return null;return <p className="mt-3 text-sm font-semibold">Best reported score: {Math.max(...results.map(q=>q.score))}/5 · Pending server grading</p>;}
   if (!getQuizBank(projectId) || !saved) return null;
   const answered = saved.draft ? saved.draft.questionIds.filter(id => Object.prototype.hasOwnProperty.call(saved.draft?.answers, id)).length : 0;
   return (

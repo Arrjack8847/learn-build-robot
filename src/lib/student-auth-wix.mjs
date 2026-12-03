@@ -1,7 +1,7 @@
 // M1.1: direct Wix transport, not a same-origin business proxy.
-export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=9e800b692dcd512ecc3f69a09d10c3dde48d8f8f&branchId=main";
+export const STUDENT_AUTH_URL="https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?siteRevision=c8449a08c8eb6520734979b763f404d84f005d0d&branchId=main";
 const key="bsr.m1.student-session.v1";
-const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save"]);
+const actions=new Set(["request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const invalid=()=>({ok:false,status:"AUTH_UNAVAILABLE"});
 function endpoint(raw){
@@ -24,7 +24,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
   if(!actions.has(action))return invalid();
   try{
    const previous=load(storage);
-   if(action==="progress-save"&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if((action==="progress-save"||action==="progress-read")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const result=await request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(previous.student?{Authorization:"Bearer "+previous.student}:{}),...(previous.proof?{"X-BSR-Student-Proof":previous.proof}:{})},body:JSON.stringify({...body,action})});
    const data=await result.json();
    if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
@@ -40,6 +40,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="logout"){
     if(data.status!=="SIGNED_OUT")return invalid();
     save(empty());
+   }else if(action==="progress-read"){
+    if(data.status!=="PROGRESS_LOADED"||!validProgressSnapshot(data))return invalid();
+    return {ok:true,status:data.status,student:data.student,courses:data.courses};
    }else if(action==="progress-save"){
     if(data.status!=="PROGRESS_SAVED")return invalid();
    }else if(action==="status"){
@@ -59,4 +62,21 @@ export function captureProgressWriter(options){
   const auth=createDirectStudentAuth(options);
   return event=>auth("progress-save",{course:"robot",event},session.student);
  }catch{return null;}
+}
+
+const ids=v=>Array.isArray(v)&&v.every(x=>typeof x==="string"&&x.length>0&&x.length<=128)&&new Set(v).size===v.length;
+const count=v=>Number.isSafeInteger(v)&&v>=0;
+const activityTime=v=>v===null||(Number.isSafeInteger(v)&&v>0);
+const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+function validProgressSnapshot(data){
+ if(typeof data.student?.id!=="string"||!/^qa-j2-[a-f0-9]{64}$/.test(data.student.id)||typeof data.student.name!=="string"||!Array.isArray(data.courses)||data.courses.length!==2||new Set(data.courses.map(c=>c?.course)).size!==2)return false;
+ return data.courses.every(c=>{
+  if(!c||!["robot","drone"].includes(c.course)||c.available!==(c.course==="robot")||!count(c.totalLessons)||!count(c.totalProjects)||!ids(c.completedLessonIds)||!ids(c.completedProjectIds)||c.completedLessonIds.length>c.totalLessons||c.completedProjectIds.length>c.totalProjects||typeof c.currentLessonId!=="string"||c.currentLessonId.length>128||!activityTime(c.lastActivityAt)||!Array.isArray(c.quizResults)||c.quizResults.length>1000)return false;
+  if(!c.available)return c.totalLessons===0&&c.totalProjects===0&&c.quizResults.length===0&&c.currentLessonId===""&&c.completionPercent===null;
+  const n=c.totalLessons+c.totalProjects;
+  return n>0&&c.completionPercent===Math.round(100*(c.completedLessonIds.length+c.completedProjectIds.length)/n)&&new Set(c.quizResults.map(q=>q?.attemptId)).size===c.quizResults.length&&c.quizResults.every(q=>q&&uuid(q.attemptId)&&typeof q.projectId==="string"&&q.projectId.length>0&&q.projectId.length<=128&&Number.isInteger(q.score)&&q.score>=0&&q.score<=5&&q.total===5&&q.scorePercent===q.score*20&&q.status===(q.score>=4?"reported-pass":"reported-retry")&&q.verification==="client-reported"&&Number.isSafeInteger(q.submittedAt)&&q.submittedAt>0);
+ });
+}
+export function captureProgressReader(options){
+ try{const s=load(options.storage);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("progress-read",{},s.student);}catch{return null;}
 }

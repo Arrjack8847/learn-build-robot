@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import {m1ProgressEnabled} from "@/lib/m1-progress";
+import {m1ProgressEnabled,openProgressReader,type ProgressSnapshot} from "@/lib/m1-progress";
 import { DEMO_STUDENT_NAME } from "@/config/app";
 import { allLessons, theoryModules } from "@/data/theory";
 import { practicalProjects } from "@/data/practical";
@@ -26,6 +26,9 @@ const emptyProgress: StudentProgress = {
 };
 
 interface ProgressContextValue {
+  cloudProgress: ProgressSnapshot|null;
+  cloudStatus:"loading"|"guest"|"ready"|"error";
+  refreshCloud:()=>void;
   progress: StudentProgress;
   hydrated: boolean;
   setStudentName: (name: string) => void;
@@ -169,6 +172,21 @@ function readStored(): StudentProgress {
 export function ProgressProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<StudentProgress>(emptyProgress);
   const [hydrated, setHydrated] = useState(false);
+  const [cloudProgress,setCloudProgress]=useState<ProgressSnapshot|null>(null);
+  const [cloudStatus,setCloudStatus]=useState<"loading"|"guest"|"ready"|"error">("loading");
+  const generation=useRef(0);
+  const refreshCloud=useCallback(()=>{
+    if(!m1ProgressEnabled)return;
+    const requestId=++generation.current;const read=openProgressReader();
+    if(!read){setCloudProgress(null);setCloudStatus("guest");setProgress(emptyProgress);return;}
+    setCloudProgress(null);setCloudStatus("loading");setProgress(emptyProgress);
+    void read().then(r=>{
+      if(generation.current!==requestId)return;
+      if(!r.ok||!r.student||!r.courses){setCloudStatus(r.status==="STUDENT_AUTH_REQUIRED"?"guest":"error");return;}
+      setCloudProgress({student:r.student,courses:r.courses});setCloudStatus("ready");
+      setProgress({...emptyProgress,studentName:r.student.name});
+    }).catch(()=>{if(generation.current===requestId)setCloudStatus("error");});
+  },[]);
 
   useEffect(() => {
     // Legacy shared-browser data is never loaded into a private student session.
@@ -187,10 +205,13 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   useEffect(()=>{
     if(!m1ProgressEnabled)return;
-    const reset=()=>setProgress(emptyProgress);
-    window.addEventListener("bsr-m1-session-changed",reset);
-    return()=>window.removeEventListener("bsr-m1-session-changed",reset);
-  },[]);
+    refreshCloud();
+    window.addEventListener("bsr-m1-session-changed",refreshCloud);
+    window.addEventListener("bsr-m1-progress-saved",refreshCloud);
+    window.addEventListener("focus",refreshCloud);
+    const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshCloud();};window.addEventListener("pageshow",resume);
+    return()=>{generation.current++;window.removeEventListener("bsr-m1-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("pageshow",resume);};
+  },[refreshCloud]);
 
   // Private pages may retain temporary component state, but this legacy store
   // may not be used to grant or present student completion.
@@ -242,9 +263,11 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
         )
       : null;
 
+    const robot=cloudProgress?.courses.find(c=>c.course==="robot");
     return {
       progress,
       hydrated,
+      cloudProgress,cloudStatus,refreshCloud,
       setStudentName: (name) =>
         !PRIVATE_J5 && setProgress((prev) => ({ ...prev, studentName: name.trim().slice(0, 32) })),
       isLessonCompleted: (id) => progress.completedLessonIds.includes(id),
@@ -270,18 +293,18 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
         })),
       resetProgress: () => setProgress(emptyProgress),
       stats: {
-        totalLessons,
-        completedLessons,
-        theoryPercent,
-        totalProjects,
-        completedProjects,
-        practicalPercent,
-        overallPercent: totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0,
-        averageQuizScore,
+        totalLessons: m1ProgressEnabled?(robot?.totalLessons??0):totalLessons,
+        completedLessons:m1ProgressEnabled?(robot?.completedLessonIds.length??0):completedLessons,
+        theoryPercent:m1ProgressEnabled?(robot?.totalLessons?Math.round(100*robot.completedLessonIds.length/robot.totalLessons):0):theoryPercent,
+        totalProjects:m1ProgressEnabled?(robot?.totalProjects??0):totalProjects,
+        completedProjects:m1ProgressEnabled?(robot?.completedProjectIds.length??0):completedProjects,
+        practicalPercent:m1ProgressEnabled?(robot?.totalProjects?Math.round(100*robot.completedProjectIds.length/robot.totalProjects):0):practicalPercent,
+        overallPercent: m1ProgressEnabled?(robot?.completionPercent??0):totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0,
+        averageQuizScore:m1ProgressEnabled?(robot?.quizResults.length?Math.round(robot.quizResults.reduce((n,q)=>n+q.scorePercent,0)/robot.quizResults.length):null):averageQuizScore,
         averagePracticalGrade,
       },
     };
-  }, [progress, hydrated, toggleInList]);
+  }, [progress, hydrated, toggleInList,cloudProgress,cloudStatus,refreshCloud]);
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }
@@ -310,17 +333,18 @@ export function useModuleProgress() {
 }
 
 export function useProjectProgress() {
-  const { progress } = useProgress();
+  const { progress,cloudProgress } = useProgress();
   return useCallback(
     (projectId: string) => {
       const project = practicalProjects.find((p) => p.id === projectId);
       if (!project) return { completed: 0, total: 0, percent: 0, status: "Not Started" as const };
+      if(m1ProgressEnabled){const done=cloudProgress?.courses.find(c=>c.course==="robot")?.completedProjectIds.includes(projectId)??false;return {completed:done?project.steps.length:0,total:project.steps.length,percent:done?100:0,status:done?"Completed" as const:"Not Started" as const};}
       const completed = project.steps.filter((s) => progress.completedStepIds.includes(s.id)).length;
       const total = project.steps.length;
       const percent = total ? Math.round((completed / total) * 100) : 0;
       const status = completed === 0 ? "Not Started" : completed === total ? "Completed" : "In Progress";
       return { completed, total, percent, status } as const;
     },
-    [progress.completedStepIds],
+    [progress.completedStepIds,cloudProgress],
   );
 }
