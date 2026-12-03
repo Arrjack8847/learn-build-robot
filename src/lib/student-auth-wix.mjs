@@ -1,3 +1,4 @@
+import {validOperatingWeek} from "./centre-hours.mjs";
 import {validNotificationCentre} from "./notification-centre.mjs";
 import {validAcademicNotices} from "./academic-notices.mjs";
 import {validCertificates} from "./digital-certificates.mjs";
@@ -258,12 +259,12 @@ export function captureNicknameMembershipHistory(options){
 }
 
 export function validBookingAvailability(v){
- if(!v||Object.keys(v).length!==7||v.timeZone!=="Asia/Kuala_Lumpur"||v.activity!=="robotics"||v.capacity!==5||v.advanceDays!==7||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!["active","expired","not_enrolled"].includes(v.membershipStatus)||!Array.isArray(v.days)||v.days.length!==8)return false;
+ if(!v||!(Object.keys(v).length===7&&!Object.hasOwn(v,"operatingWeek")||Object.keys(v).length===8&&validOperatingWeek(v.operatingWeek))||v.timeZone!=="Asia/Kuala_Lumpur"||v.activity!=="robotics"||v.capacity!==5||v.advanceDays!==7||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!["active","expired","not_enrolled"].includes(v.membershipStatus)||!Array.isArray(v.days)||v.days.length!==8)return false;
  const hours=[10,11,13,14,15,16,17,19,20,21],today=new Date(v.serverNow+28800000).toISOString().slice(0,10),first=Date.parse(today+"T00:00:00+08:00");
  return v.days.every((d,i)=>{
   const start=first+i*86400000,day=new Date(start+28800000).toISOString().slice(0,10);
   if(!d||Object.keys(d).length!==2||d.day!==day||!Array.isArray(d.slots))return false;
-  const expected=hours.filter(h=>start+h*3600000>v.serverNow);
+  const expected=(v.operatingWeek?.[(new Date(start+28800000).getUTCDay()+6)%7]??hours).filter(h=>start+h*3600000>v.serverNow);
   return d.slots.length===expected.length&&d.slots.every((s,j)=>s&&Object.keys(s).length===5&&s.hour===expected[j]&&s.startAt===start+s.hour*3600000&&s.endAt===s.startAt+3600000&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=5&&typeof s.withinMembership==="boolean"&&(v.membershipStatus==="active"||!s.withinMembership));
  });
 }
