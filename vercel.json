@@ -10,5 +10,6 @@
       "integration/j12345-n12345-20261127": false,
       "integration/main-combined-20261130": false
     }
-  }
+  },
+  "buildCommand": "node scripts/v2/build-phase2-preview.mjs"
 }
