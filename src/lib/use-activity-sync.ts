@@ -1,6 +1,7 @@
 import { useEffect,useRef,useState } from "react";
 import {m1ProgressEnabled,openProgressWriter} from "./m1-progress";
 import {j5Session} from "./j5-session";
+const membershipMessage=(status:string)=>status==="MEMBERSHIP_EXPIRED"?"Membership expired. Ask your parent to renew.":status==="MEMBERSHIP_REQUIRED"?"An active membership is required.":status==="MEMBERSHIP_UNAVAILABLE"?"Membership could not be verified. Please retry.":null;
 const privateJ5=import.meta.env["VITE_J5_PRIVATE_UI"]==="true";
 import { activitySyncEnabled,recordActivity,LmsError,type ActivityMode } from "./wix-lms";
 
@@ -15,7 +16,7 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
   useEffect(()=>{
     if(!m1ProgressEnabled||!ready)return;
     const save=writer.current;if(!save){setError("Sign in to save your progress.");return;}
-    let current=true;void save({kind:"visit",projectId,mode}).then(r=>{if(current&&writer.current===save)setError(r.ok?"":"Progress could not be saved. Retry after signing in.");});
+    let current=true;void save({kind:"visit",projectId,mode}).then(r=>{if(current&&writer.current===save)setError(r.ok?"":membershipMessage(r.status)??"Progress could not be saved. Retry after signing in.");});
     return()=>{current=false;};
   },[projectId,mode,ready]);
   function message(cause:unknown){
@@ -43,7 +44,7 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
       const save=writer.current;if(!save){setError("Sign in to save your progress.");return false;}
       if(running.current)return false;
       running.current=true;setBusy(true);setError("");
-      try{const r=await save({kind:"finish",projectId,mode});if(!r.ok||writer.current!==save)throw Error();return true;}
+      try{const r=await save({kind:"finish",projectId,mode});if(!r.ok){setError(membershipMessage(r.status)??"Progress not confirmed. Retry Finish after signing in.");return false;}if(writer.current!==save)throw Error();return true;}
       catch{setError("Progress not confirmed. Retry Finish after signing in.");return false;}
       finally{running.current=false;setBusy(false);}
     }
