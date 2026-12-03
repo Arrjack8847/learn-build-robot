@@ -47,7 +47,7 @@ export type UpcomingBookings={serverNow:number;maxUpcoming:7;usedUpcoming:number
 export function validUpcomingBookings(value:unknown):value is UpcomingBookings;
 export function captureNicknameUpcomingBookings(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export type BookingHistory={confirmations?:{id:string;bookingId:string;kind:"booking-confirmed"|"booking-rescheduled"|"waitlist-accepted";at:number;startAt:number;endAt:number}[];serverNow:number;total:number;items:{bookingId:string;day:string;startAt:number;endAt:number;bookingStatus:"booked"|"cancelled"|"attended"|"checked-out"|"held-unpaid"|"no-show"|"excused";updatedAt:number}[];notices:{id:string;kind:"booking-confirmed"|"booking-cancelled"|"booking-rescheduled"|"waitlist-accepted"|"waitlist-offer"|"reminder";at:number;startAt:number;endAt:number;expiresAt:number|null}[]};
+export type BookingHistory={reminders?:{id:string;bookingId:string;startAt:number;endAt:number;eligibleAt:number}[];confirmations?:{id:string;bookingId:string;kind:"booking-confirmed"|"booking-rescheduled"|"waitlist-accepted";at:number;startAt:number;endAt:number}[];serverNow:number;total:number;items:{bookingId:string;day:string;startAt:number;endAt:number;bookingStatus:"booked"|"cancelled"|"attended"|"checked-out"|"held-unpaid"|"no-show"|"excused";updatedAt:number}[];notices:{id:string;kind:"booking-confirmed"|"booking-cancelled"|"booking-rescheduled"|"waitlist-accepted"|"waitlist-offer"|"reminder";at:number;startAt:number;endAt:number;expiresAt:number|null}[]};
 export function validBookingHistory(value:unknown):value is BookingHistory;
 export function captureNicknameBookingHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 

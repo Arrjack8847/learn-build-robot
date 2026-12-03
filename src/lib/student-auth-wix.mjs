@@ -275,7 +275,7 @@ export function captureNicknameUpcomingBookings(options){
 
 export function validBookingHistory(v){
  const epoch=n=>Number.isSafeInteger(n)&&n>0&&n<8640000000000000-86400000;
- if(!v||!(Object.keys(v).length===4||Object.keys(v).length===5&&Object.hasOwn(v,"confirmations"))||!epoch(v.serverNow)||!Number.isInteger(v.total)||v.total<0||v.total>1000||!Array.isArray(v.items)||v.items.length!==Math.min(v.total,100)||!Array.isArray(v.notices)||v.notices.length>50)return false;
+ if(!v||!(Object.keys(v).length===4+Number(Object.hasOwn(v,"confirmations"))+Number(Object.hasOwn(v,"reminders"))&&["serverNow","total","items","notices"].every(k=>Object.hasOwn(v,k)))||!epoch(v.serverNow)||!Number.isInteger(v.total)||v.total<0||v.total>1000||!Array.isArray(v.items)||v.items.length!==Math.min(v.total,100)||!Array.isArray(v.notices)||v.notices.length>50)return false;
  const slot=(s,e)=>{if(!epoch(s)||e!==s+3600000)return false;const t=new Date(s+28800000);return t.getUTCMinutes()===0&&t.getUTCSeconds()===0&&t.getUTCMilliseconds()===0&&[10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours());};
  const ids=new Set();let last=Infinity;
  for(const b of v.items){
@@ -288,12 +288,22 @@ export function validBookingHistory(v){
   if(n.kind==="reminder"&&n.startAt<=v.serverNow)return false;
   notices.add(n.id);last=n.at;
  }
+ const matchesCurrentBooking=(n,at)=>{if(typeof n.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(n.bookingId))return false;const b=v.items.find(b=>b.bookingId===n.bookingId);return b?b.bookingStatus==="booked"&&b.startAt===n.startAt&&b.endAt===n.endAt&&(at===null||b.updatedAt>=at):v.total>100&&n.startAt<=v.items.at(-1).startAt;};
  if(Object.hasOwn(v,"confirmations")){
   if(!Array.isArray(v.confirmations)||v.confirmations.length>100)return false;
   const seen=new Set(),bookingIds=new Set();let prev=0;
   for(const n of v.confirmations){
-   if(!n||Object.keys(n).length!==6||!["id","bookingId","kind","at","startAt","endAt"].every(k=>Object.hasOwn(n,k))||typeof n.id!=="string"||!/^[a-f0-9]{64}$/.test(n.id)||seen.has(n.id)||bookingIds.has(n.bookingId)||!["booking-confirmed","booking-rescheduled","waitlist-accepted"].includes(n.kind)||!epoch(n.at)||n.at>v.serverNow||!slot(n.startAt,n.endAt)||n.startAt<=v.serverNow||n.startAt<prev||!v.items.some(b=>b.bookingId===n.bookingId&&b.bookingStatus==="booked"&&b.startAt===n.startAt&&b.endAt===n.endAt&&b.updatedAt>=n.at))return false;
+   if(!n||Object.keys(n).length!==6||!["id","bookingId","kind","at","startAt","endAt"].every(k=>Object.hasOwn(n,k))||typeof n.id!=="string"||!/^[a-f0-9]{64}$/.test(n.id)||seen.has(n.id)||bookingIds.has(n.bookingId)||!["booking-confirmed","booking-rescheduled","waitlist-accepted"].includes(n.kind)||!epoch(n.at)||n.at>v.serverNow||!slot(n.startAt,n.endAt)||n.startAt<=v.serverNow||n.startAt<prev||!matchesCurrentBooking(n,n.at))return false;
    seen.add(n.id);bookingIds.add(n.bookingId);prev=n.startAt;
+  }
+ }
+ if(Object.hasOwn(v,"reminders")){
+  if(!Array.isArray(v.reminders)||v.reminders.length>7)return false;
+  const seen=new Set(),bookings=new Set();let prev=0;
+  for(const n of v.reminders){
+   if(!n||Object.keys(n).length!==5||!["id","bookingId","startAt","endAt","eligibleAt"].every(k=>Object.hasOwn(n,k))||typeof n.id!=="string"||!/^[a-f0-9]{64}$/.test(n.id)||seen.has(n.id)||bookings.has(n.bookingId)||!slot(n.startAt,n.endAt)||n.startAt<=v.serverNow||n.startAt-v.serverNow>86400000||n.startAt<prev||!epoch(n.eligibleAt)||n.eligibleAt<n.startAt-86400000||n.eligibleAt>v.serverNow||!matchesCurrentBooking(n,null))return false;
+   const b=v.items.find(b=>b.bookingId===n.bookingId);if(b&&n.eligibleAt!==Math.max(b.updatedAt,n.startAt-86400000))return false;
+   seen.add(n.id);bookings.add(n.bookingId);prev=n.startAt;
   }
  }
  return true;
