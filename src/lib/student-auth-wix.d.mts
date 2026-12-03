@@ -80,3 +80,5 @@ export function captureNicknameChallenges(options:{storage:Storage;request?:type
 export function captureNicknameLevelRewards(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
 export function captureNicknameCertificates(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export function validMembershipSnapshot(value:unknown):value is MembershipSnapshot;

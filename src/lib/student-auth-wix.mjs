@@ -220,7 +220,7 @@ export function captureNicknameQuiz(options){
 }
 
 // M3: no local membership cache or browser-clock eligibility calculation.
-function validMembershipSnapshot(m){
+export function validMembershipSnapshot(m){
  if(!m||typeof m!=="object"||Array.isArray(m)||Object.keys(m).length!==7||m.course!=="robot"||m.environment!=="sandbox"||!Number.isSafeInteger(m.observedAt)||m.observedAt<=0||!Number.isSafeInteger(m.remainingDays)||m.remainingDays<0)return false;
  if(m.status==="not_enrolled")return m.activatedAt===null&&m.expiresAt===null&&m.remainingDays===0;
  if(!Number.isSafeInteger(m.activatedAt)||m.activatedAt<=0||m.activatedAt>m.observedAt||!Number.isSafeInteger(m.expiresAt)||m.expiresAt<=m.activatedAt)return false;
