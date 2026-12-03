@@ -44,3 +44,19 @@ test("R3 dashboard logout uses existing revocation contract and reports failures
  assert.ok(dashboard.includes('setSignOutMessage(studentAuthError(result.status))'));
  assert.ok(dashboard.includes('disabled={signingOut}'));
 });
+
+test("R4 dashboard sections are URL-addressable and protected by existing cloud status",()=>{
+ const route=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8");
+ const dashboard=route.split("function M1Dashboard(){")[1];
+ for(const id of ["overview","booking","learning","progress","rewards","membership","payments","notifications","settings"]){
+  assert.ok(route.includes('id:"'+id+'"'),id);
+  assert.ok(dashboard.includes('section==="'+id+'"'),id);
+ }
+ assert.ok(route.includes("validateSearch:normalizeDashboardSearch"));
+ assert.ok(route.includes("dashboardSections.find(item=>item.id===search.section)?.id"));
+ assert.ok(dashboard.includes('Route.useSearch().section??"overview"'));
+ assert.ok(dashboard.includes('search={{section:id==="overview"?undefined:id}}'));
+ assert.ok(dashboard.indexOf('cloudStatus!=="ready"||!cloudProgress')<dashboard.indexOf('aria-label="Account dashboard navigation"'));
+ for(const panel of ["NotificationCentrePanel","StudentMembershipCard","BookingAvailabilityPanel","LearningSessionPanel","RecommendationsPanel","ExperiencePointsPanel","AchievementBadgesPanel","StudentRankingPanel","LearningStreakPanel","LearningChallengesPanel","LevelRewardsPanel","DigitalCertificatesPanel","LevelProgressPanel","PerformancePanel","StudentLearningHistory"])assert.ok(dashboard.includes("<"+panel),panel);
+ assert.ok(dashboard.includes('href="/parent/sign-in"'));
+});
