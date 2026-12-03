@@ -46,8 +46,8 @@ function Dashboard(){
       .catch(()=>{if(!ctrl.signal.aborted)setReadinessError(true);});
     return()=>ctrl.abort();
   },[selected]);
-  return <main className="min-h-[100dvh] bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8">
-    <div className="mx-auto max-w-5xl space-y-5">
+  return <main aria-label="Student dashboard" tabIndex={0} className="h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8">
+    <div className="mx-auto min-w-0 max-w-5xl space-y-5 pb-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <a href="/" className="flex items-center gap-2 text-sm font-bold text-sky-700"><img src="/home/be-stem-ready-logo.svg" className="h-10 w-auto" alt="BE STEM READY"/></a>
         <a href="/auth/" className="rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-bold">Account</a>
@@ -98,7 +98,7 @@ function M1Dashboard(){
  const {cloudProgress,cloudStatus,refreshCloud}=useProgress();
  const [selecting,setSelecting]=useState(false),[selectionMessage,setSelectionMessage]=useState("");
  async function choose(href:string="/practical/levels"){if(selecting)return;const select=openCourseSelector();if(!select){setSelectionMessage("Sign in to select a course.");return;}setSelecting(true);setSelectionMessage("");try{const r=await select("robot");if(!r.ok){setSelectionMessage("Wix could not confirm course selection. Sign in and retry.");return;}window.location.assign(href);}finally{setSelecting(false);}}
- return <main className="min-h-[100dvh] bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8"><div className="mx-auto max-w-5xl space-y-5">
+ return <main aria-label="Student dashboard" tabIndex={0} className="h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[#f3faff] px-4 py-5 text-[#132654] sm:px-8"><div className="mx-auto min-w-0 max-w-5xl space-y-5 pb-4">
  <header className="flex items-center justify-between gap-3"><a href="/"><img src="/home/be-stem-ready-logo.svg" className="h-10 w-auto" alt="BE STEM READY"/></a><a href="/auth/" className="rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-bold">Account</a></header>
  {cloudStatus==="loading"?<p role="status" className={card}>Loading your Wix progress…</p>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><h1 className="text-xl font-black">Student dashboard</h1><p role="alert" className="mt-3">{cloudStatus==="guest"?"Sign in to view your progress.":"Wix progress could not be confirmed. No local progress has been substituted."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a><button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button></section>:<>
  <section className={card}><div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h1><button type="button" onClick={refreshCloud} className="flex items-center gap-2 text-sm font-bold"><RefreshCw className="size-4"/>Refresh</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Completed lessons</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.completedLessonIds.length,0)}</p></div><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Quizzes passed</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.quizResults.filter(q=>q.verification==="server-verified"&&q.status==="passed").length,0)}</p></div></div></section>
