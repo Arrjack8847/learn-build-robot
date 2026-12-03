@@ -8,6 +8,7 @@ import {signatures} from '../hitpay/j3-node-transport.mjs';
 import {openDevAuthority} from './backend/dev-authority.mjs';
 import {createLearningLedger} from '../j12345/v2-learning-ledger.mjs';
 import {loadPrivateQaBundle} from './private-qa-bundle.mjs';
+import {createServerEntryWithIsolatedV2} from './isolated-server-entry.mjs';
 import {startPrivateQaApplication} from './private-qa-application.mjs';
 if(process.env.BSR_PRIVATE_QA_RUN!=='1'||process.env.VERCEL_ENV==='production'||process.env.VERCEL_TARGET_ENV==='production'||process.platform==='win32'||process.argv.length!==5)throw Error('EXPLICIT_ISOLATED_LINUX_QA_REQUIRED');
 const [keyFile,certFile,portText]=process.argv.slice(2),port=Number(portText);
@@ -143,7 +144,10 @@ const prepareFictionalAccounts=async accounts=>{
 };
 let app;
 try{
- app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,sharedOptions,...bundle});
+ if(process.env.VERCEL)throw Error('LOCAL_QA_ONLY');
+ process.env.V2_LOCAL_AUTHORITY='isolated-local-test';
+ process.env.VERCEL_ENV='preview';
+ app=await startPrivateQaApplication({scope:'isolated-local-test',port,tls,store,env:{...sandboxEnv,VERCEL_ENV:'preview',V2_LOCAL_AUTHORITY:'isolated-local-test',STUDENT_AUTH_SECRET:randomBytes(32).toString('hex')},clock,limits:{global:100,nickname:5,windowMs:60000,sessionMs:12*3600000},providers:{mode:'fictional-only',resolveParentProof:async id=>proof.get(id),observePayment:async id=>payment.get(id)},policies:{initializeAcademic:({studentId})=>({ledger:createLearningLedger(studentId,randomUUID()),catalog:catalog()}),resolvePeriod:async({paidAt})=>({startAt:paidAt,endAtExclusive:paidAt+86400000}),timerPolicy:'student-start',allowAdjustment:()=>true},admit,resolveAdminSnapshot:admin,sharedOptions,createServerEntry:createServerEntryWithIsolatedV2,...bundle});
  // Local-only ephemeral browser admission details. Never publish or screenshot this file.
  const ticket=join(dir,'browser-admission.json');
  writeFileSync(ticket,JSON.stringify({scope:'fictional-only',origin:app.origin,header:'x-bsr-qa-admission',studentToken,adminToken,fictionalRecipient,attemptId,consentVersion:'qa-consent-v1',recoveryProofId:recoveryApproval.proofId},null,2),{flag:'wx',mode:0o600});
