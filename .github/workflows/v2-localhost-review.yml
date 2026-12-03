@@ -63,6 +63,15 @@ jobs:
           count=$(find dist .output -iname '*.pdf' 2>/dev/null | wc -l)
           echo "PDFs in build output: $count"
           test "$count" -eq 0
+      - name: Full test inventory (informational, compared across commits)
+        continue-on-error: true
+        run: |
+          node --test --test-reporter=tap tests/*.test.mjs > full-tests.tap 2>&1 || true
+          grep -E '^# (tests|pass|fail|cancelled|skipped)' full-tests.tap | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "FAILING TEST FILES:"
+          grep -E '^not ok [0-9]+ - .*tests/' full-tests.tap | sed 's/^not ok [0-9]* - //' | sort | tee failing-files.txt
+          echo "FAILING SUBTESTS:"
+          grep -E '^\s+not ok' full-tests.tap | sed 's/^ *not ok [0-9]* - //' | sort | head -300
       - name: Summary
         run: |
           echo "tsc=${{ steps.tsc.outcome }} pdf=${{ steps.pdf.outcome }} foundation=${{ steps.foundation.outcome }} build=${{ steps.build.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
