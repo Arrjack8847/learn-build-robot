@@ -1,7 +1,10 @@
 // Build and runtime admission for frontend-only protected preview. Not authentication.
 export const branch='integration/v2-protected-cloud-review';
 export function assertReviewBuild({command,mode,env}){
- if(command!=='build'||mode!=='v2-protected-cloud-review'||env?.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV==='production'||env.VERCEL_GIT_COMMIT_REF!==branch||env.V2_LOCAL_AUTHORITY==='isolated-local-test')throw Error('PROTECTED_CLOUD_PREVIEW_ONLY');
+ if(command!=='build'||mode!=='v2-protected-cloud-review'||env?.VERCEL_ENV==='production'||env?.VERCEL_TARGET_ENV==='production'||env?.V2_LOCAL_AUTHORITY==='isolated-local-test')throw Error('PROTECTED_CLOUD_PREVIEW_ONLY');
+ const hosted=env?.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===branch;
+ const compileOnly=env?.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY==='Arrjack8847/learn-build-robot'&&env.GITHUB_REF==='refs/heads/'+branch&&env.V2_REVIEW_BUILD_CHECK==='1'&&!env.VERCEL&&!env.VERCEL_ENV;
+ if(!hosted&&!compileOnly)throw Error('PROTECTED_CLOUD_PREVIEW_ONLY');
 }
 export function reviewHold({method,headers={},env}){
  const privateHeaders={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'};

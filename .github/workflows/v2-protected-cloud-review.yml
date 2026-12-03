@@ -1,0 +1,38 @@
+name: V2 protected cloud review compile
+on:
+  push:
+    branches: [integration/v2-protected-cloud-review]
+    paths:
+      - 'scripts/v2/**'
+      - 'api/**'
+      - 'src/**'
+      - 'vercel.json'
+      - '.github/workflows/v2-protected-cloud-review.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v2-protected-cloud-review-compile
+  cancel-in-progress: true
+jobs:
+  compile:
+    if: github.repository == 'Arrjack8847/learn-build-robot' && github.ref == 'refs/heads/integration/v2-protected-cloud-review' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify preview-only gates
+        run: node --test scripts/v2/protected-cloud-review-policy.test.mjs
+      - name: Install existing locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compile real React UI without deployment
+        env:
+          V2_REVIEW_BUILD_CHECK: '1'
+        run: |
+          npx --no-install vite build --config scripts/v2/protected-cloud-review-vite.config.mjs --mode v2-protected-cloud-review
+          test -s dist/cloud-review/index.html
+          test -z "$(find dist/cloud-review -type f -iname '*.pdf' -print -quit)"
