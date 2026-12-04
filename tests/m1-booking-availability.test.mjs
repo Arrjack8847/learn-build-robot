@@ -81,3 +81,18 @@ test("BF2.5 waitlist uses direct nickname routes and reports deployment refusal 
  assert.ok(ui.includes('Earlier waitlist request remains unconfirmed'));
  assert.ok(ui.includes('disabled={busy||disabled||!!error||!data}'));
 });
+
+test("Booking transport reports sanitized timeout, network, malformed body and invalid receipt separately",async()=>{
+ const key="bsr.s2.student-session.v1",rows=new Map([[key,JSON.stringify({student:token,proof:""})]]),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+ const cases=[
+  [async()=>{throw new DOMException("fixture","TimeoutError");},"BOOKING_TIMEOUT"],
+  [async()=>{throw new TypeError("fixture");},"BOOKING_NETWORK_ERROR"],
+  [async()=>new Response("<html>unavailable</html>",{status:502}),"BOOKING_INVALID_RESPONSE"],
+  [async()=>new Response(JSON.stringify({ok:true,status:"ALREADY_COMMITTED",booking:{}})),"BOOKING_INVALID_RECEIPT"]
+ ];
+ for(const [request,status] of cases){
+  const actions=captureNicknameBookingActions({storage,request});
+  assert.deepEqual(await actions.book("2026-12-04",13,"direct-booking-00001"),{ok:false,status});
+  assert.ok(rows.has(key));
+ }
+});
