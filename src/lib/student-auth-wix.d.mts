@@ -62,7 +62,7 @@ export function captureNicknameLearning(options:{storage:Storage;request?:typeof
 
 export function captureNicknameLevelProgress(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameProjectAccess(options:{storage:Storage;request?:typeof fetch;url?:string}):((target:ProjectAccessTarget,includeDeadline?:boolean)=>Promise<Reply>)|null;
+export function captureNicknameProjectAccess(options:{storage:Storage;request?:typeof fetch;url?:string;reuseRouteGrant?:boolean}):((target:ProjectAccessTarget,includeDeadline?:boolean,force?:boolean)=>Promise<Reply>)|null;
 
 export function captureNicknameFinal(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:(level:number)=>Promise<Reply>;start:(level:number)=>Promise<Reply>;submit:(level:number,attemptId:string)=>Promise<Reply>}|null;
 
