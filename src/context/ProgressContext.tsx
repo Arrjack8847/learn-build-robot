@@ -56,6 +56,9 @@ interface ProgressContextValue {
 }
 
 const ProgressContext = createContext<ProgressContextValue | null>(null);
+type CloudProgressValue=Pick<ProgressContextValue,"cloudProgress"|"cloudStatus"|"cloudRefreshing"|"refreshCloud">;
+const CloudProgressContext=createContext<CloudProgressValue|null>(null);
+const totalUnitsInCatalog=allLessons.length+practicalProjects.reduce((n,p)=>n+p.steps.length,0);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -257,24 +260,26 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const value = useMemo<ProgressContextValue>(() => {
+  const completedStepIds=useMemo(()=>new Set(progress.completedStepIds),[progress.completedStepIds]);
+  const completedLessonIds=useMemo(()=>new Set(progress.completedLessonIds),[progress.completedLessonIds]);
+  const stats=useMemo<ProgressContextValue["stats"]>(()=>{
     const totalLessons = allLessons.length;
     const completedLessons = progress.completedLessonIds.length;
     const theoryPercent = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0;
 
     const totalProjects = practicalProjects.length;
     const completedProjects = practicalProjects.filter((p) =>
-      p.steps.every((s) => progress.completedStepIds.includes(s.id)),
+      p.steps.every((s) => completedStepIds.has(s.id)),
     ).length;
     const practicalPercent = totalProjects
       ? Math.round((completedProjects / totalProjects) * 100)
       : 0;
 
-    const totalUnits = totalLessons + practicalProjects.reduce((n, p) => n + p.steps.length, 0);
+    const totalUnits = totalUnitsInCatalog;
     const doneUnits =
       completedLessons +
       practicalProjects.reduce(
-        (n, p) => n + p.steps.filter((s) => progress.completedStepIds.includes(s.id)).length,
+        (n, p) => n + p.steps.filter((s) => completedStepIds.has(s.id)).length,
         0,
       );
 
@@ -291,12 +296,21 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
     const robot=cloudProgress?.courses.find(c=>c.course==="robot");
     return {
-      progress,
-      hydrated,
-      cloudProgress,cloudStatus,cloudRefreshing,refreshCloud,
+        totalLessons: m1ProgressEnabled?(robot?.totalLessons??0):totalLessons,
+        completedLessons:m1ProgressEnabled?(robot?.completedLessonIds.length??0):completedLessons,
+        theoryPercent:m1ProgressEnabled?(robot?.totalLessons?Math.round(100*robot.completedLessonIds.length/robot.totalLessons):0):theoryPercent,
+        totalProjects:m1ProgressEnabled?(robot?.totalProjects??0):totalProjects,
+        completedProjects:m1ProgressEnabled?(robot?.completedProjectIds.length??0):completedProjects,
+        practicalPercent:m1ProgressEnabled?(robot?.totalProjects?Math.round(100*robot.completedProjectIds.length/robot.totalProjects):0):practicalPercent,
+        overallPercent: m1ProgressEnabled?(robot?.completionPercent??0):totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0,
+        averageQuizScore:m1ProgressEnabled?(robot?.quizResults.length?Math.round(robot.quizResults.reduce((n,q)=>n+q.scorePercent,0)/robot.quizResults.length):null):averageQuizScore,
+        averagePracticalGrade,
+    };
+  },[progress.completedLessonIds,completedStepIds,progress.quizAttempts,progress.practicalGrades,cloudProgress?.courses]);
+  const actions=useMemo(()=>({
       setStudentName: (name) =>
         !PRIVATE_J5 && setProgress((prev) => ({ ...prev, studentName: name.trim().slice(0, 32) })),
-      isLessonCompleted: (id) => progress.completedLessonIds.includes(id),
+      isLessonCompleted: (id) => completedLessonIds.has(id),
       toggleLessonCompleted: (id, v) => toggleInList("completedLessonIds", id, v),
       setLastTheoryPage: (moduleId, pageIndex) => {
         if (PRIVATE_J5 || !validModuleIds.has(moduleId) || !Number.isInteger(pageIndex) || pageIndex < 0) return;
@@ -308,7 +322,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
           },
         }));
       },
-      isStepCompleted: (id) => progress.completedStepIds.includes(id),
+      isStepCompleted: (id) => completedStepIds.has(id),
       toggleStepCompleted: (id, v) => toggleInList("completedStepIds", id, v),
       addQuizAttempt: (attempt) =>
         !PRIVATE_J5 && setProgress((prev) => ({ ...prev, quizAttempts: [attempt, ...prev.quizAttempts].slice(0, 20) })),
@@ -318,27 +332,24 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
           practicalGrades: [grade, ...prev.practicalGrades].slice(0, 20),
         })),
       resetProgress: () => setProgress(emptyProgress),
-      stats: {
-        totalLessons: m1ProgressEnabled?(robot?.totalLessons??0):totalLessons,
-        completedLessons:m1ProgressEnabled?(robot?.completedLessonIds.length??0):completedLessons,
-        theoryPercent:m1ProgressEnabled?(robot?.totalLessons?Math.round(100*robot.completedLessonIds.length/robot.totalLessons):0):theoryPercent,
-        totalProjects:m1ProgressEnabled?(robot?.totalProjects??0):totalProjects,
-        completedProjects:m1ProgressEnabled?(robot?.completedProjectIds.length??0):completedProjects,
-        practicalPercent:m1ProgressEnabled?(robot?.totalProjects?Math.round(100*robot.completedProjectIds.length/robot.totalProjects):0):practicalPercent,
-        overallPercent: m1ProgressEnabled?(robot?.completionPercent??0):totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0,
-        averageQuizScore:m1ProgressEnabled?(robot?.quizResults.length?Math.round(robot.quizResults.reduce((n,q)=>n+q.scorePercent,0)/robot.quizResults.length):null):averageQuizScore,
-        averagePracticalGrade,
-      },
-    };
-  }, [progress, hydrated, toggleInList,cloudProgress,cloudStatus,cloudRefreshing,refreshCloud]);
+  } satisfies Omit<ProgressContextValue,"progress"|"hydrated"|"stats"|keyof CloudProgressValue>),[toggleInList,completedLessonIds,completedStepIds]);
+  const cloud=useMemo<CloudProgressValue>(()=>({cloudProgress,cloudStatus,cloudRefreshing,refreshCloud}),[cloudProgress,cloudStatus,cloudRefreshing,refreshCloud]);
+  const value=useMemo<ProgressContextValue>(()=>({progress,hydrated,...cloud,...actions,stats}),[progress,hydrated,cloud,actions,stats]);
 
-  return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
+  return <CloudProgressContext.Provider value={cloud}><ProgressContext.Provider value={value}>{children}</ProgressContext.Provider></CloudProgressContext.Provider>;
 }
 
 export function useProgress() {
   const ctx = useContext(ProgressContext);
   if (!ctx) throw new Error("useProgress must be used inside ProgressProvider");
   return ctx;
+}
+
+/** Cloud-only consumers do not subscribe to local prototype progress changes. */
+export function useCloudProgress(){
+ const ctx=useContext(CloudProgressContext);
+ if(!ctx)throw new Error("useCloudProgress must be used inside ProgressProvider");
+ return ctx;
 }
 
 /** Derived helpers shared across screens. */

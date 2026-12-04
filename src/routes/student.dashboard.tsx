@@ -20,7 +20,7 @@ import {openBookingActions,openBookingHistoryReader,openUpcomingBookingsReader,o
 import {openMembershipHistoryReader} from "@/lib/m1-progress";
 
 import {m1ProgressEnabled,openCourseSelector} from "@/lib/m1-progress";
-import {useProgress} from "@/context/ProgressContext";
+import {useCloudProgress} from "@/context/ProgressContext";
 import {studentAuth,studentAuthError} from "@/lib/student-auth";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy,memo,useEffect,useMemo,useState } from "react";
@@ -163,7 +163,7 @@ function Dashboard(){
 }
 
 function M1Dashboard(){
- const {cloudProgress,cloudStatus,cloudRefreshing,refreshCloud}=useProgress();
+ const {cloudProgress,cloudStatus,cloudRefreshing,refreshCloud}=useCloudProgress();
  const section=Route.useSearch().section??"overview";
  const currentSection=dashboardSections.find(item=>item.id===section)!;
  const robotCourses=useMemo(()=>cloudProgress?.courses.filter(c=>c.course==="robot")??[],[cloudProgress?.courses]);
