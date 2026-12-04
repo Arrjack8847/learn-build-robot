@@ -1,3 +1,4 @@
+import {startVisibleFrameLoop} from "@/lib/visible-frame-loop.mjs";
 import { useEffect, useRef, useState } from "react";
 import { MarksmanMotorAssembly } from "./MarksmanMotorAssembly";
 import { Pause, Play, RotateCcw } from "lucide-react";
@@ -106,7 +107,6 @@ function LegacyMarksmanPreview({ step, referenceImage }: { step: number; referen
     const host = containerRef.current;
     if (!host || !validStep) return;
     let cancelled = false;
-    let frame = 0;
     let observer: ResizeObserver | undefined;
     let renderer: THREE.WebGLRenderer | undefined;
     let controls: OrbitControls | undefined;
@@ -242,12 +242,11 @@ function LegacyMarksmanPreview({ step, referenceImage }: { step: number; referen
       }
       activeControls.update();
       activeRenderer.render(scene, camera);
-      frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
+    const stopFrames=startVisibleFrameLoop({onFrame:tick,onResume:()=>{lastTime=performance.now();}});
     return () => {
       cancelled = true;
-      cancelAnimationFrame(frame);
+      stopFrames();
       observer?.disconnect();
       activeControls.dispose();
       scene.traverse((object) => {

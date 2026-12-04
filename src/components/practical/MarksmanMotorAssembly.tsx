@@ -1,3 +1,4 @@
+import {startVisibleFrameLoop} from "@/lib/visible-frame-loop.mjs";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Scan, Wrench } from "lucide-react";
 import { AssemblyLessonHeader, AssemblyActionCard, AssemblyPlaybackControls, AssemblyStage } from "./AssemblyLessonUI";
@@ -264,7 +265,6 @@ export function MarksmanMotorAssembly({ step, referenceImage, onReadyChange, onB
     if (!host) return;
     setReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     let dead = false;
-    let frame = 0;
     const scene = new THREE.Scene();
     const objects = new Map<PartName, THREE.Object3D>();
     const materials = new Map<PartName, THREE.MeshStandardMaterial[]>();
@@ -575,12 +575,11 @@ export function MarksmanMotorAssembly({ step, referenceImage, onReadyChange, onB
         }
         setLabels(markers);
       }
-      frame = requestAnimationFrame(animate);
     };
-    frame = requestAnimationFrame(animate);
+    const stopFrames=startVisibleFrameLoop({onFrame:animate,onResume:()=>{last=performance.now();}});
     return () => {
       dead = true;
-      cancelAnimationFrame(frame);
+      stopFrames();
       resize?.disconnect();
       orbit.removeEventListener("start", onOrbitStart);
       orbit.dispose();

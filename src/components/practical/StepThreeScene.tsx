@@ -355,8 +355,8 @@ export function StepThreeScene({
     <Canvas
       aria-label="Interactive 3D assembly of the Marksmanship robot Step 3"
       camera={{ position: [10, 11, 24], fov: 46, near: 0.1, far: 120 }}
-      dpr={[1, 1.8]}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, powerPreference: "low-power" }}
       style={{ height: "100%", width: "100%", touchAction: "none" }}
     >
       <Suspense fallback={null}>

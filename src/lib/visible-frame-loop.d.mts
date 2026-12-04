@@ -1,0 +1,1 @@
+export function startVisibleFrameLoop(options:{onFrame:(time:number)=>void;onResume?:()=>void;documentRef?:Pick<Document,"visibilityState"|"addEventListener"|"removeEventListener">;request?:typeof requestAnimationFrame;cancel?:typeof cancelAnimationFrame}):()=>void;
