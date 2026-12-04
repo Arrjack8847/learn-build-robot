@@ -123,6 +123,7 @@ test("LS10.2 browser route grants reuse exact targets briefly without resetting 
   assert.equal((await access()(building,true)).ok,true);assert.equal(calls.length,2);
   assert.equal((await access()(quiz,true)).ok,true);assert.equal(calls.length,3);
   await access()(learning,true,true);assert.equal(calls.length,4);
+  const visit=new Event("bsr-m1-progress-saved");Object.defineProperty(visit,"detail",{value:{kind:"visit"}});w.dispatchEvent(visit);await access()(learning,true);assert.equal(calls.length,4);
   w.dispatchEvent(new Event("bsr-m1-progress-saved"));await access()(learning,true);assert.equal(calls.length,5);
   now+=10000;await access()(learning,true);assert.equal(calls.length,6);
   d.visibilityState="hidden";d.dispatchEvent(new Event("visibilitychange"));assert.equal((await access()(learning,true)).ok,false);assert.equal(calls.length,6);
