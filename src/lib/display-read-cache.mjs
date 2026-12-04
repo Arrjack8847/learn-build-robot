@@ -67,13 +67,15 @@ export function createDisplaySingleFlight(){
   if(!actions){invalidate();return;}
   for(const [key,entry] of entries)if(actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
  }
- async function read(key,{current,load}){
-  if(!current())return refused();
+ async function read(key,{current,load,signal}){
+  const consumer=()=>!signal?.aborted&&current();
+  if(!consumer())return refused();
   const started=generation;
   let entry=entries.get(key);
   if(!entry?.current()){
    if(entry)entry.superseded=true;
-   entry={current,pending:null,superseded:false};
+   const consumers=new Set([consumer]);
+   entry={current:()=>[...consumers].some(check=>check()),consumers,pending:null,superseded:false};
    const owned=entry;
    entries.set(key,owned);
    owned.pending=Promise.resolve().then(()=>{
@@ -83,9 +85,9 @@ export function createDisplaySingleFlight(){
    }).catch(()=>({ok:false,status:"AUTH_UNAVAILABLE"})).finally(()=>{
     if(entries.get(key)===owned)entries.delete(key);
    });
-  }
+  }else entry.consumers.add(consumer);
   const result=await entry.pending;
-  return current()&&entry.current()&&!entry.superseded&&generation===started?structuredClone(result):refused();
+  return consumer()&&!entry.superseded&&generation===started?structuredClone(result):refused();
  }
  return {read,invalidate,invalidateActions};
 }
