@@ -8,7 +8,7 @@ test("PF14.5 actual student transport prioritizes classroom join and resumes dis
  globalThis.window={sessionStorage:storage,addEventListener:()=>{}};
  const actions=[];let finish;
  try{
-  globalThis.fetch=async(_url,init)=>{actions.push(JSON.parse(init.body).action);return {ok:false,status:503,json:async()=>({ok:false,status:"AUTH_UNAVAILABLE"})};};
+  globalThis.fetch=async(_url,init)=>{actions.push(JSON.parse(init.body).action);return {ok:false,status:400,json:async()=>({ok:false,status:"AUTH_UNAVAILABLE"})};};
   const auth=createDirectStudentAuth({storage,request:(_url,init)=>{actions.push(JSON.parse(init.body).action);return new Promise(r=>finish=r);}});
   const critical=auth("nickname-classroom-join",{code:"123456"},student);
   const streak=captureNicknameStreak({storage})(),challenge=captureNicknameChallenges({storage})();
