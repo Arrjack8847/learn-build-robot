@@ -1,6 +1,6 @@
 import {m1ProgressEnabled} from "@/lib/m1-progress";
 import {captureNicknameCheckin,captureNicknameBookingHistory,type BookingHistory} from "@/lib/student-auth-wix.mjs";
-import {createFileRoute} from "@tanstack/react-router";
+import {createFileRoute,useNavigate} from "@tanstack/react-router";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
 import {useState,useEffect,useRef} from "react";
 import {KeyRound,Clock,ShieldAlert} from "lucide-react";
@@ -17,6 +17,7 @@ function CheckIn(){
 }
 
 function M1CheckIn(){
+ const navigate=useNavigate();
  const [code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[until,setUntil]=useState<number|null>(null),[fallback,setFallback]=useState(false),[signedIn,setSignedIn]=useState(false),[rev,setRev]=useState(0);
  const [verified,setVerified]=useState(false),[online,setOnline]=useState(true);
  const lock=useRef(false),alive=useRef(false),generation=useRef(0),refreshPending=useRef(false);
@@ -48,13 +49,13 @@ function M1CheckIn(){
   }).catch(()=>{if(active&&run===generation.current)setMessage("Connection unavailable. Refresh status before entering a code.");}).finally(()=>{if(active&&run===generation.current)setLoading(false);});
   return()=>{active=false;};
  },[rev]);
- useEffect(()=>{if(until!==null)window.location.replace("/student/lab-session");},[until]);
+ useEffect(()=>{if(until!==null)void navigate({to:"/student/lab-session",replace:true});},[until,navigate]);
  useEffect(()=>{if(!until)return;const timer=window.setTimeout(()=>{setUntil(null);setRev(n=>n+1);},Math.min(3600000,Math.max(1000,until-Date.now())));return()=>window.clearTimeout(timer);},[until]);
  async function join(){
   if(lock.current||loading||!signedIn||!verified||!online||!navigator.onLine||until||!/^\d{6}$/.test(code))return;
   const a=captureNicknameCheckin({storage:sessionStorage});if(!a){setSignedIn(false);setMessage("Sign in again.");return;}
   lock.current=true;setBusy(true);setMessage("Checking in with Wix…");const run=generation.current;
-  try{const r=await a.join(code);if(!alive.current||run!==generation.current)return;
+  try{const r=await a.join(code,true);if(!alive.current||run!==generation.current)return;
    setCode("");
    if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil&&r.validUntil>Date.now()){setUntil(r.validUntil);setMessage("Check-in confirmed by Wix.");return;}
    const messages:Record<string,string>={CLASSROOM_NOT_OPEN:"Ask your instructor to open the classroom and generate a code.",CLASSROOM_BOOKING_REQUIRED:"Your account could not be verified for this class. Ask your instructor.",SLOT_FULL:"This class is full. Ask your instructor about another session.",OVERLAPPING_BOOKING:"You already have an overlapping booking. Ask your instructor.",UPCOMING_LIMIT:"Your booking limit has been reached. Ask your instructor.",DEPOSIT_REQUIRED:"Your attendance deposit must be resolved before joining.",CLASSROOM_CODE_REFUSED:"Incorrect or replaced classroom code. Ask your instructor for the current code.",CLASSROOM_ATTEMPT_LIMIT:"Too many attempts. Wait five minutes or ask your instructor for help.",MEMBERSHIP_REQUIRED:"Your membership is not active. Ask your instructor.",CLASSROOM_STAFF_REQUIRED:"Your attendance or device needs staff assistance. Ask your instructor.",CLASSROOM_CHANGED:"Classroom details changed. Refresh before trying again.",STUDENT_AUTH_REQUIRED:"Sign in again.",COMMIT_UNCONFIRMED:"Check-in could not be confirmed. Refresh status before trying again."};
