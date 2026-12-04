@@ -85,8 +85,8 @@ function DirectParentEmail(){
   if(status.ok&&status.status==="PAYMENT_VERIFIED"){
    const recovered=await session.recoverStudent();
    setSaved(true);setPaymentSuccessContinued(false);
-   if(recovered.ok&&recovered.student)setStudent(recovered.student);
-   else setDetailsError("Payment confirmed. Registration finalization is pending. Do not pay again. ["+recovered.status+"]");
+   if(recovered.ok&&recovered.student){setStudent(recovered.student);setPaymentSuccessContinued(true);}
+   else {setStudent(null);setDetailsError("Payment confirmed. Registration finalization is pending. Do not pay again. ["+recovered.status+"]");}
   }
  }
  async function payCombined(){
@@ -114,8 +114,8 @@ function DirectParentEmail(){
    if(r.ok&&r.status==="PAYMENT_VERIFIED"){
     const recovered=await session.recoverStudent();
     setSaved(true);setPaymentSuccessContinued(false);
-    if(recovered.ok&&recovered.student){setStudent(recovered.student);}
-    else setDetailsError("Payment verified. Account setup is awaiting registration finalization. Do not pay again. ["+recovered.status+"]");
+    if(recovered.ok&&recovered.student){setStudent(recovered.student);setPaymentSuccessContinued(true);}
+    else {setStudent(null);setDetailsError("Payment verified. Account setup is awaiting registration finalization. Do not pay again. ["+recovered.status+"]");}
    }
    const draft=await session.registrationStatus();
    if(draft.ok&&draft.registration){setStudentName(draft.registration.name);setBirthDate(draft.registration.birthDate);setConsent(true);setDraftLocked(true);}
@@ -181,7 +181,7 @@ function DirectParentEmail(){
    <div className="flex items-start gap-3 rounded-xl bg-sky-50 p-4 text-sm"><Mail aria-hidden="true" className="mt-1 size-5 shrink-0 text-sky-700"/><p>Receipt delivery is handled by Wix using your verified parent email. Delivery is not confirmed on this screen.</p></div>
    {detailsError&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{detailsError}</p>}
    {!student&&!detailsError&&<p role="status" className="text-sm text-slate-600">Recovering student registration…</p>}
-   <button type="button" disabled={paymentBusy||!student} className={button} onClick={()=>{if(verifiedPayment&&student&&!paymentLock.current)setPaymentSuccessContinued(true);}}>Continue to account setup <ArrowRight aria-hidden="true" className="size-4"/></button>
+   {regMode==="legacy"&&<button type="button" disabled={paymentBusy||!student} className={button} onClick={()=>{if(verifiedPayment&&student&&!paymentLock.current)setPaymentSuccessContinued(true);}}>Continue to account setup <ArrowRight aria-hidden="true" className="size-4"/></button>}
    {!student&&<button type="button" disabled={paymentBusy} onClick={()=>void (regMode==="combined"?verifyCombined():checkout(false,true))} className="w-full text-sm font-bold text-sky-700 disabled:opacity-40">Retry registration recovery</button>}
    <p className="text-center text-xs text-slate-600">Private QA only. No real money or automatic renewal. Membership activation follows account setup. Do not pay again.</p>
    <button type="button" disabled={paymentBusy||busy} onClick={()=>void changeEmail()} className="w-full text-sm font-bold text-sky-700">Sign out</button>
@@ -192,10 +192,11 @@ function DirectParentEmail(){
   return <main className="h-full overflow-y-auto bg-[#f3faff] p-4 text-[#132654]"><div className="mx-auto flex min-h-full max-w-md flex-col justify-center py-6"><section aria-label="Student account setup" className="space-y-5 rounded-3xl border border-sky-100 bg-white p-6 shadow-sm">
    <img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="mx-auto h-16"/>
    <div className="space-y-2 text-center"><UserRound aria-hidden="true" className="mx-auto size-12 text-sky-600"/><h1 className="text-2xl font-black">{enrolled?"Account created":"Create student account"}</h1><p className="text-sm text-slate-600">Set up your student's login credentials.</p></div>
-   <p className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Student: {student.name} · Payment verified</p>
+   <p className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Student: {student.name} · Payment verified — RM360.00</p>
+   {regMode==="combined"&&<p className="text-sm text-slate-600">Wix handles your sandbox payment receipt by email. Delivery is not confirmed here. No additional payment is needed.</p>}
    {enrolled?<div role="status" className="space-y-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Account registration complete</p><p>Nickname: {enrolled.nickname}</p><p>Wix confirmed your student registration. The updated backend records the initial sandbox Robotics membership as part of enrollment. The student can sign in using their nickname and PIN. No real membership or automatic renewal has been activated.</p>{enrollError&&<p role="alert" className="text-sm text-rose-700">{enrollError}</p>}<a href="/auth/" className={button}>Log in to your account</a></div>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();void enrollStudent();}}><label className="block text-sm font-bold">Student nickname<input className={field} required maxLength={24} autoComplete="off" value={nickname} disabled={paymentBusy} onChange={e=>{setNickname(e.target.value);setNicknameCheck(null);setEnrollError("");}} placeholder="Student01"/></label><p className="text-xs text-slate-600">3–24 letters, numbers, hyphens or underscores; start with a letter.</p><button type="button" disabled={paymentBusy||!(/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim()))} className="w-full rounded-xl border border-sky-200 p-3 text-sm font-bold text-sky-700 disabled:opacity-40" onClick={()=>void checkNickname()}>Check nickname availability</button>{nicknameCheck&&<p role="status" className={["NICKNAME_AVAILABLE","NICKNAME_RESUMABLE"].includes(nicknameCheck.status)?"text-sm text-emerald-700":"text-sm text-rose-700"}>{nicknameCheck.status==="NICKNAME_AVAILABLE"?"Nickname available":nicknameCheck.status==="NICKNAME_RESUMABLE"?"Existing nickname setup found. Use your original PIN if already set.":nicknameCheck.status==="NICKNAME_TAKEN"?"Nickname taken. Choose another.":nicknameCheck.status==="STUDENT_ALREADY_ENROLLED"?"This student already has a reserved nickname. Use the original nickname or contact staff.":nicknameCheck.status==="NICKNAME_CHECK_LIMIT"?"Too many checks. Try again later.":"Nickname availability could not be confirmed. ["+nicknameCheck.status+"]"}</p>}<label className="block text-sm font-bold">6-digit PIN<input className={field} type="password" inputMode="numeric" autoComplete="new-password" required pattern="[0-9]{6}" maxLength={6} value={pin} disabled={paymentBusy} onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><label className="block text-sm font-bold">Confirm PIN<input className={field} type="password" inputMode="numeric" autoComplete="new-password" required pattern="[0-9]{6}" maxLength={6} value={confirmPin} disabled={paymentBusy} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>{confirmPin&&confirmPin!==pin&&<p role="alert" className="text-sm text-rose-700">PINs do not match.</p>}<button type="submit" disabled={paymentBusy||nicknameCheck?.value!==nickname.trim()||!["NICKNAME_AVAILABLE","NICKNAME_RESUMABLE"].includes(nicknameCheck?.status??"")||!(/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim()))||pin.length!==6||pin!==confirmPin} className={button}>{paymentBusy?"Saving…":"Create account"}</button>{enrollError&&<p role="alert" className="text-sm text-rose-700">{enrollError}</p>}</form>}
    <p className="text-center text-xs text-slate-600">Remember your nickname and PIN for future sign-ins. No additional payment is required. Private QA only.</p>
-   {!enrolled&&<button type="button" disabled={paymentBusy} onClick={()=>{if(!paymentLock.current){setPin("");setConfirmPin("");setPaymentSuccessContinued(false);}}} className="w-full text-sm font-bold text-sky-700">Back to payment summary</button>}
+   {!enrolled&&regMode==="legacy"&&<button type="button" disabled={paymentBusy} onClick={()=>{if(!paymentLock.current){setPin("");setConfirmPin("");setPaymentSuccessContinued(false);}}} className="w-full text-sm font-bold text-sky-700">Back to payment summary</button>}
    <button type="button" disabled={paymentBusy||busy} onClick={()=>void changeEmail()} className="w-full text-sm font-bold text-sky-700">Sign out</button>
   </section></div></main>;
  }
