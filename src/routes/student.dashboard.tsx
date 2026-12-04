@@ -12,7 +12,7 @@ import {LevelProgressPanel} from "@/components/level-progress-panel";
 import {captureNicknameLearning} from "@/lib/student-auth-wix.mjs";
 import {LearningSessionPanel} from "@/components/learning-session-panel";
 import {BookingAvailabilityPanel} from "@/components/booking-availability-panel";
-import {openBookingHistoryReader,openUpcomingBookingsReader,openBookingAvailabilityReader} from "@/lib/m1-progress";
+import {openBookingActions,openBookingHistoryReader,openUpcomingBookingsReader,openBookingAvailabilityReader} from "@/lib/m1-progress";
 import {StudentMembershipCard} from "@/components/student-membership-card";
 import {AccountPaymentControls} from "@/components/account-payment-controls";
 import {MembershipHistoryPanel} from "@/components/membership-history-panel";
@@ -155,9 +155,8 @@ function M1Dashboard(){
  {section==="notifications"&&<NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/>}
  {section==="membership"&&<><StudentMembershipCard key={cloudProgress.student.id}/><Link to="/student/dashboard" search={{section:"payments"}} className="block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Manage payments and renewal</Link></>}
  {section==="booking"&&<>
- <BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader}/>
+ <BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader} {...(openBookingActions()??{})}/>
  <section className={card}><h2 className="text-lg font-black">Lab attendance</h2><p className="mt-2 text-sm text-slate-600">Arrive for your current reservation and ask staff for your six-digit check-in code. Learning requires separate staff authorization.</p><a href="/student/check-in" className="mt-3 block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Check in at the Lab</a><Link to="/student/dashboard" search={{section:"learning"}} className="mt-3 inline-block text-sm font-bold text-sky-700">Open learning session</Link></section>
- <AccountPaymentControls key={"booking-auth-"+cloudProgress.student.id} purpose="booking"/>
  </>}
  {section==="learning"&&<><LearningSessionPanel key={cloudProgress.student.id}/><RecommendationsPanel key={"recommendations-"+cloudProgress.student.id}/></>}
  {section==="rewards"&&<><ExperiencePointsPanel key={"xp-"+cloudProgress.student.id}/><AchievementBadgesPanel key={"badges-"+cloudProgress.student.id}/><StudentRankingPanel key={"ranking-"+cloudProgress.student.id}/><LearningStreakPanel key={"streak-"+cloudProgress.student.id}/><LearningChallengesPanel key={"challenges-"+cloudProgress.student.id}/><LevelRewardsPanel key={"rewards-"+cloudProgress.student.id}/><DigitalCertificatesPanel key={"certificates-"+cloudProgress.student.id}/></>}

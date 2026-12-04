@@ -1,5 +1,5 @@
 import {validRecoveryView} from "./pin-recovery.mjs";
-import {validBookingHistory} from "./student-auth-wix.mjs";
+import {validBookingHistory,validWaitlist} from "./student-auth-wix.mjs";
 import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability,validUpcomingBookings} from "./student-auth-wix.mjs";
 // P1 has no session authority. Never attach student/parent tokens or persist an email.
 async function submit(action,expected,email,request){
@@ -233,17 +233,7 @@ export function createParentConsentSession(request=fetch){
 
 export function allowedSandboxCheckoutUrl(value){return typeof value==="string"&&value.length<=2048&&/^https:\/\/(?:secure)?checkout\.sandbox\.hit-pay\.com\/payment-request\/(?:@?[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\/?(?:\?[A-Za-z0-9_~.%=&+-]+)?$/.test(value);}
 
-export function validWaitlist(v){
- if(!v||Object.keys(v).length!==2||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!Array.isArray(v.entries)||v.entries.length>100)return false;
- const ids=new Set();
- return v.entries.every(w=>{
-  if(!w||Object.keys(w).length!==6||typeof w.id!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(w.id)||ids.has(w.id)||typeof w.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(w.day)||!Number.isSafeInteger(w.startAt)||w.startAt<=0||w.endAt!==w.startAt+3600000||w.endAt>=8640000000000000||!["queued","offered","accepted","declined","expired","ineligible"].includes(w.status))return false;
-  if(w.expiresAt!==null&&(!Number.isSafeInteger(w.expiresAt)||w.expiresAt<=0||w.expiresAt>w.startAt))return false;
-  if(w.status==="offered"&&(w.expiresAt===null||w.expiresAt>v.serverNow+1800000))return false;
-  const t=new Date(w.startAt+28800000);if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==w.day||t.getUTCMinutes()||t.getUTCSeconds()||t.getUTCMilliseconds()||![10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours()))return false;
-  ids.add(w.id);return true;
- });
-}
+export {validWaitlist} from "./student-auth-wix.mjs";
 
 export function validRegistrationDate(value){
  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<"1900-01-01")return false;
