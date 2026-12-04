@@ -9,5 +9,5 @@ test("LS6 strict combined response refuses invalid deadline, locked or unknown r
 });
 test("LS6 lab page reads one overview and does not preload lesson routes",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),gate=read("src/components/membership-course-gate.tsx"),page=read("src/components/practical/LabSessionPage.tsx"),resume=read("src/components/practical/LabResumeCard.tsx");
- assert.ok(gate.includes("const r=await lab?.()"));assert.ok(gate.includes("validLabOverview(r.labOverview)"));assert.ok(page.includes("useLabOverview()"));assert.ok(!page.includes("useLevelProgress("));assert.ok(!resume.includes("openProgressReader"));assert.ok(page.includes("preload={false}"));assert.ok(gate.includes("await access?.(target.target)"));
+ assert.ok(gate.includes("const r=await lab?.()"));assert.ok(gate.includes("validLabOverview(r.labOverview)"));assert.ok(page.includes("useLabOverview()"));assert.ok(!page.includes("useLevelProgress("));assert.ok(!resume.includes("openProgressReader"));assert.ok(page.includes("preload={false}"));assert.ok(gate.includes("await access?.(target.target,true)"));
 });
