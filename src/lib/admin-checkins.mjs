@@ -12,3 +12,16 @@ export function validAdminCheckinResponse(c,x){
  return new Set(x.items.map(b=>b?.bookingId)).size===x.items.length&&x.items.every(b=>exact(b,["bookingId","revision","studentId","startAt","endAt","status","codeStatus","expiresAt"])&&id(b.bookingId)&&id(b.revision)&&typeof b.studentId==="string"&&/^qa-j2-[a-f0-9]{64}$/.test(b.studentId)&&hours.some(h=>b.startAt===base+h*3600000)&&b.endAt===b.startAt+3600000&&["booked","attended","checked-out","no-show","excused","held-unpaid"].includes(b.status)&&["issued","checking","locked","redeemed","expired",null].includes(b.codeStatus)&&(b.codeStatus===null?b.expiresAt===null:time(b.expiresAt)&&b.expiresAt<=b.endAt&&b.expiresAt>b.startAt));
 }
 export async function adminCheckins(c,request=fetch,signal){if(!validAdminCheckinCommand(c))return {ok:false,status:"INVALID_INPUT"};try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(c),signal});const x=await r.json();return r.ok&&validAdminCheckinResponse(c,x)?x:{ok:false,status:["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","CHECKINS_CHANGED","CHECKIN_REFUSED","COMMIT_UNCONFIRMED"].includes(x?.status)?x.status:"CHECKINS_UNAVAILABLE"};}catch{return {ok:false,status:"CHECKINS_UNAVAILABLE"};}}
+
+ // Display-only eligibility; Wix remains the authority for issuance.
+export function checkinIssueState(row,snapshot){
+ if(!snapshot?.canIssue)return {enabled:false,reason:"Staff permission required."};
+ if(!["booked","attended"].includes(row.status))return {enabled:false,reason:"This reservation is not eligible for check-in."};
+ if(snapshot.observedAt<row.startAt)return {enabled:false,reason:"Available when the booked session begins."};
+ if(snapshot.observedAt>=row.endAt)return {enabled:false,reason:"This booked session has ended."};
+ return {enabled:true,reason:"Wix will verify membership and reservation eligibility when issuing."};
+}
+export function nextCheckinRefreshMs(snapshot){
+ const next=Math.min(...snapshot.items.flatMap(b=>[b.startAt,b.endAt,b.expiresAt]).filter(t=>typeof t==="number"&&t>snapshot.observedAt));
+ return Math.min(30000,Math.max(1000,next-snapshot.observedAt));
+}
