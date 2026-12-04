@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createDirectStudentAuth,STUDENT_AUTH_URL,captureNicknameCheckin,studentRequestTimeoutMs,captureNicknameLabOverview} from "../src/lib/student-auth-wix.mjs";
+import {createDirectStudentAuth,STUDENT_AUTH_URL,captureNicknameCheckin,studentRequestTimeoutMs,captureNicknameLabOverview,captureNicknameProjectAccess} from "../src/lib/student-auth-wix.mjs";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
 test("direct Wix login, session restore, and logout",async()=>{
@@ -105,4 +105,33 @@ test("LS9.4 dedicated request budgets and Lab transport failures are explicit; n
  const network=capture(new TypeError("failed fetch"));
  assert.ok(network);assert.deepEqual(await network(),{ok:false,status:"LAB_NETWORK_ERROR"});
  assert.equal(calls,2);
+});
+
+test("LS10.2 browser route grants reuse exact targets briefly without resetting Wix expiry",async()=>{
+ const s=ci4Session(),w=new EventTarget(),d=new EventTarget(),nav={onLine:true},calls=[];
+ w.sessionStorage=s;d.visibilityState="visible";
+ let now=1000,deny=false;
+ const mockFetch=async(_url,o)=>{calls.push(JSON.parse(o.body));return deny?response({ok:false,status:"LEVEL_LOCKED"},403):response({ok:true,status:"PROJECT_ACCESS_GRANTED",observedAt:100000,endsAt:160000});};
+ const mocks={window:w,document:d,navigator:nav,fetch:mockFetch,performance:{now:()=>now}};
+ const originals=Object.fromEntries(Object.keys(mocks).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ try{
+  for(const [k,v] of Object.entries(mocks))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:v});
+  const access=()=>captureNicknameProjectAccess({storage:s,reuseRouteGrant:true});
+  const learning={kind:"learning",projectId:"funny-cat"},building={kind:"building",projectId:"funny-cat"},quiz={kind:"quiz",projectId:"funny-cat"};
+  assert.equal((await access()(learning,true)).observedAt,100000);
+  now+=3000;assert.equal((await access()(learning,true)).observedAt,103000);assert.equal(calls.length,1);
+  assert.equal((await access()(building,true)).ok,true);assert.equal(calls.length,2);
+  assert.equal((await access()(quiz,true)).ok,true);assert.equal(calls.length,3);
+  await access()(learning,true,true);assert.equal(calls.length,4);
+  w.dispatchEvent(new Event("bsr-m1-progress-saved"));await access()(learning,true);assert.equal(calls.length,5);
+  now+=10000;await access()(learning,true);assert.equal(calls.length,6);
+  d.visibilityState="hidden";d.dispatchEvent(new Event("visibilitychange"));assert.equal((await access()(learning,true)).ok,false);assert.equal(calls.length,6);
+  d.visibilityState="visible";d.dispatchEvent(new Event("visibilitychange"));await access()(learning,true);assert.equal(calls.length,7);
+  deny=true;assert.equal((await access()(building,true)).status,"LEVEL_LOCKED");assert.equal((await access()(learning,true)).status,"LEVEL_LOCKED");assert.equal(calls.length,9);
+  deny=false;await access()(learning,true);assert.equal(calls.length,10);
+  const prior=access();s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));
+  assert.equal((await prior(learning,true)).status,"STUDENT_AUTH_REQUIRED");await access()(learning,true);assert.equal(calls.length,11);
+ }finally{
+  for(const [k,descriptor] of Object.entries(originals)){if(descriptor)Object.defineProperty(globalThis,k,descriptor);else delete globalThis[k];}
+ }
 });
