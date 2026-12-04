@@ -23,7 +23,7 @@ test("LS2 countdown uses shared verified deadline; expiry never resets it",()=>{
 });
 test("LS2 uses Wix projection, locks unknown levels, and preserves real curriculum routes",()=>{
  const page=read("src/components/practical/LabSessionPage.tsx");
- assert.ok(page.includes('locked=!row||row.status==="locked"'));
+ assert.ok(page.includes('locked=!active||!row||row.status==="locked"'));
  assert.ok(page.includes('to="/practical/level-1"'));
  assert.ok(page.includes('to="/practical/levels/$levelNumber"'));
  assert.ok(page.includes('r.status==="completed"'));
@@ -55,7 +55,7 @@ test("LS8 check-in hands off a verified snapshot without blocking the Lab landin
  assert.ok(route.includes("a.join(code,true)"));
  assert.ok(route.includes('navigate({to:"/student/lab-session",replace:true})'));
  assert.ok(gate.includes("consumeLabHandoff(sessionStorage)"));
- assert.ok(gate.includes('if(labLanding&&status==="checking")'));
+ assert.ok(gate.includes('if(labLanding)return <VerifiedLabDeadline.Provider value={null}>'));
  assert.ok(gate.includes("if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now());}else void check();"));
  assert.ok(transport.includes("labHandoffs.delete(storage)"));
  assert.ok(transport.includes("epoch(storage)!==h.epoch"));
@@ -72,4 +72,20 @@ test("LS8.3 protected activities use one combined authorization request before l
  assert.ok(!branch.includes("await reader()"));assert.ok(!branch.includes("learning?.status()"));
  assert.ok(transport.includes("data.endsAt<=data.observedAt"));
  assert.ok(transport.includes("data.endsAt-data.observedAt>7200000"));
+});
+
+test("LS9.1 shows all six public curriculum cards even when verification fails, without exposing private progress or links",()=>{
+ const gate=read("src/components/membership-course-gate.tsx"),page=read("src/components/practical/LabSessionPage.tsx");
+ const names=["Little Inventors","Creative Builders","Problem Solvers","Tech Explorers","Innovators","Future Makers"];
+ assert.ok(names.every(n=>page.includes('"'+n+'"')));
+ assert.ok(page.includes('{!active&&<section role="status"'));
+ assert.ok(page.includes('{names.map((name,i)=>'));
+ assert.ok(!page.includes('{!active?<section'));
+ assert.ok(page.includes('locked=!active||!row||row.status==="locked"'));
+ assert.ok(page.includes('active&&snapshot?.resume'));
+ assert.ok(page.includes('deadline>performance.now()'));
+ assert.ok(page.includes('pending?"--:--":"Unavailable"'));
+ assert.ok(gate.includes('if(labLanding)return <VerifiedLabDeadline.Provider value={null}>'));
+ assert.ok(gate.includes('value={{snapshot:null,status,refresh:'));
+ assert.ok(page.includes('onClick={refresh}'));
 });
