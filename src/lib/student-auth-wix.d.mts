@@ -56,7 +56,7 @@ export type BookingHistory={reminders?:{id:string;bookingId:string;startAt:numbe
 export function validBookingHistory(value:unknown):value is BookingHistory;
 export function captureNicknameBookingHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameCheckin(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;join:(code:string)=>Promise<Reply>;redeem:(bookingId:string,code:string)=>Promise<Reply>;claimManual:(bookingId:string)=>Promise<Reply>}|null;
+export function captureNicknameCheckin(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;join:(code:string,includeLab?:boolean)=>Promise<Reply>;redeem:(bookingId:string,code:string)=>Promise<Reply>;claimManual:(bookingId:string)=>Promise<Reply>}|null;
 
 export function captureNicknameLearning(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;start:()=>Promise<Reply>}|null;
 
@@ -96,3 +96,5 @@ export function validWaitlist(value:unknown):value is WaitlistSnapshot;
 export function captureNicknameBookingActions(options:{storage:Storage;request?:typeof fetch;url?:string;reconcileUnconfirmed?:boolean}):{book:(day:string,hour:number,requestId:string)=>Promise<Reply>;cancelBooking:(bookingId:string,revision:string,requestId:string)=>Promise<Reply>;rescheduleBooking:(bookingId:string,revision:string,day:string,hour:number,requestId:string)=>Promise<Reply>;waitlist:WaitlistAction}|null;
 
 export function captureNicknameLabOverview(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+
+export function consumeLabHandoff(storage:Storage):{snapshot:LabOverview;deadline:number}|null;
