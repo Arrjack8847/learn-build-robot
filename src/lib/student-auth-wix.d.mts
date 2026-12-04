@@ -55,7 +55,7 @@ export type BookingHistory={reminders?:{id:string;bookingId:string;startAt:numbe
 export function validBookingHistory(value:unknown):value is BookingHistory;
 export function captureNicknameBookingHistory(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameCheckin(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;redeem:(bookingId:string,code:string)=>Promise<Reply>;claimManual:(bookingId:string)=>Promise<Reply>}|null;
+export function captureNicknameCheckin(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;join:(code:string)=>Promise<Reply>;redeem:(bookingId:string,code:string)=>Promise<Reply>;claimManual:(bookingId:string)=>Promise<Reply>}|null;
 
 export function captureNicknameLearning(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;start:()=>Promise<Reply>}|null;
 

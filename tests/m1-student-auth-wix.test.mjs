@@ -54,3 +54,20 @@ test("CI7 manual claim without verified attendance cannot invent a check-in pass
  assert.deepEqual(await api.claimManual(ci4Booking),{ok:false,status:"CHECKIN_REFUSED"});
  assert.deepEqual(calls,["nickname-checkin-manual-claim","nickname-checkin-status"]);
 });
+
+test("CI-N6 classroom join uses the existing nickname session and sends no booking ID",async()=>{
+ const calls=[],validUntil=1800000000000,api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{calls.push(JSON.parse(o.body));assert.equal(o.headers.Authorization,"Bearer "+"S".repeat(43));return response({ok:true,status:"CHECKED_IN",bookingId:ci4Booking,validUntil});}});
+ assert.deepEqual(await api.join("012345"),{ok:true,status:"CHECKED_IN",validUntil});assert.deepEqual(calls,[{code:"012345",action:"nickname-classroom-join"}]);
+});
+test("CI-N6 invalid or refused shared code does not replay or fabricate success",async()=>{
+ const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{calls.push(JSON.parse(o.body).action);return response({ok:false,status:"CLASSROOM_CODE_REFUSED"},409);}});
+ assert.equal((await api.join("123")).status,"INVALID_INPUT");assert.equal((await api.join("012345")).status,"CLASSROOM_CODE_REFUSED");assert.deepEqual(calls,["nickname-classroom-join"]);
+});
+test("CI-N6 uncertain join reconciles once against current pass without replay",async()=>{
+ const calls=[],validUntil=1800000000000,api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);return action==="nickname-classroom-join"?response({ok:false,status:"COMMIT_UNCONFIRMED"},503):response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil}});}});
+ assert.equal((await api.join("012345")).ok,true);assert.deepEqual(calls,["nickname-classroom-join","nickname-checkin-status"]);
+});
+test("CI-N6 replacement session cannot receive old join result",async()=>{
+ const s=ci4Session(),api=captureNicknameCheckin({storage:s,request:async()=>{s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));return response({ok:true,status:"CHECKED_IN",bookingId:ci4Booking,validUntil:1800000000000});}});
+ assert.equal((await api.join("012345")).ok,false);
+});
