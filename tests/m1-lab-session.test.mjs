@@ -34,7 +34,7 @@ test("LS3 dashboard refreshes verified progress while active and offers final as
  const page=read("src/components/practical/LabSessionPage.tsx"),hook=read("src/lib/use-level-progress.ts");
  assert.ok(page.includes("useLabOverview()"));
  assert.ok(page.includes('!locked&&row?.status==="awaiting-final"'));
- assert.ok(page.includes('"/practical/level-"+n+"/final-build"'));
+ assert.ok(page.includes('`/practical/level-${n as 1|2|3|4|5|6}/final-build`'));
  assert.ok(hook.includes("validLevelProgress(r.progression)"));
  assert.ok(hook.includes("if(inFlight)"));
  assert.ok(hook.includes('document.visibilityState==="visible"&&navigator.onLine'));
@@ -138,4 +138,14 @@ test("LS10.4 Lab aliases share admission and routine checkpoints do not recheck 
  assert.ok(gate.includes('if(!isLab&&(event as CustomEvent<{kind?:string}>).detail?.kind==="visit")return;'));
  assert.ok(gate.includes('if(inFlight&&!disposed&&!invalidated&&!suspended){queued=true;return;}refresh();'));
  assert.ok(gate.includes("await access?.(target.target,true,true)"));
+});
+
+test("LS10.5 internal resume and assessment navigation preserves the SPA Lab owner",()=>{
+ const resume=read("src/components/practical/LabResumeCard.tsx"),lab=read("src/components/practical/LabSessionPage.tsx"),categories=read("src/components/practical/ResponsiveCategories.tsx"),final=read("src/components/m1-final-assessment.tsx");
+ assert.ok(resume.includes('to="/practical/$projectId" params={{projectId:target.projectId}}'));
+ assert.ok(resume.includes('slide:target.position'));
+ assert.ok(lab.includes('Open final assessment</Link>'));
+ assert.ok(categories.includes('to={`/practical/level-'));
+ assert.ok(final.includes('Return to Lab Session</Link>'));
+ assert.ok(final.includes('Open assigned project</Link>'));
 });
