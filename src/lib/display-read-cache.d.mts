@@ -9,7 +9,7 @@ export function createDisplayReadCache(options?:{now?:()=>number}):{
 };
 export function affectedFlightActions(event:unknown):string[]|null;
 export function createDisplaySingleFlight():{
- read<T>(key:string,options:{current:()=>boolean;load:()=>Promise<T>}):Promise<T|{ok:false;status:string}>;
+ read<T>(key:string,options:{current:()=>boolean;load:(stillCurrent:()=>boolean)=>Promise<T>;signal?:AbortSignal}):Promise<T|{ok:false;status:string}>;
  invalidate():void;
  invalidateActions(actions:string[]|null):void;
 };
