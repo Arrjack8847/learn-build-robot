@@ -29,8 +29,8 @@ export function AdminClassroom({refreshVersion=0}:{refreshVersion?:number}){
  async function change(c:ClassroomCommand){
   if(lock.current||!data)return;lock.current=true;setBusy(true);setShown(null);setMessage("");
   try{const r=await adminClassroom(c);if(!alive.current)return;
-   if(r.ok&&r.status==="CLASSROOM_CODE_ISSUED"){const sample=clock.current,deadline=sample?sample.started+r.expiresAt-sample.at:0;if(deadline>performance.now())setShown({code:r.code,sessionId:r.session.id,generation:r.session.codeGeneration,expiresAt:r.expiresAt,deadline});setMessage("Classroom code issued. Display it only to your class.");}
-   else if(r.ok)setMessage(r.status==="CLASSROOM_OPEN"?"Classroom opened. Generate its shared code.":"Classroom closed. Existing attendance is retained.");
+   if(r.ok&&(r.status==="CLASSROOM_CODE_ISSUED"||r.status==="CLASSROOM_OPEN")&&typeof r.code==="string"&&typeof r.expiresAt==="number"){const sample=clock.current,deadline=sample?sample.started+r.expiresAt-sample.at:0;if(deadline>performance.now())setShown({code:r.code,sessionId:r.session.id,generation:r.session.codeGeneration,expiresAt:r.expiresAt,deadline});setMessage("Classroom code ready. Display it only to your class.");}
+   else if(r.ok)setMessage(r.status==="CLASSROOM_OPEN"?"Classroom opened, but this existing code cannot be displayed. Use Generate or Replace code if needed.":"Classroom closed. Existing attendance is retained.");
    else setMessage("Not confirmed: "+r.status+". Refresh status before retrying.");
   }finally{lock.current=false;if(alive.current){setData(null);setBusy(false);setRefresh(n=>n+1);}}
  }
@@ -66,13 +66,14 @@ export function AdminClassroom({refreshVersion=0}:{refreshVersion?:number}){
   {message&&<p role="status" className="text-sm">{message}</p>}
   {!data?<p role="status">Waiting for verified Wix classroom status.</p>:!data.slot?<p>No current Robotics time slot.</p>:<>
    <div className="flex flex-wrap items-center justify-between gap-2"><strong>{time(data.slot.startAt)} – {time(data.slot.endAt)} MYT</strong><span>{present}/{data.items.length} attendance recorded</span></div>
-   {!data.session?<button className={btn} disabled={busy} onClick={()=>void change({action:"classroom-open",startAt:data.slot!.startAt})}>Open classroom</button>:<div className="flex flex-wrap gap-2">
+   {!data.session?<button className={btn} disabled={busy} onClick={()=>void change({action:"classroom-open",startAt:data.slot!.startAt})}>Open classroom &amp; generate code</button>:<div className="flex flex-wrap gap-2">
+    {!shown&&<button className={btn} disabled={busy} onClick={()=>void change({action:"classroom-open",startAt:data.slot!.startAt})}>Show session code</button>}
     <button className={btn} disabled={busy||data.session.codeGeneration>=20} onClick={()=>{const s=data.session!;if(s.codeGeneration===0||window.confirm("Replace the classroom code? The previous code will stop working."))void change({action:"classroom-issue",sessionId:s.id,expectedGeneration:s.codeGeneration});}}>{data.session.codeGeneration?"Replace code":"Generate code"}</button>
     <button className={btn} disabled={busy} onClick={()=>{if(window.confirm("Close check-in for this classroom? Existing attendance is retained."))void change({action:"classroom-close",sessionId:data.session!.id});}}>Close check-in</button>
    </div>}
    {shown&&data.session?.id===shown.sessionId&&data.session.codeGeneration===shown.generation&&<div className="rounded-xl bg-sky-50 p-5 text-center"><p className="text-sm">Shared classroom code</p><strong className="text-4xl tracking-widest">{shown.code}</strong><p>Valid until {time(shown.expiresAt)} MYT or closed.</p><button className={btn} onClick={()=>setShown(null)}>Hide code</button></div>}
    <div className="divide-y">{data.items.map(x=><div key={x.bookingId} className="flex items-center justify-between gap-2 py-3"><div><p className="font-semibold">{x.name??"Student "+x.studentId.slice(-8)}</p>{x.checkedInAt!==null&&<p className="text-xs text-slate-600">{time(x.checkedInAt)} MYT</p>}</div><div className="flex flex-wrap items-center justify-end gap-2"><span className="text-sm">{x.checkedInAt!==null?x.status==="checked-out"?"Checked out":"Checked in":x.status==="booked"?"Awaiting check-in":x.status.replaceAll("-"," ")}</span>{x.status==="attended"&&x.checkedInAt!==null&&<button type="button" className={btn} disabled={busy} onClick={()=>void authorize(x)}>Authorize learning</button>}</div></div>)}</div>
-   {!data.items.length&&<p className="text-sm">No booked students in this slot.</p>}
+   {!data.items.length&&<p className="text-sm">No booked students in this slot. You can still open the classroom and display its code.</p>}
    <a href="/staff/admin?section=progress" className="block text-sm font-bold text-sky-700">View learning sessions and manage access</a>
   </>}
  </section>;

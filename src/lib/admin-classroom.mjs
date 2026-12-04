@@ -10,7 +10,7 @@ export function validClassroomCommand(c){
 }
 export function validClassroomResponse(c,r){
  if(!validClassroomCommand(c)||r?.ok!==true)return false;
- if(c.action==="classroom-open")return exact(r,["ok","status","session"])&&r.status==="CLASSROOM_OPEN"&&session(r.session)&&r.session.startAt===c.startAt&&r.session.closedAt===null;
+ if(c.action==="classroom-open")return r.status==="CLASSROOM_OPEN"&&session(r.session)&&r.session.startAt===c.startAt&&r.session.closedAt===null&&(exact(r,["ok","status","session"])||exact(r,["ok","status","session","code","expiresAt"])&&r.session.codeGeneration>0&&typeof r.code==="string"&&/^\d{6}$/.test(r.code)&&r.expiresAt===r.session.endAt);
  if(c.action==="classroom-close")return exact(r,["ok","status","session"])&&r.status==="CLASSROOM_CLOSED"&&session(r.session)&&r.session.id===c.sessionId&&r.session.closedAt!==null;
  if(c.action==="classroom-issue")return exact(r,["ok","status","session","code","expiresAt"])&&r.status==="CLASSROOM_CODE_ISSUED"&&session(r.session)&&r.session.id===c.sessionId&&r.session.closedAt===null&&r.session.codeGeneration===c.expectedGeneration+1&&typeof r.code==="string"&&/^\d{6}$/.test(r.code)&&r.expiresAt===r.session.endAt;
  if(!exact(r,["ok","status","observedAt","slot","session","items"])||r.status!=="ADMIN_CLASSROOM"||!time(r.observedAt)||!(r.slot===null||slot(r.slot)&&r.observedAt>=r.slot.startAt&&r.observedAt<r.slot.endAt)||!(r.session===null||session(r.session)&&r.slot&&r.session.startAt===r.slot.startAt&&r.session.closedAt===null&&r.session.openedAt<=r.observedAt)||!Array.isArray(r.items)||r.items.length>5||(!r.slot&&r.items.length))return false;

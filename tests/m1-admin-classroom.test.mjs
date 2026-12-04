@@ -20,3 +20,13 @@ test("CI-N9 classroom polling is single-flight, adaptive and cleans up on unmoun
  assert.match(source,/Math.min\(60000,Math.max\(15000,delay\*2\)\)/);
  assert.match(source,/controller.abort\(\);window.clearTimeout\(timer\)/);
 });
+
+test("SC1 open response carries the session code, while legacy replies remain compatible",()=>{
+ const c={action:"classroom-open",startAt:start},r={ok:true,status:"CLASSROOM_OPEN",session:s,code:"012345",expiresAt:end};
+ assert.equal(validClassroomResponse(c,r),true);
+ assert.equal(validClassroomResponse(c,{ok:true,status:"CLASSROOM_OPEN",session:s}),true);
+ assert.equal(validClassroomResponse(c,{...r,expiresAt:end+1}),false);
+ assert.equal(validClassroomResponse(c,{...r,session:{...s,codeGeneration:0}}),false);
+ assert.equal(validClassroomResponse(c,{...r,code:"12345"}),false);
+ assert.equal(validClassroomResponse(c,{...r,session:{...s,codeState:{}}}),false);
+});
