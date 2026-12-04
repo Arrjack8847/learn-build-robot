@@ -1,0 +1,38 @@
+name: Booking routing probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/booking-routing-probe.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check isolated Wix actions without authentication
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const url = "https://designerbestemread.wixstudio.com/my-site-1/_functions/bsrStudentAuth?rc=test-site";
+          const actions = ["nickname-booking-availability", "nickname-booking-create", "nickname-waitlist-view"];
+          let failed = false;
+          for (const action of actions) {
+            try {
+              const response = await fetch(url, {
+                method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+                headers: {"Origin":"http://localhost:8000","Content-Type":"application/json"},
+                body: JSON.stringify({action})
+              });
+              const body = await response.json();
+              const code = typeof body.status === "string" && /^[A-Z_]{1,64}$/.test(body.status) ? body.status : "UNRECOGNIZED_RESPONSE";
+              console.log(action + " HTTP " + response.status + " " + code);
+              if (response.status !== 401 || code !== "STUDENT_AUTH_REQUIRED" || body.ok !== false) failed = true;
+            } catch {
+              console.log(action + " PROBE_UNAVAILABLE");
+              failed = true;
+            }
+          }
+          if (failed) process.exitCode = 1;
+          NODE
