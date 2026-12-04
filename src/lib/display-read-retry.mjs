@@ -22,3 +22,9 @@ export async function retryDisplayRead({send,current,signal,delay=ms=>new Promis
  if(!allowed())throw abort();
  return send(signal);
 }
+
+// The external cancellation signal and local deadline both remain effective.
+export function boundedReadSignal(signal,timeoutMs=30000){
+ const deadline=AbortSignal.timeout(timeoutMs);
+ return signal?AbortSignal.any([signal,deadline]):deadline;
+}
