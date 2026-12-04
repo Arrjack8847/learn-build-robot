@@ -32,4 +32,4 @@ export function openUpcomingBookingsReader(){if(typeof window==="undefined")retu
 
 export function openBookingHistoryReader(){if(typeof window==="undefined")return null;try{return captureNicknameBookingHistory({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});}catch{return null;}}
 
-export function openBookingActions(){if(typeof window==="undefined")return null;try{return captureNicknameBookingActions({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});}catch{return null;}}
+export function openBookingActions(){if(typeof window==="undefined")return null;try{return captureNicknameBookingActions({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined,reconcileUnconfirmed:true});}catch{return null;}}
