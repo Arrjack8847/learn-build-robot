@@ -81,19 +81,22 @@ test("R5 dashboard payment controls require separate verified email and account 
  assert.ok(!controls.includes("session.checkout("));
 });
 
-test("R6 booking management uses the verified account's Wix operations",()=>{
+test("R6 student booking uses the existing nickname session without a second OTP",()=>{
  const dashboard=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8");
- const controls=readFileSync(new URL("../src/components/account-payment-controls.tsx",import.meta.url),"utf8");
+ const progress=readFileSync(new URL("../src/lib/m1-progress.ts",import.meta.url),"utf8");
  const checkin=readFileSync(new URL("../src/routes/student.check-in.tsx",import.meta.url),"utf8");
- assert.ok(dashboard.includes('purpose="booking"'));
- assert.ok(dashboard.includes('href="/student/check-in"'));
- assert.ok(dashboard.includes('search={{section:"learning"}}'));
- assert.ok(controls.includes('const booking=purpose==="booking"'));
- assert.ok(controls.includes('stage==="ready"&&'));
- for(const method of ["book","cancelBooking","rescheduleBooking","waitlist"])assert.ok(controls.includes(method+"={session."+method+"}"),method);
- assert.ok(controls.includes('openBookingHistory={openHistory}'));
- assert.ok(controls.includes("session.verify(email,code)"));
- assert.ok(controls.includes("session.pinRecovery()"));
+ const section=dashboard.split('{section==="booking"&&<>')[1]?.split('{section==="learning"')[0];
+ assert.ok(section);
+ assert.ok(section.includes('<BookingAvailabilityPanel'));
+ assert.ok(section.includes('openReader={openBookingAvailabilityReader}'));
+ assert.ok(section.includes('openUpcomingReader={openUpcomingBookingsReader}'));
+ assert.ok(section.includes('openBookingHistory={openBookingHistoryReader}'));
+ assert.ok(section.includes('{...(openBookingActions()??{})}'));
+ assert.ok(!section.includes('AccountPaymentControls'));
+ assert.ok(!dashboard.includes('purpose="booking"'));
+ assert.ok(progress.includes('captureNicknameBookingActions({storage:window.sessionStorage'));
+ assert.ok(section.includes('href="/student/check-in"'));
+ assert.ok(section.includes('search={{section:"learning"}}'));
  assert.ok(checkin.includes('href="/student/dashboard?section=booking"'));
  assert.ok(checkin.includes('{until&&<a href="/student/dashboard?section=learning"'));
  assert.ok(checkin.includes("a.redeem(selected,code)"));
