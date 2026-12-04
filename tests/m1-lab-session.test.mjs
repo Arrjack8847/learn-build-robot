@@ -49,3 +49,17 @@ test("LS3 direct categories, projects, quizzes and final builds all map to serve
   assert.deepEqual(projectAccessTarget("/quiz/level-"+n+"-example"),{scope:"target",target:{kind:"quiz",projectId:"level-"+n+"-example"}});
  }
 });
+
+test("LS8 check-in hands off a verified snapshot without blocking the Lab landing or replaying a grant",()=>{
+ const gate=read("src/components/membership-course-gate.tsx"),route=read("src/routes/student.check-in.tsx"),transport=read("src/lib/student-auth-wix.mjs");
+ assert.ok(route.includes("a.join(code,true)"));
+ assert.ok(route.includes('navigate({to:"/student/lab-session",replace:true})'));
+ assert.ok(gate.includes("consumeLabHandoff(sessionStorage)"));
+ assert.ok(gate.includes('if(labLanding&&status==="checking")'));
+ assert.ok(gate.includes("if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now());}else void check();"));
+ assert.ok(transport.includes("labHandoffs.delete(storage)"));
+ assert.ok(transport.includes("epoch(storage)!==h.epoch"));
+ assert.ok(transport.includes("now>=h.deadline"));
+ assert.ok(transport.includes("live.student!==h.student"));
+ assert.ok(gate.includes("await access?.(target.target)"));
+});
