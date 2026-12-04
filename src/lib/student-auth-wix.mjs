@@ -179,7 +179,12 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     if(action==="nickname-final-submit"&&data.attempt?.attemptId!==body?.attemptId)return invalid();
     return {ok:true,status:data.status,observedAt:data.observedAt,finalAttempt:data.attempt};
    }else if(action==="nickname-project-access"){
-    if(data.status!=="PROJECT_ACCESS_GRANTED"||Object.keys(data).length!==2)return invalid();
+    if(data.status!=="PROJECT_ACCESS_GRANTED")return invalid();
+    if(body?.includeDeadline===true){
+     if(Object.keys(data).length!==4||!Number.isSafeInteger(data.observedAt)||data.observedAt<=0||!Number.isSafeInteger(data.endsAt)||data.endsAt<=data.observedAt||data.endsAt-data.observedAt>7200000)return invalid();
+     return {ok:true,status:data.status,observedAt:data.observedAt,endsAt:data.endsAt};
+    }
+    if(Object.keys(data).length!==2)return invalid();
     return {ok:true,status:data.status};
    }else if(action==="nickname-lab-overview"){
     if(!validLabOverview(data))return invalid();return {ok:true,status:data.status,labOverview:data};
@@ -457,7 +462,7 @@ export function captureNicknameLearning(options){try{const s=load(options.storag
 
 export function captureNicknameLevelProgress(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-level-progress",{},s.student);}catch{return null;}}
 
-export function captureNicknameProjectAccess(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return target=>a("nickname-project-access",{target},s.student);}catch{return null;}}
+export function captureNicknameProjectAccess(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return (target,includeDeadline=false)=>a("nickname-project-access",includeDeadline?{target,includeDeadline:true}:{target},s.student);}catch{return null;}}
 
 export function captureNicknameFinal(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:level=>a("nickname-final-status",{level},s.student),start:level=>a("nickname-final-start",{level},s.student),submit:(level,attemptId)=>a("nickname-final-submit",{level,attemptId},s.student)};}catch{return null;}}
 
