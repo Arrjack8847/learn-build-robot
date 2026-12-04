@@ -55,7 +55,7 @@ function HomeAccountNavigation({ mobile = false }: { mobile?: boolean }) {
   const preload=useIntentPreload();
   return (
     <nav aria-label="Account navigation" className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 py-2 text-sm font-bold">
-      <Link to="/auth/" search={{}} preload={preload} preloadDelay={180} className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</Link>
+      <Link to="/auth" search={{legacy:undefined,register:undefined,parent:undefined}} preload={preload} preloadDelay={180} className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</Link>
       {mobile && <MobileLogoIntro />}
       {import.meta.env.DEV && (
         <>

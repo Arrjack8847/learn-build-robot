@@ -5,7 +5,7 @@ test("PF9 route prefetch honors data saver and avoids slow or unknown connection
 });
 test("PF9 route intent is restricted to explicit homepage account links",()=>{
  const home=readFileSync(new URL("../src/routes/index.tsx",import.meta.url),"utf8");
- for(const route of ["/auth/","/parent/sign-in","/staff/admin"])assert.ok(home.includes('to="'+route+'"'+(route==="/auth/"?' search={{}}':'')+' preload={preload} preloadDelay={180}'));
+ for(const route of ["/auth","/parent/sign-in","/staff/admin"])assert.ok(home.includes('to="'+route+'"'+(route==="/auth"?' search={{legacy:undefined,register:undefined,parent:undefined}}':'')+' preload={preload} preloadDelay={180}'));
  const router=readFileSync(new URL("../src/router.tsx",import.meta.url),"utf8");assert.ok(!router.includes("defaultPreload:"));
  for(const path of ["auth.index.tsx","parent.sign-in.tsx","staff.admin.tsx"]){
   const source=readFileSync(new URL("../src/routes/"+path,import.meta.url),"utf8");assert.ok(!/\bloader\s*:/.test(source));

@@ -1,0 +1,1 @@
+export function createSectionPrefetch<T extends string>(options:{loaders:Partial<Record<T,()=>Promise<unknown>>>;eligible:()=>boolean;delay?:number;schedule?:typeof setTimeout;cancel?:typeof clearTimeout}):{enter(key:T):void;leave(key:T):void;clear():void;dispose():void};

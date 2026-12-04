@@ -24,6 +24,7 @@ import {useProgress} from "@/context/ProgressContext";
 import {studentAuth,studentAuthError} from "@/lib/student-auth";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy,useEffect,useState } from "react";
+import {useSectionPrefetch} from "@/lib/use-section-prefetch";
 import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw,LayoutDashboard,CalendarDays,ChartNoAxesCombined,CreditCard,Wallet,Bell,Settings } from "lucide-react";
 import {resumeTarget} from "@/lib/resume-target.mjs";
 import { getProject, practicalProjects } from "@/data/practical";
@@ -59,6 +60,19 @@ const dashboardSections=[
  {id:"settings",label:"Account settings",Icon:Settings},
 ] as const;
 type DashboardSection=(typeof dashboardSections)[number]["id"];
+// Warm only one representative panel per destination; never mount a component
+// or call a data reader speculatively. The existing React.lazy imports reuse
+// the same browser module cache.
+const studentSectionImports:Partial<Record<DashboardSection,()=>Promise<unknown>>>={
+ booking:()=>import("@/components/booking-availability-panel"),
+ learning:()=>import("@/components/learning-session-panel"),
+ progress:()=>import("@/components/level-progress-panel"),
+ rewards:()=>import("@/components/experience-points-panel"),
+ membership:()=>import("@/components/student-membership-card"),
+ payments:()=>import("@/components/account-payment-controls"),
+ notifications:()=>import("@/components/notification-centre-panel"),
+ settings:()=>import("@/components/account-payment-controls")
+};
 function normalizeDashboardSearch(search:Record<string,unknown>):{section?:DashboardSection}{
  const section=dashboardSections.find(item=>item.id===search["section"])?.id;
  return section&&section!=="overview"?{section}:{};
@@ -152,6 +166,7 @@ function M1Dashboard(){
  const {cloudProgress,cloudStatus,cloudRefreshing,refreshCloud}=useProgress();
  const section=Route.useSearch().section??"overview";
  const currentSection=dashboardSections.find(item=>item.id===section)!;
+ const prefetchSection=useSectionPrefetch(studentSectionImports,cloudStatus==="ready"&&!!cloudProgress&&!cloudRefreshing,section);
  const [selecting,setSelecting]=useState(false),[selectionMessage,setSelectionMessage]=useState("");
  const [signingOut,setSigningOut]=useState(false),[signOutMessage,setSignOutMessage]=useState("");
  async function signOut(){if(signingOut)return;setSigningOut(true);setSignOutMessage("");try{const result=await studentAuth("nickname-logout");if(result.ok){window.location.replace("/auth/");return;}setSignOutMessage(studentAuthError(result.status));}finally{setSigningOut(false);}}
@@ -162,7 +177,7 @@ function M1Dashboard(){
  {signOutMessage&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{signOutMessage} <a href="/auth/" className="font-bold underline">Return to login</a></p>}
  <div className="grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
  <nav aria-label="Account dashboard navigation" className="grid grid-cols-2 gap-1 self-start rounded-2xl border border-sky-100 bg-white p-2 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1">
- {dashboardSections.map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={id==="overview"?{}:{section:id}} aria-current={section===id?"page":undefined} className={"flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 "+(section===id?"bg-sky-600 text-white":"text-slate-700 hover:bg-sky-50")}><Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></Link>)}
+ {dashboardSections.map(({id,label,Icon})=><Link key={id} {...prefetchSection(id)} to="/student/dashboard" search={id==="overview"?{}:{section:id}} aria-current={section===id?"page":undefined} className={"flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 "+(section===id?"bg-sky-600 text-white":"text-slate-700 hover:bg-sky-50")}><Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></Link>)}
  </nav>
  <div className="min-w-0 space-y-4" aria-label={currentSection.label}>
  <h1 className="text-xl font-black">{currentSection.label}</h1>
@@ -170,7 +185,7 @@ function M1Dashboard(){
  {cloudStatus==="loading"?<section className={card} aria-busy="true"><p role="status" className="text-sm font-medium text-slate-600">Loading your account information…</p><div aria-hidden="true" className="mt-4 space-y-3 motion-safe:animate-pulse"><div className="h-5 w-1/2 rounded bg-sky-100"/><div className="grid grid-cols-2 gap-3"><div className="h-20 rounded-xl bg-sky-50"/><div className="h-20 rounded-xl bg-sky-50"/></div><div className="h-16 rounded-xl bg-sky-50"/></div></section>:cloudStatus!=="ready"||!cloudProgress?<section className={card}><p role="alert" className="text-sm">{cloudStatus==="guest"?"Sign in to view your account.":"Your account information could not be confirmed. Please retry."}</p><a href="/auth/" className="mt-4 inline-block font-bold text-sky-700">Student account</a>{cloudStatus!=="guest"&&<button type="button" onClick={refreshCloud} className="ml-4 font-bold text-sky-700">Retry</button>}</section>:<>
  {section==="overview"&&<>
  <section className={card}><div className="flex items-center justify-between gap-3"><h2 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h2><button type="button" onClick={refreshCloud} disabled={cloudRefreshing} className="flex items-center gap-2 text-sm font-bold disabled:opacity-50"><RefreshCw className="size-4"/>{cloudRefreshing?"Refreshing…":"Refresh"}</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Completed lessons</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.completedLessonIds.length,0)}</p></div><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Quizzes passed</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.quizResults.filter(q=>q.verification==="server-verified"&&q.status==="passed").length,0)}</p></div></div></section>
- <section className={card}><h2 className="text-lg font-black">Quick actions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{dashboardSections.filter(item=>["booking","learning","membership","notifications"].includes(item.id)).map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id}} className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 p-3 font-bold text-sky-700 hover:bg-sky-50"><Icon className="size-5"/>{label}</Link>)}</div></section>
+ <section className={card}><h2 className="text-lg font-black">Quick actions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{dashboardSections.filter(item=>["booking","learning","membership","notifications"].includes(item.id)).map(({id,label,Icon})=><Link key={id} {...prefetchSection(id)} to="/student/dashboard" search={{section:id}} className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 p-3 font-bold text-sky-700 hover:bg-sky-50"><Icon className="size-5"/>{label}</Link>)}</div></section>
  </>}
  {section==="notifications"&&<DashboardPanelBoundary key={"notices-"+cloudProgress.student.id}><NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/></DashboardPanelBoundary>}
  {section==="membership"&&<><DashboardPanelBoundary key={cloudProgress.student.id}><StudentMembershipCard key={cloudProgress.student.id} initialMembership={cloudProgress.dashboardMembership}/></DashboardPanelBoundary><Link to="/student/dashboard" search={{section:"payments"}} className="block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Manage payments and renewal</Link></>}
