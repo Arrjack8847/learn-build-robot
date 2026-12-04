@@ -1,4 +1,4 @@
-export type ReportKind="attendance"|"capacity"|"resources"|"deposits"|"activity"|"progress"|"membership";
+export type ReportKind="attendance"|"attendance-detail"|"capacity"|"resources"|"deposits"|"activity"|"progress"|"membership";
 export type ReportCommand={action:"admin-report";report:ReportKind;days:0|7|30|90;nickname:string};
 export type ReportResult={ok:true;status:"ADMIN_REPORT";report:ReportKind;days:0|7|30|90;nickname:string;environment:"private-qa";timeZone:"Asia/Kuala_Lumpur";observedAt:number;columns:string[];rows:(string|number|null)[][]};
 export const REPORT_COLUMNS:Record<ReportKind,string[]>;
