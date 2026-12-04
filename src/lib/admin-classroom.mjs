@@ -1,0 +1,22 @@
+const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(v=>Object.hasOwn(x,v));
+const id=x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{16,128}$/.test(x);
+const time=x=>Number.isSafeInteger(x)&&x>0&&x<=8640000000000000;
+const generation=x=>Number.isInteger(x)&&x>=0&&x<=20;
+const slot=x=>exact(x,["startAt","endAt"])&&time(x.startAt)&&x.endAt===x.startAt+3600000;
+const session=x=>exact(x,["id","day","startAt","endAt","openedAt","closedAt","staffId","codeGeneration"])&&id(x.id)&&id(x.staffId)&&typeof x.day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&time(x.startAt)&&x.endAt===x.startAt+3600000&&time(x.openedAt)&&x.openedAt>=x.startAt&&x.openedAt<x.endAt&&(x.closedAt===null||time(x.closedAt)&&x.closedAt>=x.openedAt&&x.closedAt<=x.endAt)&&generation(x.codeGeneration);
+export const classroomErrors=["CLASSROOM_CHANGED","CLASSROOM_NOT_CURRENT","CLASSROOM_UNAVAILABLE","CLASSROOM_CODE_CHANGED","CLASSROOM_CODE_LIMIT","CLASSROOM_CODE_UNAVAILABLE","COMMIT_UNCONFIRMED","ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","ADMIN_OVERVIEW_UNAVAILABLE","INVALID_INPUT"];
+export function validClassroomCommand(c){
+ switch(c?.action){case "classroom-status":return exact(c,["action"]);case "classroom-open":return exact(c,["action","startAt"])&&time(c.startAt);case "classroom-close":return exact(c,["action","sessionId"])&&id(c.sessionId);case "classroom-issue":return exact(c,["action","sessionId","expectedGeneration"])&&id(c.sessionId)&&generation(c.expectedGeneration);default:return false;}
+}
+export function validClassroomResponse(c,r){
+ if(!validClassroomCommand(c)||r?.ok!==true)return false;
+ if(c.action==="classroom-open")return exact(r,["ok","status","session"])&&r.status==="CLASSROOM_OPEN"&&session(r.session)&&r.session.startAt===c.startAt&&r.session.closedAt===null;
+ if(c.action==="classroom-close")return exact(r,["ok","status","session"])&&r.status==="CLASSROOM_CLOSED"&&session(r.session)&&r.session.id===c.sessionId&&r.session.closedAt!==null;
+ if(c.action==="classroom-issue")return exact(r,["ok","status","session","code","expiresAt"])&&r.status==="CLASSROOM_CODE_ISSUED"&&session(r.session)&&r.session.id===c.sessionId&&r.session.closedAt===null&&r.session.codeGeneration===c.expectedGeneration+1&&typeof r.code==="string"&&/^\d{6}$/.test(r.code)&&r.expiresAt===r.session.endAt;
+ if(!exact(r,["ok","status","observedAt","slot","session","items"])||r.status!=="ADMIN_CLASSROOM"||!time(r.observedAt)||!(r.slot===null||slot(r.slot)&&r.observedAt>=r.slot.startAt&&r.observedAt<r.slot.endAt)||!(r.session===null||session(r.session)&&r.slot&&r.session.startAt===r.slot.startAt&&r.session.closedAt===null&&r.session.openedAt<=r.observedAt)||!Array.isArray(r.items)||r.items.length>5||(!r.slot&&r.items.length))return false;
+ return new Set(r.items.map(x=>x?.bookingId)).size===r.items.length&&r.items.every(x=>exact(x,["bookingId","studentId","name","status","checkedInAt"])&&id(x.bookingId)&&typeof x.studentId==="string"&&/^qa-j2-[a-f0-9]{64}$/.test(x.studentId)&&(x.name===null||typeof x.name==="string"&&x.name.length>0&&x.name.length<=120)&&["booked","attended","checked-out","held-unpaid","no-show","excused"].includes(x.status)&&(x.checkedInAt===null||time(x.checkedInAt)&&x.checkedInAt>=r.slot.startAt&&x.checkedInAt<=r.observedAt&&x.checkedInAt<r.slot.endAt));
+}
+export async function adminClassroom(c,request=fetch,signal){
+ if(!validClassroomCommand(c))return {ok:false,status:"INVALID_INPUT"};
+ try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(c),signal});const x=await r.json();return r.ok&&validClassroomResponse(c,x)?x:{ok:false,status:classroomErrors.includes(x?.status)?x.status:"CLASSROOM_UNAVAILABLE"};}catch{return {ok:false,status:"CLASSROOM_UNAVAILABLE"};}
+}
