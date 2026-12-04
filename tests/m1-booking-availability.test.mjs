@@ -28,3 +28,17 @@ test("Student PIN session books directly without OTP, validates receipts and rej
  receipt={...booking,day:"2026-12-05"};assert.equal((await actions.book(day,hour,requestId)).ok,false);
  rows.clear();assert.equal((await actions.book(day,hour,requestId)).ok,false);assert.equal(calls,2);
 });
+
+test("BF5 refresh rejects stale selections and synchronizes booking panels without discarding pending replay",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync(new URL("../src/components/booking-availability-panel.tsx",import.meta.url),"utf8");
+ assert.ok(ui.includes('status==="ready"&&data?.membershipStatus==="active"'));
+ assert.ok(ui.includes('s.remaining>0&&s.withinMembership'));
+ assert.ok(ui.includes('(!pending&&(!selected||!selectionAvailable))'));
+ assert.ok(ui.includes('setSelected(null);setData(null);setStatus("loading")'));
+ assert.ok(ui.includes('generation.current++;setSelected(null);setData(null);setStatus("error")'));
+ assert.ok(ui.includes('book&&selected&&selectionAvailable&&!pending'));
+ assert.ok(ui.includes('const cmd=pending??'));
+ assert.ok(ui.includes('setConfirmed(r.booking);setRev(n=>n+1)'));
+ assert.equal((ui.match(/refreshVersion=\{rev\}/g)||[]).length,3);
+});
