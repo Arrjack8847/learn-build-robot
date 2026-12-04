@@ -13,3 +13,16 @@ test("B8 terminal checkout diagnostic relay accepts only explicitly supported re
 });
 
 test("Checkout URL diagnostics expose only known categories",async()=>{const {validCheckoutDiagnostic}=await import("../scripts/staff/local-admin-overview.mjs");const base={ok:true,status:"HITPAY_CHECKOUT_DIAGNOSTIC",httpStatus:200};for(const finding of ["CHECKOUT_URL_MISSING","CHECKOUT_URL_NOT_STRING","CHECKOUT_URL_EMPTY","CHECKOUT_URL_TOO_LONG","CHECKOUT_URL_SCHEME_UNEXPECTED","CHECKOUT_URL_LIVE_ORIGIN_REFUSED","CHECKOUT_URL_ALTERNATE_SANDBOX_ORIGIN","CHECKOUT_URL_SANDBOX_ORIGIN_UNCONFIRMED","CHECKOUT_URL_PATH_UNEXPECTED","CHECKOUT_URL_PATH_FORMAT_UNCONFIRMED"])assert.equal(validCheckoutDiagnostic({...base,finding}),true);assert.equal(validCheckoutDiagnostic({...base,finding:"CHECKOUT_URL_UNKNOWN"}),false);assert.equal(validCheckoutDiagnostic({...base,finding:"CHECKOUT_URL_MISSING",url:"not allowed"}),false);});
+
+import {validCombinedAdminOverview,readLocalAdminDashboard} from "../src/lib/admin-overview.mjs";
+test("PF7 combined admin receipt requires matching counts and redacted directory rows",()=>{
+ const overview={ok:true,status:"ADMIN_OVERVIEW",actor:{staffId:"staff-preview-owner",displayName:"QA Owner",role:"admin"},observedAt:1700000000000,metrics:{registeredPreviewAccounts:0,roboticsBookingsToday:0,upcomingRoboticsBookings:0,attendanceRecordedToday:0,waitingListEntries:0,activeWaitlistOffers:0}};
+ const directory={ok:true,status:"ADMIN_STUDENTS",page:1,total:0,items:[]};
+ assert.equal(validCombinedAdminOverview({...overview,directory}),true);assert.equal(validCombinedAdminOverview({...overview,directory:{...directory,total:1}}),false);
+});
+test("PF7 combined admin request falls back only on explicit unsupported command refusal",async()=>{
+ const calls=[];const overview={ok:true,status:"ADMIN_OVERVIEW",actor:{staffId:"staff-preview-owner",displayName:"QA Owner",role:"admin"},observedAt:1700000000000,metrics:{registeredPreviewAccounts:0,roboticsBookingsToday:0,upcomingRoboticsBookings:0,attendanceRecordedToday:0,waitingListEntries:0,activeWaitlistOffers:0}};
+ const request=async(u,o)=>{calls.push(JSON.parse(o.body));return calls.length===1?Response.json({ok:false,status:"INVALID_INPUT"},{status:400}):Response.json(overview);};
+ assert.equal((await readLocalAdminDashboard(request)).ok,true);assert.deepEqual(calls,[{action:"admin-dashboard-read"},{}]);
+ const denied=await readLocalAdminDashboard(async()=>Response.json({ok:false,status:"ADMIN_ACCESS_REQUIRED"},{status:403}));assert.equal(denied.status,"ADMIN_ACCESS_REQUIRED");
+});
