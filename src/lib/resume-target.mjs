@@ -8,7 +8,7 @@ export function resumeTarget(course,projects){
  const activity=course.resumeActivity;
  if(activity&&known.has(activity.projectId)){
   const {projectId:id,mode,kind}=activity;
-  if(kind==="visit"&&(mode==="learning"?learning.has(id)&&!doneLearn.has(id):mode==="building"&&(building.has(id)&&!doneBuild.has(id)||reference.has(id))))return {href:url(id,mode),projectId:id,mode,kind:"resume"};
+  if(kind==="visit"&&(mode==="learning"?learning.has(id)&&!doneLearn.has(id):mode==="building"&&(building.has(id)&&!doneBuild.has(id)||reference.has(id))))return {href:url(id,mode)+(Number.isSafeInteger(activity.position)&&activity.position>=1&&activity.position<=10000?"&slide="+activity.position:""),projectId:id,mode,kind:"resume"};
   // Prefer the next unfinished activity in the same mode, then any remaining activity.
   const allowed=mode==="learning"?learning:building,done=mode==="learning"?doneLearn:doneBuild;
   const idx=ordered.findIndex(p=>p.id===id);

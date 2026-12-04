@@ -10,15 +10,16 @@ import { activitySyncEnabled,recordActivity,LmsError,type ActivityMode } from ".
 export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean,position?:number){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const running=useRef(false);
+  const running=useRef(false),finished=useRef(false),queue=useRef<Promise<unknown>>(Promise.resolve());
   const writer=useRef<ReturnType<typeof openProgressWriter>>(null);
-  useEffect(()=>{if(m1ProgressEnabled)writer.current=openProgressWriter();return()=>{writer.current=null;};},[projectId,mode]);
+  useEffect(()=>{finished.current=false;if(m1ProgressEnabled)writer.current=openProgressWriter();return()=>{writer.current=null;};},[projectId,mode]);
   useEffect(()=>{
     if(!m1ProgressEnabled||!ready)return;
     const save=writer.current;if(!save){setError("Sign in to save your progress.");return;}
-    let current=true;void save({kind:"visit",projectId,mode}).then(r=>{if(current&&writer.current===save)setError(r.ok?"":membershipMessage(r.status)??"Progress could not be saved. Retry after signing in.");});
+    let current=true;const event={kind:"visit" as const,projectId,mode,...(typeof position==="number"&&Number.isSafeInteger(position)&&position>=1&&position<=10000?{position}:{})};
+    const task=queue.current.catch(()=>undefined).then(async()=>{if(!current||writer.current!==save||running.current||finished.current)return;const r=await save(event);if(current&&writer.current===save)setError(r.ok?"":membershipMessage(r.status)??"Checkpoint not confirmed. Only Wix-confirmed progress is recoverable.");});queue.current=task.catch(()=>{if(current&&writer.current===save)setError("Checkpoint not confirmed.");});
     return()=>{current=false;};
-  },[projectId,mode,ready]);
+  },[projectId,mode,ready,position]);
   function message(cause:unknown){
     if(cause instanceof LmsError&&cause.status===401)return "Sign in to save your progress.";
     if(cause instanceof LmsError&&cause.code==="LEVEL_LOCKED")return "This level is locked.";
@@ -44,7 +45,7 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
       const save=writer.current;if(!save){setError("Sign in to save your progress.");return false;}
       if(running.current)return false;
       running.current=true;setBusy(true);setError("");
-      try{const r=await save({kind:"finish",projectId,mode});if(!r.ok){setError(membershipMessage(r.status)??"Progress not confirmed. Retry Finish after signing in.");return false;}if(writer.current!==save)throw Error();return true;}
+      try{await queue.current;if(writer.current!==save)return false;const r=await save({kind:"finish",projectId,mode});if(!r.ok){setError(membershipMessage(r.status)??"Progress not confirmed. Retry Finish after signing in.");return false;}if(writer.current!==save)throw Error();finished.current=true;return true;}
       catch{setError("Progress not confirmed. Retry Finish after signing in.");return false;}
       finally{running.current=false;setBusy(false);}
     }
