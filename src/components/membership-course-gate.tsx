@@ -31,7 +31,6 @@ function CheckedCourse({children,path,mode}:{children:ReactNode;path:string;mode
     if(m.status!=="active"||m.expiresAt===null){clearExpiry();setStatus(m.status);return;}
     const l=await learning?.status();if(disposed||generation.current!==g)return;
     if(!l?.ok||l.status!=="LEARNING_RUNNING"||!l.endsAt||!l.observedAt){clearExpiry();setStatus(l?.status==="CHECKIN_REQUIRED"?"checkin_required":l?.status==="STUDENT_AUTH_REQUIRED"?"sign_in":l?.status==="LEARNING_NOT_AUTHORIZED"?"staff_required":"learning_required");return;}
-    if(target.scope==="invalid"){clearExpiry();setStatus("ACTIVITY_UNAVAILABLE");return;}
     if(target.scope==="target"){
      const a=await access?.(target.target);if(disposed||generation.current!==g)return;
      if(!a?.ok||a.status!=="PROJECT_ACCESS_GRANTED"){clearExpiry();setStatus(a?.status??"unavailable");return;}

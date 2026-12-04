@@ -1,0 +1,10 @@
+// Convert a verified Wix time window to a conservative monotonic browser deadline.
+// No wall-clock time or locally persisted value may extend a session.
+export function learningDeadline(reply,requestStarted,now){
+ if(!reply?.ok||reply.status!=="LEARNING_RUNNING"||!Number.isSafeInteger(reply.endsAt)||!Number.isSafeInteger(reply.observedAt)||!Number.isFinite(requestStarted)||!Number.isFinite(now)||requestStarted>now)return null;
+ const duration=reply.endsAt-reply.observedAt;
+ if(duration<=0||duration>7200000)return null;
+ const deadline=requestStarted+duration;
+ return deadline>now?deadline:null;
+}
+export function remainingSeconds(deadline,now){return Math.max(0,Math.ceil((deadline-now)/1000));}
