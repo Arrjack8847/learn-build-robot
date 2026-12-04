@@ -496,32 +496,40 @@ export function validWaitlist(v){
  });
 }
 
+// Stable browser-only callback identities; no response or authorization is cached.
+const bookingActionsByStorage=new WeakMap();
 export function captureNicknameBookingActions(options){
  try{
   const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
   const auth=createDirectStudentAuth(options),call=(action,body)=>auth(action,body,s.student),id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{16,128}$/.test(x),slot=(day,hour)=>typeof day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&[10,11,13,14,15,16,17,19,20,21].includes(hour),bad=()=>Promise.resolve({ok:false,status:"INVALID_INPUT"});
   const started=epoch(options.storage);
   const current=()=>{try{const live=load(options.storage,nicknameKey);return epoch(options.storage)===started&&live.student===s.student&&!live.proof;}catch{return false;}};
+  const cacheable=!options.request&&typeof window!=="undefined"&&window.sessionStorage===options.storage;
+  const target=endpoint(options.url??STUDENT_AUTH_URL),cached=cacheable?bookingActionsByStorage.get(options.storage):null;
+  if(cached?.current()&&cached.target===target&&cached.reconcile===Boolean(options.reconcileUnconfirmed))return cached.actions;
   const recoverable=new Set(["AUTH_UNAVAILABLE","BOOKING_TIMEOUT","BOOKING_NETWORK_ERROR","BOOKING_INVALID_RESPONSE","BOOKING_INVALID_RECEIPT","SCHEDULING_UNAVAILABLE","COMMIT_UNCONFIRMED","BOOKING_BUSY"]);
   // Exactly one automatic replay, only with the same command and same captured session.
   // A subsequent rejection does not prove the earlier uncertain write did not commit.
   async function mutation(action,body){
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
    const first=await call(action,body);
    if(!options.reconcileUnconfirmed||first.ok||!recoverable.has(first.status)||!current())return first;
    const second=await call(action,body);
    return current()&&second.ok&&(action.startsWith("nickname-waitlist-")?second.waitlist:second.booking)?second:first;
   }
-  return {
+  const actions={
    book:(day,hour,requestId)=>slot(day,hour)&&id(requestId)?mutation("nickname-booking-create",{day,hour,requestId}):bad(),
    cancelBooking:(bookingId,revision,requestId)=>[bookingId,revision,requestId].every(id)?mutation("nickname-booking-cancel",{bookingId,revision,requestId}):bad(),
    rescheduleBooking:(bookingId,revision,day,hour,requestId)=>[bookingId,revision,requestId].every(id)&&slot(day,hour)?mutation("nickname-booking-reschedule",{bookingId,revision,day,hour,requestId}):bad(),
    waitlist:(command={action:"parent-waitlist-view"})=>{
     const a=command?.action;
-    if(a==="parent-waitlist-view"&&Object.keys(command).length===1)return call("nickname-waitlist-view",{});
+    if(a==="parent-waitlist-view"&&Object.keys(command).length===1)return current()?call("nickname-waitlist-view",{}):Promise.resolve({ok:false,status:"STUDENT_AUTH_REQUIRED"});
     if(a==="parent-waitlist-join"&&Object.keys(command).length===4&&slot(command.day,command.hour)&&id(command.requestId))return mutation("nickname-waitlist-join",{day:command.day,hour:command.hour,requestId:command.requestId});
     if(["parent-waitlist-accept","parent-waitlist-decline"].includes(a)&&Object.keys(command).length===2&&id(command.offerId))return mutation(a.replace("parent-","nickname-"),{offerId:command.offerId});
     return bad();
    }
   };
+  if(cacheable)bookingActionsByStorage.set(options.storage,{target,reconcile:Boolean(options.reconcileUnconfirmed),current,actions});
+  return actions;
  }catch{return null;}
 }
