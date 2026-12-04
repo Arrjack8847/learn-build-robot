@@ -1,4 +1,5 @@
 import {DashboardPanelBoundary} from "@/components/dashboard-panel-boundary";
+import {useSectionPrefetch} from "@/lib/use-section-prefetch";
 
 
 
@@ -52,6 +53,26 @@ const adminGroups=[
 ] as const;
 const adminSections=adminGroups.flatMap(group=>[...group.items] as ReadonlyArray<(typeof adminGroups)[number]["items"][number]>);
 type AdminSection=(typeof adminSections)[number]["key"];
+// Module-only speculative loads, after verified staff access.
+const adminSectionImports:Partial<Record<AdminSection,()=>Promise<unknown>>>={
+ "students":()=>import("@/components/admin-student-directory"),
+ "bookings":()=>import("@/components/admin-booking-directory"),
+ "attendance":()=>import("@/components/admin-attendance-directory"),
+ "checkins":()=>import("@/components/admin-checkin-directory"),
+ "progress":()=>import("@/components/admin-learning-directory"),
+ "memberships":()=>import("@/components/admin-membership-directory"),
+ "transactions":()=>import("@/components/admin-payments-panel"),
+ "deposit-review":()=>import("@/components/admin-deposit-review-panel"),
+ "curriculum":()=>import("@/components/admin-curriculum-panel"),
+ "centre-hours":()=>import("@/components/admin-centre-hours-panel"),
+ "centre-capacity":()=>import("@/components/admin-centre-capacity-panel"),
+ "centre-closures":()=>import("@/components/admin-centre-closures-panel"),
+ "instructors":()=>import("@/components/admin-instructors-panel"),
+ "equipment":()=>import("@/components/admin-equipment-panel"),
+ "centre-analytics":()=>import("@/components/admin-centre-analytics-panel"),
+ "activity":()=>import("@/components/admin-activity-panel"),
+ "reports":()=>import("@/components/admin-reports-panel")
+};
 function normalizeAdminSearch(search:Record<string,unknown>):{section?:AdminSection}{
  const section=adminSections.find(item=>item.key===search["section"])?.key;
  return section&&section!=="overview"?{section}:{};
@@ -202,8 +223,9 @@ function M1AdminOverview(){
  const tab=Route.useSearch().section??"overview";
  const currentSection=adminSections.find(item=>item.key===tab)!;
  const authorized=status==="ready"&&data?.actor.role==="admin";
+ const prefetchSection=useSectionPrefetch(adminSectionImports,authorized&&!loginBusy,tab);
  useEffect(()=>{const controller=new AbortController();setData(null);setDirectorySeed(null);setStatus("loading");const directStudents=typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("section")==="students";const read=directStudents?readLocalAdminDashboard:readLocalAdminOverview;void read(fetch,controller.signal).then(r=>{if(controller.signal.aborted)return;if(r.ok&&r.overview){setData(r.overview);if("directory" in r&&r.directory)setDirectorySeed({directory:r.directory as AdminDirectorySeed,receivedAt:Date.now()});setStatus("ready");}else setStatus(r.status);}).catch(()=>{if(!controller.signal.aborted)setStatus("ADMIN_OVERVIEW_UNAVAILABLE");});return()=>controller.abort();},[rev]);
- const nav=<nav aria-label="Admin sections" className="grid gap-4">{adminGroups.map(group=><section key={group.label} className="grid gap-1"><h2 className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">{group.label}</h2>{group.items.map(s=><Link key={s.key} to="/staff/admin" search={s.key==="overview"?{}:{section:s.key}} aria-current={s.key===tab?"page":undefined} onClick={()=>setMenu(false)} className={"flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold "+(s.key===tab?"bg-sky-700 text-white":"text-slate-300 hover:bg-slate-800")}><s.icon className="size-4 shrink-0" aria-hidden="true"/>{s.label}</Link>)}</section>)}</nav>;
+ const nav=<nav aria-label="Admin sections" className="grid gap-4">{adminGroups.map(group=><section key={group.label} className="grid gap-1"><h2 className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">{group.label}</h2>{group.items.map(s=><Link key={s.key} {...prefetchSection(s.key)} to="/staff/admin" search={s.key==="overview"?{}:{section:s.key}} aria-current={s.key===tab?"page":undefined} onClick={()=>setMenu(false)} className={"flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold "+(s.key===tab?"bg-sky-700 text-white":"text-slate-300 hover:bg-slate-800")}><s.icon className="size-4 shrink-0" aria-hidden="true"/>{s.label}</Link>)}</section>)}</nav>;
  const cards=[["registeredPreviewAccounts","Registered QA student accounts"],["roboticsBookingsToday","Robotics bookings today"],["upcomingRoboticsBookings","Upcoming confirmed Robotics bookings"],["attendanceRecordedToday","Recorded attendance today"],["waitingListEntries","Queued waiting list entries"],["activeWaitlistOffers","Active waiting list offers"]] as const;
  return <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-slate-50 text-slate-900 lg:flex-row"><aside className="hidden h-full min-h-0 w-60 shrink-0 flex-col overflow-hidden bg-slate-950 px-4 py-5 lg:flex xl:w-64"><div className="mb-5 rounded-xl bg-white p-3"><img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="h-10 max-w-full object-contain object-left"/></div><p className="mb-3 px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Staff administration</p><div className="min-h-0 flex-1 overflow-y-auto">{authorized&&nav}</div><a href="/" className="mt-4 px-3 py-2 text-sm font-bold text-slate-300">Back to homepage</a></aside>
  <header className="relative z-20 flex items-center justify-between border-b border-slate-200 bg-white p-3 lg:hidden"><img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="h-9 max-w-[45%] object-contain"/>{authorized&&<button type="button" className={secondary} aria-expanded={menu} onClick={()=>setMenu(x=>!x)}>{menu?"Close menu":"Menu"}</button>}{menu&&authorized&&<div className="absolute inset-x-0 top-full max-h-[75dvh] overflow-y-auto overscroll-contain bg-slate-950 p-4">{nav}</div>}</header>
