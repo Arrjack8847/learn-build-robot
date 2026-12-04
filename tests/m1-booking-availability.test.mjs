@@ -96,3 +96,35 @@ test("Booking transport reports sanitized timeout, network, malformed body and i
   assert.ok(rows.has(key));
  }
 });
+
+test("BI2 lost response recovers create, cancel and reschedule using identical commands",async()=>{
+ const key="bsr.s2.student-session.v1",day="2026-12-04",hour=13,startAt=Date.parse(day+"T13:00:00+08:00"),bookingId="booking-original-0001",revision="revision-original-001",requestId="bi2-recovery-000001";
+ for(const operation of ["book","cancelBooking","rescheduleBooking"]){
+  const rows=new Map([[key,JSON.stringify({student:token,proof:""})]]),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)},calls=[];
+  const booking={bookingId:operation==="cancelBooking"?bookingId:"booking-recovered-001",day,startAt,endAt:startAt+3600000,activity:"robotics",bookingStatus:operation==="cancelBooking"?"cancelled":"booked"};
+  const actions=captureNicknameBookingActions({storage,reconcileUnconfirmed:true,request:async(u,o)=>{
+   assert.equal(o.headers.Authorization,"Bearer "+token);
+   calls.push(o.body);
+   if(calls.length===1)throw new TypeError("lost fixture response");
+   return new Response(JSON.stringify({ok:true,status:"ALREADY_COMMITTED",booking}));
+  }});
+  const args=operation==="book"?[day,hour,requestId]:operation==="cancelBooking"?[bookingId,revision,requestId]:[bookingId,revision,day,hour,requestId];
+  assert.deepEqual((await actions[operation](...args)).booking,booking);
+  assert.equal(calls.length,2);assert.equal(calls[0],calls[1]);assert.equal(JSON.parse(calls[0]).requestId,requestId);
+ }
+});
+test("BI2 bounded replay stops on session change, first rejection, or unresolved second response",async()=>{
+ for(const scenario of ["changed","rejected","unresolved"]){
+  const key="bsr.s2.student-session.v1",rows=new Map([[key,JSON.stringify({student:token,proof:""})]]),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+  let count=0;
+  const actions=captureNicknameBookingActions({storage,reconcileUnconfirmed:true,request:async()=>{
+   count++;
+   if(scenario==="rejected"||count===2)return new Response(JSON.stringify({ok:false,status:"SLOT_FULL"}),{status:409});
+   if(scenario==="changed")rows.set(key,JSON.stringify({student:"b".repeat(43),proof:""}));
+   throw new TypeError("fixture");
+  }});
+  const result=await actions.book("2026-12-04",13,"bi2-recovery-000001");
+  assert.equal(result.status,scenario==="rejected"?"SLOT_FULL":"BOOKING_NETWORK_ERROR");
+  assert.equal(count,scenario==="unresolved"?2:1);
+ }
+});
