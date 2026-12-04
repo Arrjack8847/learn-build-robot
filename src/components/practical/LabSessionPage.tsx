@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {LabResumeCard} from "@/components/practical/LabResumeCard";
 import {ArrowLeft,CheckCircle2,Clock,Lock,RefreshCw,UserRound} from "lucide-react";
 import {Link} from "@tanstack/react-router";
 import {useVerifiedLabDeadline} from "@/components/membership-course-gate";
@@ -35,6 +36,7 @@ export function LabSessionPage(){
      <progress aria-label="Completed levels" max={6} value={completed} className="h-2 w-full accent-sky-600"/>{progression&&<button type="button" onClick={refresh} className="inline-flex items-center gap-1 text-sm font-bold text-sky-700"><RefreshCw className="size-4"/>Refresh assessment results</button>}
      {!progression&&<p role="status" className="text-sm text-slate-600">{status==="loading"?"Loading your saved progress…":"Wix could not verify your level progress. Levels remain locked until confirmed."} <button type="button" onClick={refresh} className="inline-flex items-center gap-1 font-bold text-sky-700"><RefreshCw className="size-4"/>Refresh</button></p>}
     </section>
+    {progression&&<LabResumeCard progression={progression}/>}
     <ul aria-label="Robotics levels" className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-3">
     {names.map((name,i)=>{
      const n=i+1,row=progression?.levels[i],locked=!row||row.status==="locked",done=row?.status==="completed";

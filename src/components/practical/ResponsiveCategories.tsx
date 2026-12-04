@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import {m1ProgressEnabled} from "@/lib/m1-progress";
 import { ArrowLeft, ChevronLeft, ChevronRight, ScanLine, Search, X, type LucideIcon } from "lucide-react";
 
 export type CategoryTile = { id: string; name: string; count: number; icon: LucideIcon; href: ReactNode };
@@ -25,10 +26,10 @@ export function ResponsiveCategories({ level, categories, extras }: { level: num
   const current = Math.min(page,pages-1);
   const visible = filtered.slice(current*pageSize,(current+1)*pageSize);
   const changePage = (delta: number) => setPage(p => Math.max(0, Math.min(pages - 1, Math.min(p, pages - 1) + delta)));
-  return <main className="relative isolate flex min-h-[100dvh] flex-col bg-[#f1faff] [text-size-adjust:100%] [-webkit-text-size-adjust:100%] text-[#254765]">
+  return <main className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-[#f1faff] [text-size-adjust:100%] [-webkit-text-size-adjust:100%] text-[#254765]">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,#e2f3ff,#f9fcff_55%,#eaf7ef)]"/>
     <header className="mx-auto flex h-[clamp(52px,8dvh,72px)] w-full max-w-[1180px] shrink-0 items-center justify-between px-4 sm:px-8">
-      <Link to="/practical/levels" aria-label="Back to levels" className="grid size-11 place-items-center rounded-full border border-sky-100 bg-white shadow-sm focus-visible:outline-2 focus-visible:outline-sky-600"><ArrowLeft className="size-5 text-sky-700"/></Link>
+      <Link to={m1ProgressEnabled?"/student/lab-session":"/practical/levels"} aria-label="Back to levels" className="grid size-11 place-items-center rounded-full border border-sky-100 bg-white shadow-sm focus-visible:outline-2 focus-visible:outline-sky-600"><ArrowLeft className="size-5 text-sky-700"/></Link>
       <img alt="BE STEM READY" src="/home/be-stem-ready-logo.svg" className="h-[clamp(34px,6dvh,48px)] max-w-[55%] object-contain"/>
       <button type="button" aria-label="Search categories" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)} className="grid size-11 place-items-center rounded-full border border-sky-100 bg-white shadow-sm focus-visible:outline-2 focus-visible:outline-sky-600"><Search className="size-5 text-sky-700"/></button>
     </header>
