@@ -33,3 +33,10 @@ test("REG 1.4 distinguishes registration transport, response contract and backen
  await s.verify("parent@example.com","123456");
  for(const [m,status] of [["network","STUDENT_DETAILS_CONNECTION_FAILED"],["html","STUDENT_DETAILS_RESPONSE_INVALID"],["contract","STUDENT_DETAILS_RESPONSE_INVALID"],["storage","STUDENT_DETAILS_STORAGE_UNCONFIRMED"],["ok","STUDENT_DETAILS_SAVED"]]){mode=m;assert.equal((await s.studentDetails("Test Student",2015)).status,status);}
 });
+
+
+test("REG 1.5.1 recovery uses the verified parent session, never sends student identifiers or creates checkout",async()=>{
+ const token="p".repeat(43),id="qa-j2-"+"a".repeat(64),student={id,name:"Test Student",birthYear:2015};let mode="valid",calls=0;
+ const s=createParentConsentSession(async(_u,o)=>{const body=JSON.parse(o.body);if(body.action==="parent-otp-verify")return new Response(JSON.stringify({ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:"preview-fictional-v1"}));calls++;assert.deepEqual(body,{action:"parent-student-recover"});assert.equal(o.headers.Authorization,"Bearer "+token);if(mode==="missing")return new Response(JSON.stringify({ok:false,status:"STUDENT_DETAILS_REQUIRED"}),{status:409});return new Response(JSON.stringify({ok:true,status:"STUDENT_DETAILS_RECOVERED",student:mode==="invalid"?{...student,id:"bad"}:student}));});
+ assert.equal((await s.recoverStudent()).status,"NOT_AUTHORIZED");assert.equal(calls,0);await s.verify("parent@example.com","123456");assert.deepEqual(await s.recoverStudent(),{ok:true,status:"STUDENT_DETAILS_RECOVERED",student});mode="missing";assert.equal((await s.recoverStudent()).status,"STUDENT_DETAILS_REQUIRED");mode="invalid";assert.equal((await s.recoverStudent()).status,"STUDENT_DETAILS_RESPONSE_INVALID");
+});
