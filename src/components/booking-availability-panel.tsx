@@ -45,7 +45,7 @@ export function BookingAvailabilityPanel({openReader,book,openUpcomingReader,can
    const rejected=r.ok===false&&Object.hasOwn(messages,code);
    if(rejected){setPending(null);setSelected(null);if(["BOOKING_CHANGED","RESCHEDULE_CLOSED"].includes(code))setMoving(null);setRev(n=>n+1);}
    const diagnostic=r.ok===true?"BOOKING_CONFIRMATION_MISSING":code;
-   setMessage((rejected?messages[code]:code==="STUDENT_AUTH_REQUIRED"||code==="NOT_AUTHORIZED"?"Booking not authorized. Check your student sign-in; do not submit a new booking until the original is resolved.":"Booking is unconfirmed. Retry the same request; do not create a new one.")+" ["+diagnostic+"]");
+   setMessage((rejected?messages[code]:code==="SIGN_IN_REFUSED"?"The booking service rejected this operation. It may need a backend update. Your original request is preserved; do not create a second booking.":code==="STUDENT_AUTH_REQUIRED"||code==="NOT_AUTHORIZED"?"Booking not authorized. Check your student sign-in; do not submit a new booking until the original is resolved.":"Booking is unconfirmed. Retry the same request; do not create a new one.")+" ["+diagnostic+"]");
   }catch{if(alive.current)setMessage("Booking is unconfirmed. Retry the same request. [BOOKING_REQUEST_UNCONFIRMED]");}
   finally{bookingLock.current=false;if(alive.current)setBookingBusy(false);}
  }
