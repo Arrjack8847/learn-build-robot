@@ -18,47 +18,58 @@ function CheckIn(){
 
 function M1CheckIn(){
  const [code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[until,setUntil]=useState<number|null>(null),[fallback,setFallback]=useState(false),[signedIn,setSignedIn]=useState(false),[rev,setRev]=useState(0);
- const lock=useRef(false),alive=useRef(false),generation=useRef(0);
+ const [verified,setVerified]=useState(false),[online,setOnline]=useState(true);
+ const lock=useRef(false),alive=useRef(false),generation=useRef(0),refreshPending=useRef(false);
  const time=(n:number)=>new Date(n).toLocaleTimeString("en-MY",{timeZone:"Asia/Kuala_Lumpur",hour:"2-digit",minute:"2-digit"});
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;};},[]);
  useEffect(()=>{
-  const changed=()=>{generation.current++;setUntil(null);setSignedIn(false);setCode("");setFallback(false);setMessage("Sign in again to check in.");setLoading(false);setRev(n=>n+1);};
-  window.addEventListener("bsr-s2-session-changed",changed);return()=>window.removeEventListener("bsr-s2-session-changed",changed);
+  const changed=()=>{generation.current++;setUntil(null);setVerified(false);setSignedIn(false);setCode("");setFallback(false);setMessage("Sign in again to check in.");setLoading(false);setRev(n=>n+1);};
+  const invalidate=()=>{generation.current++;setUntil(null);setVerified(false);setCode("");setLoading(false);};
+  const refresh=()=>{invalidate();if(lock.current){refreshPending.current=true;return;}setRev(n=>n+1);};
+  const offline=()=>{invalidate();setOnline(false);setFallback(false);setMessage("Connection lost. Reconnect to verify attendance. Your code will not be resubmitted.");};
+  const connected=()=>{setOnline(true);refresh();};
+  const visible=()=>{if(document.visibilityState==="visible"&&navigator.onLine)refresh();};
+  setOnline(navigator.onLine);
+  window.addEventListener("bsr-s2-session-changed",changed);window.addEventListener("offline",offline);window.addEventListener("online",connected);document.addEventListener("visibilitychange",visible);
+  return()=>{window.removeEventListener("bsr-s2-session-changed",changed);window.removeEventListener("offline",offline);window.removeEventListener("online",connected);document.removeEventListener("visibilitychange",visible);};
  },[]);
  useEffect(()=>{
   let active=true;const run=++generation.current;
   const a=captureNicknameCheckin({storage:sessionStorage});
-  setSignedIn(Boolean(a));setUntil(null);setLoading(true);
+  setSignedIn(Boolean(a));setUntil(null);setVerified(false);setLoading(true);
+  if(!navigator.onLine){setOnline(false);setLoading(false);setMessage("You are offline. Reconnect to verify attendance.");return;}
   if(!a){setMessage("Sign in with your student nickname first.");setLoading(false);return;}
   setMessage("Checking attendance…");
   void a.status().then(r=>{
    if(!active||run!==generation.current)return;
-   if(r.ok&&r.pass){setUntil(r.pass.validUntil);setMessage("Check-in confirmed by Wix.");}
+   if(r.ok&&r.status==="CHECKIN_STATUS"){setVerified(true);if(r.pass&&r.pass.validUntil>Date.now()){setUntil(r.pass.validUntil);setMessage("Check-in confirmed by Wix.");}else if(r.pass){setVerified(false);setMessage("Session time could not be confirmed. Refresh or ask your instructor.");}else setMessage("Enter the six-digit classroom code from your instructor.");}
    else if(r.status==="STUDENT_AUTH_REQUIRED"){setSignedIn(false);setMessage("Sign in again to check in.");}
-   else setMessage("Enter the six-digit classroom code from your instructor.");
-  }).catch(()=>{if(active&&run===generation.current)setMessage("Enter the classroom code to check in.");}).finally(()=>{if(active&&run===generation.current)setLoading(false);});
+   else setMessage("Wix could not verify attendance. Refresh status before entering a code.");
+  }).catch(()=>{if(active&&run===generation.current)setMessage("Connection unavailable. Refresh status before entering a code.");}).finally(()=>{if(active&&run===generation.current)setLoading(false);});
   return()=>{active=false;};
  },[rev]);
  useEffect(()=>{if(!until)return;const timer=window.setTimeout(()=>{setUntil(null);setRev(n=>n+1);},Math.min(3600000,Math.max(1000,until-Date.now())));return()=>window.clearTimeout(timer);},[until]);
  async function join(){
-  if(lock.current||loading||!signedIn||until||!/^\d{6}$/.test(code))return;
+  if(lock.current||loading||!signedIn||!verified||!online||!navigator.onLine||until||!/^\d{6}$/.test(code))return;
   const a=captureNicknameCheckin({storage:sessionStorage});if(!a){setSignedIn(false);setMessage("Sign in again.");return;}
   lock.current=true;setBusy(true);setMessage("Checking in with Wix…");const run=generation.current;
   try{const r=await a.join(code);if(!alive.current||run!==generation.current)return;
    setCode("");
-   if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil){setUntil(r.validUntil);setMessage("Check-in confirmed by Wix.");return;}
+   if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil&&r.validUntil>Date.now()){setUntil(r.validUntil);setMessage("Check-in confirmed by Wix.");return;}
    const messages:Record<string,string>={CLASSROOM_NOT_OPEN:"Ask your instructor to open the classroom and generate a code.",CLASSROOM_BOOKING_REQUIRED:"No current eligible Robotics booking. Ask your instructor.",CLASSROOM_CODE_REFUSED:"Incorrect or replaced classroom code. Ask your instructor for the current code.",CLASSROOM_ATTEMPT_LIMIT:"Too many attempts. Wait five minutes or ask your instructor for help.",MEMBERSHIP_REQUIRED:"Your membership is not active. Ask your instructor.",CLASSROOM_STAFF_REQUIRED:"Your attendance or device needs staff assistance. Ask your instructor.",CLASSROOM_CHANGED:"Classroom details changed. Refresh before trying again.",STUDENT_AUTH_REQUIRED:"Sign in again.",COMMIT_UNCONFIRMED:"Check-in could not be confirmed. Refresh status before trying again."};
    setMessage(messages[r.status]??"Wix could not confirm check-in. Refresh status or ask your instructor.");
    if(r.status==="STUDENT_AUTH_REQUIRED")setSignedIn(false);
-  }finally{lock.current=false;if(alive.current)setBusy(false);}
+   if(!["CLASSROOM_CODE_REFUSED","CLASSROOM_NOT_OPEN","CLASSROOM_BOOKING_REQUIRED","CLASSROOM_ATTEMPT_LIMIT","MEMBERSHIP_REQUIRED","CLASSROOM_STAFF_REQUIRED","INVALID_INPUT"].includes(r.status))setVerified(false);
+  }catch{if(alive.current&&run===generation.current){setCode("");setVerified(false);setMessage("Check-in could not be confirmed. Refresh status before retrying.");}}
+  finally{lock.current=false;if(alive.current){setBusy(false);if(refreshPending.current){refreshPending.current=false;setRev(n=>n+1);}}}
  }
  if(fallback)return <div className="space-y-2"><button type="button" className="p-3 font-semibold text-sky-700" onClick={()=>{setFallback(false);setRev(n=>n+1);}}>Back to classroom code</button><IndividualCheckIn/></div>;
  return <main className="grid h-full place-items-center overflow-y-auto bg-sky-50 p-4"><section className="w-full max-w-md space-y-4 rounded-2xl border border-sky-100 bg-white p-6 shadow-sm">
  <KeyRound className="mx-auto size-10 text-sky-600" aria-hidden="true"/><h1 className="text-center text-2xl font-black">Join your robotics class</h1>
  <p role="status" aria-live="polite" className="text-sm">{message}</p>
- {until?<><p className="rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-800">Attendance confirmed until {time(until)} MYT</p><a href="/student/dashboard?section=learning" className="block rounded-xl bg-sky-700 p-3 text-center font-bold text-white">Continue to learning session</a><p className="text-sm">Your instructor must authorize learning before you start the timer.</p></>:signedIn?<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void join();}}><label htmlFor="classroom-code" className="font-bold">Classroom code</label><input id="classroom-code" className="w-full rounded-xl border border-sky-200 p-4 text-center text-3xl font-bold tracking-widest" type="text" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} disabled={busy}/><button type="submit" disabled={busy||loading||!/^\d{6}$/.test(code)} className="rounded-xl bg-sky-700 p-3 font-bold text-white disabled:opacity-40">{busy?"Checking in…":"Join Class"}</button></form>:null}
- <button type="button" className="font-bold text-sky-700" disabled={busy||loading} onClick={()=>setRev(n=>n+1)}>Refresh status</button>
- {!until&&signedIn&&<button type="button" className="block text-sm font-semibold text-sky-700 underline" disabled={busy||loading} onClick={()=>setFallback(true)}>Individual code or staff check-in</button>}
+ {until?<><p className="rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-800">Attendance confirmed until {time(until)} MYT</p><a href="/student/dashboard?section=learning" className="block rounded-xl bg-sky-700 p-3 text-center font-bold text-white">Continue to learning session</a><p className="text-sm">Your instructor must authorize learning before you start the timer.</p></>:signedIn?<form className="grid gap-3" onSubmit={e=>{e.preventDefault();void join();}}><label htmlFor="classroom-code" className="font-bold">Classroom code</label><input id="classroom-code" className="w-full rounded-xl border border-sky-200 p-4 text-center text-3xl font-bold tracking-widest" type="text" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} disabled={busy||loading||!verified||!online}/><button type="submit" disabled={busy||loading||!verified||!online||!/^\d{6}$/.test(code)} className="rounded-xl bg-sky-700 p-3 font-bold text-white disabled:opacity-40">{busy?"Checking in…":"Join Class"}</button></form>:null}
+ <button type="button" className="font-bold text-sky-700" disabled={busy||loading||!online} onClick={()=>{setVerified(false);setRev(n=>n+1);}}>Refresh status</button>
+ {!until&&signedIn&&<button type="button" className="block text-sm font-semibold text-sky-700 underline" disabled={busy||loading||!online||!verified} onClick={()=>setFallback(true)}>Individual code or staff check-in</button>}
  <a href="/student/dashboard?section=booking" className="block text-sm font-bold text-sky-700 underline">Back to booking and attendance</a>
  </section></main>;
 }
