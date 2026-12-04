@@ -5,7 +5,7 @@ const time=x=>Number.isSafeInteger(x)&&x>0&&x<=8640000000000000;
 export function validAdminCheckinCommand(c){return c?.action==="checkins"?exact(c,["action","day","page"])&&validAdminBookingCommand({...c,action:"bookings",filter:"all"}):["issue-checkin","revoke-checkin"].includes(c?.action)&&exact(c,["action","bookingId","revision"])&&id(c.bookingId)&&id(c.revision);}
 export function validAdminCheckinResponse(c,x){
  if(!validAdminCheckinCommand(c)||x?.ok!==true)return false;
- if(c.action==="issue-checkin")return exact(x,["ok","status","code","expiresAt"])&&x.status==="ISSUED"&&typeof x.code==="string"&&/^\d{8}$/.test(x.code)&&time(x.expiresAt);
+ if(c.action==="issue-checkin")return exact(x,["ok","status","code","expiresAt"])&&x.status==="ISSUED"&&typeof x.code==="string"&&/^\d{6}$/.test(x.code)&&time(x.expiresAt);
  if(c.action==="revoke-checkin")return exact(x,["ok","status","bookingId"])&&x.status==="CHECKIN_REVOKED"&&x.bookingId===c.bookingId;
  if(!exact(x,["ok","status","day","page","total","observedAt","canIssue","items"])||x.status!=="ADMIN_CHECKINS"||x.day!==c.day||x.page!==c.page||!time(x.observedAt)||typeof x.canIssue!=="boolean"||!Number.isSafeInteger(x.total)||x.total<0||x.total>1000||!Array.isArray(x.items)||x.items.length!==Math.min(10,Math.max(0,x.total-(c.page-1)*10)))return false;
  const base=Date.parse(c.day+"T00:00:00+08:00"),hours=[10,11,13,14,15,16,17,19,20,21];
