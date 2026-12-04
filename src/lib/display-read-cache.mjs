@@ -51,3 +51,30 @@ export function createDisplayReadCache({now=Date.now}={}){
  }
  return {read,invalidate,invalidateActions,expirePassive};
 }
+
+// PF13: coalesce overlapping display reads only. No completed response cache.
+export function createDisplaySingleFlight(){
+ const entries=new Map();let generation=0;
+ const refused=()=>({ok:false,status:"STUDENT_AUTH_REQUIRED"});
+ function invalidate(){generation++;entries.clear();}
+ async function read(key,{current,load}){
+  if(!current())return refused();
+  const started=generation;
+  let entry=entries.get(key);
+  if(!entry?.current()){
+   if(entry)entry.superseded=true;
+   entry={current,pending:null,superseded:false};
+   const owned=entry;
+   entries.set(key,owned);
+   owned.pending=Promise.resolve().then(()=>{
+    if(!owned.current()||owned.superseded||generation!==started)return refused();
+    return load();
+   }).catch(()=>({ok:false,status:"AUTH_UNAVAILABLE"})).finally(()=>{
+    if(entries.get(key)===owned)entries.delete(key);
+   });
+  }
+  const result=await entry.pending;
+  return current()&&entry.current()&&!entry.superseded&&generation===started?structuredClone(result):refused();
+ }
+ return {read,invalidate};
+}
