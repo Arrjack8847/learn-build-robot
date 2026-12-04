@@ -1,3 +1,4 @@
+import {startVisiblePolling} from "@/lib/visible-polling.mjs";
 import {useEffect,useRef,useState} from "react";
 import {Bell,Check,Settings} from "lucide-react";
 import {captureNicknameNotificationCentre} from "@/lib/student-auth-wix.mjs";
@@ -28,8 +29,8 @@ export function NotificationCentrePanel(){
   setData(r.centre);setStatus("ready");
  }catch{if(!disposed&&!invalidated&&g===generation){setData(null);setStatus("unavailable");}}finally{running=false;if(!disposed&&!invalidated&&g===generation)setBusy(false);}};
  handler.current=run;const visible=()=>{if(document.visibilityState==="visible")void run({kind:"view"});};void run({kind:"view"});
- window.addEventListener("focus",visible);document.addEventListener("visibilitychange",visible);window.addEventListener("bsr-m1-progress-saved",visible);window.addEventListener("bsr-s2-session-changed",invalidate);const timer=window.setInterval(visible,60000);
- return()=>{disposed=true;generation++;handler.current=null;window.clearInterval(timer);window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);window.removeEventListener("bsr-m1-progress-saved",visible);window.removeEventListener("bsr-s2-session-changed",invalidate);};
+ window.addEventListener("focus",visible);document.addEventListener("visibilitychange",visible);window.addEventListener("bsr-m1-progress-saved",visible);window.addEventListener("bsr-s2-session-changed",invalidate);const stopPolling=startVisiblePolling({poll:visible,interval:60000});
+ return()=>{disposed=true;generation++;handler.current=null;stopPolling();window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);window.removeEventListener("bsr-m1-progress-saved",visible);window.removeEventListener("bsr-s2-session-changed",invalidate);};
  },[]);
  const send=(c:Command)=>void handler.current?.(c),items=(data?.items??[]).filter(n=>filter==="all"||filter==="unread"&&!n.read||n.category===filter),pages=Math.max(1,Math.ceil(items.length/10)),visiblePage=Math.min(page,pages-1);
  return <section aria-label="Notification centre" className="space-y-3 rounded-xl border border-sky-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-black"><Bell className="h-5 w-5"/>Notifications {data&&<span className="rounded-full bg-sky-100 px-2 py-1 text-xs text-sky-800">{data.unread} unread</span>}</h2><div className="flex gap-3"><button disabled={busy} onClick={()=>send({kind:"view"})} className="text-sm font-bold text-sky-700">Refresh</button><button aria-expanded={settings} onClick={()=>setSettings(v=>!v)} className="text-sm font-bold text-sky-700"><Settings className="inline h-4 w-4"/> Preferences</button></div></div>
