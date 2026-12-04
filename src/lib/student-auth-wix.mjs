@@ -1,4 +1,4 @@
-import {createDisplayReadCache,affectedDisplayActions,createDisplaySingleFlight} from "./display-read-cache.mjs";
+import {createDisplayReadCache,affectedDisplayActions,createDisplaySingleFlight,affectedFlightActions} from "./display-read-cache.mjs";
 import {validAvailabilityClosures} from "./centre-closures.mjs";
 import {validCapacityWeek} from "./centre-capacity.mjs";
 import {validOperatingWeek} from "./centre-hours.mjs";
@@ -466,7 +466,8 @@ function captureDisplayFlight(options,action){
   let flight=displayFlightsByStorage.get(options.storage);
   if(!flight){
    flight=createDisplaySingleFlight();displayFlightsByStorage.set(options.storage,flight);
-   for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","pagehide"])window.addEventListener(event,flight.invalidate,true);
+   for(const event of ["bsr-s2-session-changed","pagehide"])window.addEventListener(event,flight.invalidate,true);
+   window.addEventListener("bsr-m1-progress-saved",event=>flight.invalidateActions(affectedFlightActions(event)),true);
   }
   const target=endpoint(options.url??STUDENT_AUTH_URL);
   return ()=>flight.read(action+"|"+target,{current,load:()=>auth(action,{},s.student)});
