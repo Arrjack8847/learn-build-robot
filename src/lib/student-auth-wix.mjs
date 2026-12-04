@@ -65,18 +65,25 @@ const criticalStudentActions=new Set([
  "register","request","verify","list","sign-in","status","logout","nickname-login","nickname-status","nickname-logout",
  "nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule","nickname-booking-availability","nickname-booking-upcoming","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline",
  "nickname-classroom-join","nickname-checkin-redeem","nickname-checkin-status","nickname-checkin-manual-claim",
- "nickname-learning-status","nickname-learning-start","nickname-project-access","nickname-course-select","nickname-membership-status",
+ "nickname-learning-status","nickname-learning-start","nickname-project-access","nickname-lab-overview","nickname-course-select","nickname-membership-status",
  "nickname-quiz-start","nickname-quiz-submit","nickname-practical-submit","nickname-final-start","nickname-final-submit","nickname-progress-save","progress-save"
 ]);
+// LS9.4: bounded budgets for the measured slow Wix scheduling/admission paths.
+export function studentRequestTimeoutMs(action){
+ if(action==="nickname-classroom-join"||/^nickname-(?:booking-(?:create|cancel|reschedule)|waitlist-(?:join|accept|decline))$/.test(action))return 45000;
+ if(["nickname-lab-overview","nickname-project-access","nickname-checkin-status"].includes(action))return 30000;
+ return 15000;
+}
 export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_URL}){
  const target=endpoint(url);
- const send=(action,body,session,signal=AbortSignal.timeout(/^nickname-(?:booking-(?:create|cancel|reschedule)|waitlist-(?:join|accept|decline))$/.test(action)?45000:15000))=>measureLocalRequest(action,()=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal,headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})}));
+ const send=(action,body,session,signal=AbortSignal.timeout(studentRequestTimeoutMs(action)))=>measureLocalRequest(action,()=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal,headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})}));
  // Only opaque, short-lived tokens in the current browser tab; never PINs, OTPs, or localStorage.
  function save(s,storageKey){if(s.student||s.proof)storage.setItem(storageKey,JSON.stringify(s));else storage.removeItem(storageKey);}
  return async function auth(action,body,expectedStudent,stillRequested=()=>true){
   if(!actions.has(action))return invalid();
   const bookingOperation=/^nickname-(?:booking|waitlist)-/.test(action);
-  const unavailable=code=>bookingOperation?{ok:false,status:code}:invalid();
+  const labOperation=["nickname-lab-overview","nickname-project-access","nickname-classroom-join"].includes(action);
+  const unavailable=code=>bookingOperation?{ok:false,status:code}:labOperation?{ok:false,status:code==="BOOKING_TIMEOUT"?"LAB_TIMEOUT":code==="BOOKING_NETWORK_ERROR"?"LAB_NETWORK_ERROR":code==="BOOKING_SESSION_CHANGED"?"STUDENT_AUTH_REQUIRED":"AUTH_UNAVAILABLE"}:invalid();
   let stage="session",releaseCritical;
   try{
    if(criticalStudentActions.has(action))releaseCritical=secondaryQueue(storage).beginCritical();
