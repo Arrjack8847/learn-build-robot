@@ -8,3 +8,9 @@ export function learningDeadline(reply,requestStarted,now){
  return deadline>now?deadline:null;
 }
 export function remainingSeconds(deadline,now){return Math.max(0,Math.ceil((deadline-now)/1000));}
+
+// Warning boundaries are local display only. Wix still decides all access and saves.
+export function labWarningStage(deadline,now){
+ if(!Number.isFinite(deadline)||!Number.isFinite(now)||deadline<=now)return "expired";
+ const ms=deadline-now;return ms<=60000?"urgent":ms<=300000?"warning":"none";
+}

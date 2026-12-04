@@ -12,14 +12,33 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
   const [error,setError]=useState("");
   const running=useRef(false),finished=useRef(false),queue=useRef<Promise<unknown>>(Promise.resolve());
   const writer=useRef<ReturnType<typeof openProgressWriter>>(null);
-  useEffect(()=>{finished.current=false;if(m1ProgressEnabled)writer.current=openProgressWriter();return()=>{writer.current=null;};},[projectId,mode]);
+  const checkpoint=useRef<{event:Extract<import("./m1-progress").ProgressEvent,{kind:"visit"}>;confirmed:boolean}|null>(null);
+  useEffect(()=>{finished.current=false;checkpoint.current=null;if(m1ProgressEnabled)writer.current=openProgressWriter();return()=>{writer.current=null;checkpoint.current=null;};},[projectId,mode]);
   useEffect(()=>{
     if(!m1ProgressEnabled||!ready)return;
     const save=writer.current;if(!save){setError("Sign in to save your progress.");return;}
     let current=true;const event={kind:"visit" as const,projectId,mode,...(typeof position==="number"&&Number.isSafeInteger(position)&&position>=1&&position<=10000?{position}:{})};
-    const task=queue.current.catch(()=>undefined).then(async()=>{if(!current||writer.current!==save||running.current||finished.current)return;const r=await save(event);if(current&&writer.current===save)setError(r.ok?"":membershipMessage(r.status)??"Checkpoint not confirmed. Only Wix-confirmed progress is recoverable.");});queue.current=task.catch(()=>{if(current&&writer.current===save)setError("Checkpoint not confirmed.");});
+    const entry={event,confirmed:false};checkpoint.current=entry;
+    const task=queue.current.catch(()=>undefined).then(async()=>{if(!current||writer.current!==save||running.current||finished.current)return;const r=await save(event);entry.confirmed=r.ok;if(current&&writer.current===save)setError(r.ok?"":membershipMessage(r.status)??"Checkpoint not confirmed. Only Wix-confirmed progress is recoverable.");});queue.current=task.catch(()=>{if(current&&writer.current===save)setError("Checkpoint not confirmed.");});
     return()=>{current=false;};
   },[projectId,mode,ready,position]);
+  // Retry only a still-unconfirmed checkpoint while the authenticated lesson remains open.
+  // Never mark an activity complete automatically or send a write after the expiry event.
+  useEffect(()=>{
+    if(!m1ProgressEnabled||!ready)return;
+    let alive=true;
+    const retry=()=>{
+      const entry=checkpoint.current,save=writer.current;
+      if(!entry||!save||entry.confirmed||finished.current||running.current)return;
+      queue.current=queue.current.catch(()=>undefined).then(async()=>{
+        if(!alive||writer.current!==save||checkpoint.current!==entry||entry.confirmed||finished.current||running.current||!navigator.onLine)return;
+        const r=await save(entry.event);entry.confirmed=r.ok;
+        if(alive&&writer.current===save&&checkpoint.current===entry)setError(r.ok?"":membershipMessage(r.status)??"Checkpoint not confirmed. Save before the session ends.");
+      }).catch(()=>{if(alive&&writer.current===save)setError("Checkpoint not confirmed.");});
+    };
+    window.addEventListener("bsr-lab-save-window",retry);
+    return()=>{alive=false;window.removeEventListener("bsr-lab-save-window",retry);};
+  },[projectId,mode,ready]);
   function message(cause:unknown){
     if(cause instanceof LmsError&&cause.status===401)return "Sign in to save your progress.";
     if(cause instanceof LmsError&&cause.code==="LEVEL_LOCKED")return "This level is locked.";
