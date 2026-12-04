@@ -2,7 +2,7 @@ import {m1ProgressEnabled} from "@/lib/m1-progress";
 import {captureNicknameCheckin,captureNicknameBookingHistory,type BookingHistory} from "@/lib/student-auth-wix.mjs";
 import {createFileRoute} from "@tanstack/react-router";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
-import {useState,useEffect} from "react";
+import {useState,useEffect,useRef} from "react";
 import {KeyRound,Clock,ShieldAlert} from "lucide-react";
 export const Route=createFileRoute("/student/check-in")({component:()=>m1ProgressEnabled?<M1CheckIn/>:__J12345_STUDENT_PREVIEW__?<main className="p-6 text-center"><h1 className="text-xl font-bold">Lab check-in</h1><p>Open your verified student profile to enter the code from staff.</p><a className="mt-4 inline-block rounded-xl bg-sky-700 px-4 py-3 font-bold text-white" href="/student/dashboard">My student profile</a></main>:<CheckIn/>,head:()=>({meta:[{title:"Lab check-in | BE STEM READY"},{name:"robots",content:"noindex, nofollow"}]})});
 function CheckIn(){
@@ -17,9 +17,40 @@ function CheckIn(){
 }
 
 function M1CheckIn(){
- const [code,setCode]=useState(""),[items,setItems]=useState<BookingHistory["items"]>([]),[selected,setSelected]=useState(""),[message,setMessage]=useState("Checking booking…"),[busy,setBusy]=useState(false),[until,setUntil]=useState<number|null>(null),[rev,setRev]=useState(0);
- useEffect(()=>{let active=true;setItems([]);setSelected("");setUntil(null);const a=captureNicknameCheckin({storage:sessionStorage}),h=captureNicknameBookingHistory({storage:sessionStorage});if(!a||!h){setMessage("Sign in with your student nickname first.");return;}void Promise.all([a.status(),h()]).then(([s,r])=>{if(!active)return;if(s.ok&&s.pass)setUntil(s.pass.validUntil);if(!r.ok||!r.bookingHistory){setMessage("Booking could not be confirmed.");return;}const v=r.bookingHistory;const rows=v.items.filter(b=>["booked","attended"].includes(b.bookingStatus)&&v.serverNow>=b.startAt&&v.serverNow<b.endAt);setItems(rows);setSelected(rows[0]?.bookingId??"");setMessage(rows.length?"Enter the code provided by staff.":"No current Robotics booking.");});return()=>{active=false;};},[rev]);
- useEffect(()=>{if(!until)return;const timer=setTimeout(()=>{setUntil(null);setRev(n=>n+1);},Math.max(0,until-Date.now()));return()=>clearTimeout(timer);},[until]);
- async function redeem(e:React.FormEvent){e.preventDefault();const a=captureNicknameCheckin({storage:sessionStorage});if(!a||busy||!selected||code.length!==6)return;setBusy(true);try{const r=await a.redeem(selected,code);setCode("");if(r.ok&&r.validUntil){setUntil(r.validUntil);setMessage("Check-in confirmed by Wix.");}else setMessage("Code refused or unconfirmed. Ask staff if it has expired.");}finally{setBusy(false);}}
- return <main className="grid h-full place-items-center overflow-y-auto bg-sky-50 p-4"><section className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6"><h1 className="text-xl font-bold">Robotics lab check-in</h1><p role="status">{message}</p>{until&&<p className="font-semibold text-emerald-700">Checked in until {new Date(until).toLocaleTimeString("en-MY",{timeZone:"Asia/Kuala_Lumpur",hour:"2-digit",minute:"2-digit"})} MYT</p>}<form className="grid gap-3" onSubmit={redeem}><label>Current booking<select className="block w-full rounded border p-2" value={selected} onChange={e=>setSelected(e.target.value)} disabled={busy}>{items.map(b=><option key={b.bookingId} value={b.bookingId}>{new Date(b.startAt).toLocaleTimeString("en-MY",{timeZone:"Asia/Kuala_Lumpur"})}</option>)}</select></label><label>Six-digit code<input className="block w-full rounded border p-3 text-center text-xl" inputMode="numeric" autoComplete="off" value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} disabled={busy}/></label><button disabled={busy||!selected||code.length!==6} className="rounded bg-sky-700 p-3 font-bold text-white disabled:opacity-40">Check in</button></form><button onClick={()=>setRev(n=>n+1)} disabled={busy}>Refresh status</button><p className="text-xs">Check-in alone does not start the learning timer. Staff must authorize learning before you select Start Learning.</p>{until&&<a href="/student/dashboard?section=learning" className="block rounded bg-sky-700 p-3 text-center font-bold text-white">Open learning session</a>}<a href="/student/dashboard?section=booking" className="text-sky-700 underline">Back to booking and attendance</a></section></main>;
+ const [code,setCode]=useState(""),[items,setItems]=useState<BookingHistory["items"]>([]),[selected,setSelected]=useState(""),[message,setMessage]=useState("Checking booking…"),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[until,setUntil]=useState<number|null>(null),[rev,setRev]=useState(0);
+ const lock=useRef(false),alive=useRef(false),deadline=useRef(0);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ useEffect(()=>{let active=true;setLoading(true);setItems([]);setSelected("");setUntil(null);deadline.current=0;setCode("");
+  const a=captureNicknameCheckin({storage:sessionStorage}),h=captureNicknameBookingHistory({storage:sessionStorage});
+  if(!a||!h){setMessage("Sign in with your student nickname first.");setLoading(false);return;}
+  const started=performance.now();
+  void Promise.all([a.status(),h()]).then(([s,r])=>{
+   if(!active)return;
+   if(!s.ok||!r.ok||!r.bookingHistory){setMessage("Wix could not confirm your check-in or booking. Refresh status before trying again.");return;}
+   const v=r.bookingHistory,rows=v.items.filter(b=>["booked","attended"].includes(b.bookingStatus)&&v.serverNow>=b.startAt&&v.serverNow<b.endAt);
+   if(s.pass&&s.pass.validUntil>v.serverNow){deadline.current=started+s.pass.validUntil-v.serverNow;if(deadline.current>performance.now()){setUntil(s.pass.validUntil);setMessage("Check-in confirmed by Wix.");return;}}
+   setItems(rows);setSelected(rows[0]?.bookingId??"");setMessage(rows.length?"Enter the six-digit code provided by staff.":"No current Robotics booking. You can check in during your booked session.");
+  }).catch(()=>{if(active)setMessage("Wix is unavailable. Refresh status to retry.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};
+ },[rev]);
+ useEffect(()=>{if(!until)return;const timer=setTimeout(()=>{setUntil(null);setRev(n=>n+1);},Math.max(0,deadline.current-performance.now()));return()=>clearTimeout(timer);},[until]);
+ async function redeem(e:React.FormEvent){
+  e.preventDefault();if(lock.current||loading||until||!items.some(b=>b.bookingId===selected)||!/^\d{6}$/.test(code))return;
+  const a=captureNicknameCheckin({storage:sessionStorage});if(!a){setMessage("Sign in again before checking in.");return;}
+  lock.current=true;setBusy(true);setMessage("Verifying code with Wix…");
+  try{const r=await a.redeem(selected,code);if(!alive.current)return;setCode("");
+   if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil){setMessage("Check-in confirmed. Refreshing your session…");setLoading(true);setRev(n=>n+1);}
+   else setMessage("Code refused or unconfirmed. Refresh status before retrying, or ask staff for a new code.");
+  }catch{if(alive.current){setCode("");setMessage("Check-in could not be confirmed. Refresh status before retrying.");}}
+  finally{lock.current=false;if(alive.current)setBusy(false);}
+ }
+ const time=(n:number)=>new Date(n).toLocaleTimeString("en-MY",{timeZone:"Asia/Kuala_Lumpur",hour:"2-digit",minute:"2-digit"});
+ return <main className="grid h-full place-items-center overflow-y-auto bg-sky-50 p-4"><section className="w-full max-w-md space-y-4 rounded-2xl border border-sky-100 bg-white p-6 shadow-sm">
+ <KeyRound className="mx-auto size-10 text-sky-600" aria-hidden="true"/><h1 className="text-center text-2xl font-black">Robotics lab check-in</h1>
+ <p className="text-center text-sm text-slate-600">Ask your instructor for your personal check-in code when you arrive.</p><p role="status" aria-live="polite">{message}</p>
+ {until?<><p className="rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-800">Checked in until {time(until)} MYT</p><a href="/student/dashboard?section=learning" className="block rounded-xl bg-sky-700 p-3 text-center font-bold text-white">Continue to learning session</a></>:items.length>0&&!loading?<form className="grid gap-3" onSubmit={redeem}>
+ <label htmlFor="current-booking">Current booking</label><select id="current-booking" className="w-full rounded-lg border p-3" value={selected} onChange={e=>{setSelected(e.target.value);setCode("");}} disabled={busy}>{items.map(b=><option key={b.bookingId} value={b.bookingId}>{time(b.startAt)} – {time(b.endAt)} MYT</option>)}</select>
+ <label htmlFor="checkin-code" className="font-bold">Six-digit code</label><input id="checkin-code" className="w-full rounded-xl border border-sky-200 p-4 text-center text-3xl font-bold tracking-widest" type="text" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} disabled={busy} aria-describedby="code-help"/>
+ <p id="code-help" className="text-xs text-slate-600">Your code is single-use and expires after up to five minutes.</p><button type="submit" disabled={busy||!selected||!/^\d{6}$/.test(code)} className="rounded-xl bg-sky-700 p-3 font-bold text-white disabled:opacity-40">{busy?"Checking in…":"Check in"}</button></form>:null}
+ <button type="button" className="font-bold text-sky-700" onClick={()=>{setLoading(true);setRev(n=>n+1);}} disabled={busy||loading}>Refresh status</button>
+ <p className="text-xs text-slate-600">Check-in alone does not start your learning timer. Staff must authorize learning before you select Start Learning.</p><a href="/student/dashboard?section=booking" className="block text-sm font-bold text-sky-700 underline">Back to booking and attendance</a></section></main>;
 }
