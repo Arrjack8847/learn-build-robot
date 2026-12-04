@@ -378,7 +378,27 @@ export function captureNicknameBookingHistory(options){
  try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-booking-history",{},s.student);}catch{return null;}
 }
 
-export function captureNicknameCheckin(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:()=>a("nickname-checkin-status",{},s.student),redeem:(bookingId,code)=>a("nickname-checkin-redeem",{bookingId,code},s.student)};}catch{return null;}}
+export function captureNicknameCheckin(options){
+ try{
+  const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
+  const a=createDirectStudentAuth(options),started=epoch(options.storage);
+  const current=()=>{try{const live=load(options.storage,nicknameKey);return epoch(options.storage)===started&&live.student===s.student&&!live.proof;}catch{return false;}};
+  const status=()=>a("nickname-checkin-status",{},s.student);
+  async function redeem(bookingId,code){
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   const first=await a("nickname-checkin-redeem",{bookingId,code},s.student);
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if(first.ok||!["CHECKIN_REFUSED","AUTH_UNAVAILABLE","BOOKING_TIMEOUT","BOOKING_NETWORK_ERROR","BOOKING_INVALID_RESPONSE","BOOKING_INVALID_RECEIPT","CONFIGURATION_REQUIRED"].includes(first.status))return first;
+   // Never replay a single-use code. Only a fresh, same-session, exact-booking
+   // pass can reconcile a refused or uncertain write as successful.
+   const fresh=await status();
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if(fresh.ok&&fresh.status==="CHECKIN_STATUS"&&fresh.pass?.bookingId===bookingId)return {ok:true,status:"CHECKED_IN",validUntil:fresh.pass.validUntil};
+   return first;
+  }
+  return {status,redeem};
+ }catch{return null;}
+}
 
 export function captureNicknameLearning(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:()=>a("nickname-learning-status",{},s.student),start:()=>a("nickname-learning-start",{},s.student)};}catch{return null;}}
 
