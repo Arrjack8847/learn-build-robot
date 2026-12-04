@@ -23,15 +23,17 @@ export function useActivitySync(projectId:string,mode:ActivityMode,ready:boolean
     return()=>{current=false;};
   },[projectId,mode,ready,position]);
   // Retry only a still-unconfirmed checkpoint while the authenticated lesson remains open.
-  // Never mark an activity complete automatically or send a write after the expiry event.
+  // Never mark an activity complete automatically or initiate a retry after the last verified deadline.
   useEffect(()=>{
     if(!m1ProgressEnabled||!ready)return;
     let alive=true;
-    const retry=()=>{
+    const retry=(signal:Event)=>{
+      const deadline=(signal as CustomEvent<{deadline?:number}>).detail?.deadline;
+      if(typeof deadline!=="number"||!Number.isFinite(deadline)||performance.now()>=deadline)return;
       const entry=checkpoint.current,save=writer.current;
       if(!entry||!save||entry.confirmed||finished.current||running.current)return;
       queue.current=queue.current.catch(()=>undefined).then(async()=>{
-        if(!alive||writer.current!==save||checkpoint.current!==entry||entry.confirmed||finished.current||running.current||!navigator.onLine)return;
+        if(!alive||writer.current!==save||checkpoint.current!==entry||entry.confirmed||finished.current||running.current||!navigator.onLine||performance.now()>=deadline)return;
         const r=await save(entry.event);entry.confirmed=r.ok;
         if(alive&&writer.current===save&&checkpoint.current===entry)setError(r.ok?"":membershipMessage(r.status)??"Checkpoint not confirmed. Save before the session ends.");
       }).catch(()=>{if(alive&&writer.current===save)setError("Checkpoint not confirmed.");});
