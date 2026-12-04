@@ -142,8 +142,8 @@ export function StepFourAssembly({
       />
       {showReference && (
         <div className="rounded-2xl border border-slate-200 bg-white p-3">
-          <img className="mx-auto max-h-72 w-full object-contain" src="/marksmanship/steps/4.png"
-            alt="Official manual illustration of the completed Step 4 assembly" />
+          <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/4.lossless-v1.webp"/><img className="mx-auto max-h-72 w-full object-contain" src="/marksmanship/steps/4.png"
+            alt="Official manual illustration of the completed Step 4 assembly" /></picture>
         </div>
       )}
       {!prep.valid && (

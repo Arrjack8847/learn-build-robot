@@ -179,7 +179,7 @@ export function MarksmanFramePreparation({
       {showManual && (
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <p className="mb-2 text-sm font-bold text-[#132654]">Official Step 7 manual (authoritative)</p>
-          <img src="/marksmanship/steps/7.png" alt="Official Marksmanship Step 7 instructions" className="mx-auto max-h-80 w-full object-contain"/>
+          <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/7.lossless-v1.webp"/><img src="/marksmanship/steps/7.png" alt="Official Marksmanship Step 7 instructions" className="mx-auto max-h-80 w-full object-contain"/></picture>
         </div>
       )}
       <Button type="button" variant="ghost" className="min-h-11 w-fit rounded-xl text-xs"
@@ -211,15 +211,15 @@ export function MarksmanFramePreparation({
           )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <figure>
-              <img src="/marksmanship/steps/9.png" alt="Official manual Step 9, 7-hole beams at holes 2 and 5"
-                className="mx-auto max-h-52 w-full object-contain" loading="lazy" />
+              <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/9.lossless-v1.webp"/><img src="/marksmanship/steps/9.png" alt="Official manual Step 9, 7-hole beams at holes 2 and 5"
+                className="mx-auto max-h-52 w-full object-contain" loading="lazy" /></picture>
               <figcaption className="mt-1 text-[11px] text-slate-500">
                 Official Step 9 · 7-hole connectors at holes 2 and 5
               </figcaption>
             </figure>
             <figure>
-              <img src="/marksmanship/steps/11.png" alt="Official manual Step 11, 15-hole beam"
-                className="mx-auto max-h-52 w-full object-contain" loading="lazy" />
+              <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/11.lossless-v1.webp"/><img src="/marksmanship/steps/11.png" alt="Official manual Step 11, 15-hole beam"
+                className="mx-auto max-h-52 w-full object-contain" loading="lazy" /></picture>
               <figcaption className="mt-1 text-[11px] text-slate-500">
                 Official Step 11 · separate 15-hole beam, holes 5 and 8
               </figcaption>

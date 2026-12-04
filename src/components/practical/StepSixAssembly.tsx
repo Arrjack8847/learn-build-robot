@@ -161,8 +161,8 @@ export function StepSixAssembly({onReadyChange,onBackToStep5,onContinueToStep7}:
       </>}
     />
     {showManual&&<div className="rounded-xl border border-slate-200 bg-white p-3">
-      <img className="mx-auto max-h-80 w-full object-contain"
-        src="/marksmanship/steps/6.png" alt="Original manual Step 6 reference retained during development"/>
+      <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/6.lossless-v1.webp"/><img className="mx-auto max-h-80 w-full object-contain"
+        src="/marksmanship/steps/6.png" alt="Original manual Step 6 reference retained during development"/></picture>
     </div>}
     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
       <TriangleAlert aria-hidden="true" className="mr-1 inline size-3.5"/>

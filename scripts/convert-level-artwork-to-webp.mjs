@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { generateInstructionWebp } from "./convert-instruction-images.mjs";
 
 const dir = fileURLToPath(new URL("../public/assets/level-artwork/", import.meta.url));
 export const assets = [
@@ -55,3 +56,4 @@ for (const [source, target] of assets) {
   console.log("CREATED " + target + " (" + meta.width + "×" + meta.height + ", " + encoded.length + " bytes)");
 }
 console.log("SUCCESS: all eight Level Selection images are real WebP files.");
+await generateInstructionWebp(fileURLToPath(new URL("../public/marksmanship/steps/", import.meta.url)), { force });

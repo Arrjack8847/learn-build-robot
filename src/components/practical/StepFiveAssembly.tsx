@@ -148,13 +148,13 @@ export function StepFiveAssembly({onReadyChange,onBackToStep4,onContinueToStep6}
     />
     {showManual&&<div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-2">
       <figure>
-        <img src="/marksmanship/steps/5.png" className="w-full object-contain"
-          alt="Official manual Step 5 with 11-hole beam and connector units separate"/>
+        <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/5.lossless-v1.webp"/><img src="/marksmanship/steps/5.png" className="w-full object-contain"
+          alt="Official manual Step 5 with 11-hole beam and connector units separate"/></picture>
         <figcaption className="text-center text-xs text-slate-600">Step 5 reference</figcaption>
       </figure>
       <figure>
-        <img src="/marksmanship/steps/6.png" className="w-full object-contain"
-          alt="Official Step 6 assembly, for reference only; do not attach yet"/>
+        <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/6.lossless-v1.webp"/><img src="/marksmanship/steps/6.png" className="w-full object-contain"
+          alt="Official Step 6 assembly, for reference only; do not attach yet"/></picture>
         <figcaption className="text-center text-xs text-slate-600">Step 6 — reference only</figcaption>
       </figure>
     </div>}

@@ -121,8 +121,8 @@ export function StepSevenRailsAssembly({onCompleteStep}: {onCompleteStep:()=>voi
       I inspected my physical robot: each rail is secured by ONE black and TWO grey shafts, and BOTH extra blue connectors enter exposed Hole 1 from the BLACK-CONNECTOR SIDE of the white beams. This is my own inspection, not a certified model-geometry fit.
     </label>}
     {manual&&<div className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
-      {[7,8].map(n=><figure key={n}><img className="mx-auto max-h-64 w-full object-contain"
-        src={`/marksmanship/steps/${n}.png`} alt={`Original unchanged manual Step ${n}`}/>
+      {[7,8].map(n=><figure key={n}><picture className="block"><source type="image/webp" srcSet={`/marksmanship/steps/${n}.lossless-v1.webp`}/><img className="mx-auto max-h-64 w-full object-contain"
+        src={`/marksmanship/steps/${n}.png`} alt={`Original unchanged manual Step ${n}`}/></picture>
         <figcaption className="text-xs text-slate-500">Original manual Step {n}</figcaption></figure>)}
     </div>}
   </div>;

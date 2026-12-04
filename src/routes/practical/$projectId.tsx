@@ -271,12 +271,15 @@ function BuildSession({ project }: { project: PracticalProject }) {
               ) : isStepFourteen ? (
                 <StepFourteenAssembly onCompleteStep={finishCurrentStep} />
               ) : currentStep.image ? (
-                <img
+                <picture className="block">
+                  {/^\/marksmanship\/steps\/(?:[1-9]|[12][0-9]|3[01])\.png$/.test(currentStep.image) && <source type="image/webp" srcSet={currentStep.image.replace(/\.png$/, ".lossless-v1.webp")} />}
+                  <img
                   alt={`${project.title} step ${currentStep.number}: ${currentStep.title}`}
                   className="relative block max-h-[min(68dvh,720px)] w-full object-contain"
                   loading="eager"
                   src={currentStep.image}
                 />
+                </picture>
               ) : (
                 <div
                   className="relative grid min-h-[220px] w-full place-items-center rounded-[22px] bg-sky-50 sm:min-h-[300px] md:min-h-[420px] md:rounded-[28px]"

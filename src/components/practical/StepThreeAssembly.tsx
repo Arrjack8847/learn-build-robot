@@ -126,7 +126,7 @@ export function StepThreeAssembly({ onReadyChange, onCompleteStep }: { onReadyCh
       {showReference && (
         <div className="rounded-2xl border border-slate-200 bg-white p-3">
           <p className="mb-2 text-xs font-bold text-slate-600">Manual reference · compare the holes and pin orientation</p>
-          <img className="mx-auto max-h-72 w-full object-contain" src="/marksmanship/steps/3.png" alt="Marksmanship instruction manual Step 3 reference" />
+          <picture className="block"><source type="image/webp" srcSet="/marksmanship/steps/3.lossless-v1.webp"/><img className="mx-auto max-h-72 w-full object-contain" src="/marksmanship/steps/3.png" alt="Marksmanship instruction manual Step 3 reference" /></picture>
         </div>
       )}
 
