@@ -102,3 +102,21 @@ test("LS9.4 Lab verification holds its in-flight slot across visibility invalida
  assert.ok(page.includes("Wix did not respond within 30 seconds"));
  assert.ok(page.includes("You are offline"));
 });
+
+test("LS10.1 equivalent level and category targets share authorization, distinct activities do not",()=>{
+ const key=(path,mode)=>{const target=projectAccessTarget(path,mode);return target.scope==="target"?"target:"+JSON.stringify(target.target):"route:"+path+":"+String(mode??"");};
+ assert.equal(key("/practical/level-1"),key("/practical/level-1/animals"));
+ for(let n=2;n<=6;n++)assert.equal(key("/practical/levels/"+n),key("/practical/levels/"+n+"/some-category"));
+ assert.notEqual(key("/practical/level-1"),key("/practical/levels/2"));
+ assert.notEqual(key("/practical/funny-cat","learning"),key("/practical/funny-cat","building"));
+ assert.notEqual(key("/practical/funny-cat","building"),key("/quiz/funny-cat"));
+ assert.notEqual(key("/practical/level-1"),key("/practical/level-1/final-build"));
+ assert.notEqual(key("/practical/level-1"),key("/Practical/level-1"));
+ const gate=read("src/components/membership-course-gate.tsx");
+ assert.ok(gate.includes('const authorizationKey=target.scope==="target"?"target:"+JSON.stringify(target.target)'));
+ assert.ok(gate.includes('key={authorizationKey}'));
+ assert.ok(gate.includes('useState(()=>({path:routePath,mode:routeMode}))'));
+ assert.ok(gate.includes("Opening learning activity…"));
+ assert.ok(!gate.includes("Checking membership"));
+ assert.ok(gate.includes("await access?.(target.target,true)"));
+});
