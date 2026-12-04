@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -16,11 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { WixConnectionCheck } from "@/components/WixConnectionCheck";
-
-const MOBILE_INTRO_STORAGE_KEY = "be-stem-ready-mobile-intro-seen";
-const MOBILE_INTRO_FADE_MS = 350;
-const MOBILE_INTRO_FALLBACK_MS = 6500;
+const WixConnectionCheck = lazy(() => import("@/components/WixConnectionCheck").then(m => ({ default: m.WixConnectionCheck })));
 
 const COMPETITION_PHOTO =
   "https://static.wixstatic.com/media/7fc4ca_7d9e79a593fb4ebda901b1bfea7b919f~mv2.jpg/v1/fill/w_980%2Ch_653%2Cal_c%2Cq_85%2Cusm_0.66_1.00_0.01%2Cenc_avif%2Cquality_auto/VEX-IQ.jpg";
@@ -29,106 +25,36 @@ export const Route = createFileRoute("/")({
   component: CompetitionWelcomePage,
 });
 
+// PF8.1: retain the branded video, but do not fetch or play it on page entry.
 function MobileLogoIntro() {
-  const [isVisible, setIsVisible] = useState(true);
-  const [isFading, setIsFading] = useState(false);
-  const hasStartedExitRef = useRef(false);
-  const exitTimerRef = useRef<number | null>(null);
-
-  const finishIntro = useCallback(() => {
-    if (hasStartedExitRef.current) return;
-    hasStartedExitRef.current = true;
-
-    try {
-      window.sessionStorage.setItem(MOBILE_INTRO_STORAGE_KEY, "true");
-    } catch {
-      // Storage can be unavailable in private/restricted browsing modes.
-    }
-
-    setIsFading(true);
-    exitTimerRef.current = window.setTimeout(() => {
-      setIsVisible(false);
-    }, MOBILE_INTRO_FADE_MS);
-  }, []);
-
+  const [playing, setPlaying] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const isMobile = window.matchMedia("(max-width: 767px)").matches;
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-
-    let hasSeenIntro = false;
-    try {
-      hasSeenIntro =
-        window.sessionStorage.getItem(MOBILE_INTRO_STORAGE_KEY) === "true";
-    } catch {
-      // If storage is unavailable, simply play the intro normally.
-    }
-
-    if (!isMobile || prefersReducedMotion || hasSeenIntro) {
-      setIsVisible(false);
-      return;
-    }
-
-    const fallbackTimer = window.setTimeout(
-      finishIntro,
-      MOBILE_INTRO_FALLBACK_MS,
-    );
-
-    return () => {
-      window.clearTimeout(fallbackTimer);
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-    };
-  }, [finishIntro]);
-
-  useEffect(() => {
-    if (!isVisible) return;
-
-    const isMobile = window.matchMedia("(max-width: 767px)").matches;
-    if (!isMobile) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isVisible]);
-
-  if (!isVisible) return null;
-
+    if (!playing) return;
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    return () => { if (element.open) element.close(); };
+  }, [playing]);
   return (
-    <div
-      aria-hidden="true"
-      className={`fixed inset-0 z-[100] grid place-items-center bg-white transition-opacity duration-300 md:hidden ${
-        isFading ? "pointer-events-none opacity-0" : "opacity-100"
-      }`}
-    >
-      <video
-        autoPlay
-        className="h-full w-full object-contain"
-        muted
-        onEnded={finishIntro}
-        onError={finishIntro}
-        playsInline
-        preload="auto"
-      >
-        <source
-          src="/intro/Animated_logo_intro_sequence_1080p_202608281622.mp4"
-          type="video/mp4"
-        />
-      </video>
-    </div>
+    <>
+      <button type="button" className="text-xs font-semibold text-slate-600 underline underline-offset-2" onClick={() => setPlaying(true)}>Play intro</button>
+      {playing && <dialog ref={dialog} aria-label="BE STEM READY introduction" onCancel={e => { e.preventDefault(); setPlaying(false); }} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-3 backdrop:bg-slate-950/60">
+        <div className="mb-2 flex justify-end"><button type="button" autoFocus className="rounded-lg px-3 py-2 font-bold text-sky-700" onClick={() => setPlaying(false)}>Close intro</button></div>
+        <video autoPlay muted playsInline controls preload="none" className="max-h-[70dvh] w-full object-contain" onEnded={() => setPlaying(false)} onError={() => setPlaying(false)}>
+          <source src="/intro/Animated_logo_intro_sequence_1080p_202608281622.mp4" type="video/mp4" />
+        </video>
+      </dialog>}
+    </>
   );
 }
 
 // R1: use existing routes until the registration and login routing milestones.
-function HomeAccountNavigation() {
+function HomeAccountNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav aria-label="Account navigation" className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 py-2 text-sm font-bold">
       <a href="/auth/" className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</a>
+      {mobile && <MobileLogoIntro />}
       {import.meta.env.DEV && (
         <>
           <a href="/parent/sign-in" className="inline-flex min-h-11 items-center rounded-full border border-sky-200 bg-white px-4 text-[#087fe1] focus-visible:outline-2 focus-visible:outline-offset-2">Register</a>
@@ -145,11 +71,10 @@ function CompetitionWelcomePage() {
   useEffect(() => {
     if (import.meta.env.DEV) setShowWixCheck(new URLSearchParams(window.location.search).get("wix-check") === "1");
   }, []);
-  if (import.meta.env.DEV && showWixCheck) return <WixConnectionCheck />;
+  if (import.meta.env.DEV && showWixCheck) return <Suspense fallback={<p role="status" className="p-4">Loading connection test…</p>}><WixConnectionCheck /></Suspense>;
   if(__COMBINED_PREVIEW__)return <main className="min-h-[100dvh] bg-[#f3faff] p-5 text-[#132654]"><section className="mx-auto max-w-3xl space-y-5 py-8"><img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="h-14 w-auto"/><p className="text-xs font-bold uppercase tracking-widest text-sky-700">Private development preview</p><h1 className="text-3xl font-black">STEM Makers Lab</h1><p className="text-sm text-slate-600">Select your role. Use only approved fictional test profiles. No real payments.</p><div className="grid gap-3 sm:grid-cols-3">{[{href:"/parent/sign-in",title:"Parent registration & booking",body:"Verify email, register students, manage membership and reserve sessions."},{href:"/auth/",title:"Student sign-in",body:"Use parent email and individual student PIN; check in at the Lab."},{href:"/staff/admin",title:"Staff desk",body:"View bookings, attendance and authorized reports."}].map(x=><a key={x.href} href={x.href} className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm focus-visible:outline-2"><h2 className="font-black text-sky-700">{x.title}</h2><p className="mt-2 text-sm">{x.body}</p><p className="mt-4 text-xs font-bold">Continue →</p></a>)}</div></section></main>;
   return (
     <>
-      <MobileLogoIntro />
       <MobileCompetitionHome />
       <DesktopCompetitionHome />
     </>
@@ -222,7 +147,7 @@ function MobileCompetitionHome() {
         </a>
       </header>
 
-      <HomeAccountNavigation />
+      <HomeAccountNavigation mobile />
 
       <section className="relative z-10 shrink-0 text-center">
         <div className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-[#1598ea]/35 bg-white/95 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.07em] text-[#1598ea] shadow-sm [@media(max-width:340px)]:px-2 [@media(max-width:340px)]:text-[8px] [@media(min-height:850px)]:mt-1 [@media(min-height:850px)]:px-3 [@media(min-height:850px)]:py-1.5 [@media(min-height:850px)]:text-[10px]">
