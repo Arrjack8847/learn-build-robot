@@ -53,10 +53,20 @@ export function createDisplayReadCache({now=Date.now}={}){
 }
 
 // PF13: coalesce overlapping display reads only. No completed response cache.
+// Only a verified achievement changes streaks/challenges. Finishing coursework
+// can also change level recognition when final evidence already exists.
+export function affectedFlightActions(event){
+ const kind=event?.detail?.kind;
+ return kind==="visit"?[]:kind==="finish"?["nickname-level-rewards"]:null;
+}
 export function createDisplaySingleFlight(){
  const entries=new Map();let generation=0;
  const refused=()=>({ok:false,status:"STUDENT_AUTH_REQUIRED"});
  function invalidate(){generation++;entries.clear();}
+ function invalidateActions(actions){
+  if(!actions){invalidate();return;}
+  for(const [key,entry] of entries)if(actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
+ }
  async function read(key,{current,load}){
   if(!current())return refused();
   const started=generation;
@@ -76,5 +86,5 @@ export function createDisplaySingleFlight(){
   const result=await entry.pending;
   return current()&&entry.current()&&!entry.superseded&&generation===started?structuredClone(result):refused();
  }
- return {read,invalidate};
+ return {read,invalidate,invalidateActions};
 }
