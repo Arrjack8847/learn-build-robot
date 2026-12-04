@@ -38,3 +38,19 @@ test("CI4 session replacement cannot recover an old student's check-in",async()=
  const s=ci4Session(),calls=[],api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{calls.push(JSON.parse(o.body).action);s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));return response({ok:false,status:"CHECKIN_REFUSED"},409);}});
  assert.equal((await api.redeem(ci4Booking,"012345")).ok,false);assert.deepEqual(calls,["nickname-checkin-redeem"]);
 });
+
+test("CI7 manual check-in sends only the booking ID with the captured student session",async()=>{
+ const calls=[],validUntil=1800000000000,api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{calls.push(JSON.parse(o.body));assert.equal(o.headers.Authorization,"Bearer "+"S".repeat(43));return response({ok:true,status:"CHECKED_IN",bookingId:ci4Booking,validUntil});}});
+ assert.deepEqual(await api.claimManual(ci4Booking),{ok:true,status:"CHECKED_IN",validUntil});
+ assert.deepEqual(calls,[{bookingId:ci4Booking,action:"nickname-checkin-manual-claim"}]);
+});
+test("CI7 manual claim refusal is reconciled by an exact-booking pass, never replayed",async()=>{
+ const calls=[],validUntil=1800000000000,api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);return action==="nickname-checkin-manual-claim"?response({ok:false,status:"CHECKIN_REFUSED"},409):response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil}});}});
+ assert.deepEqual(await api.claimManual(ci4Booking),{ok:true,status:"CHECKED_IN",validUntil});
+ assert.deepEqual(calls,["nickname-checkin-manual-claim","nickname-checkin-status"]);
+});
+test("CI7 manual claim without verified attendance cannot invent a check-in pass",async()=>{
+ const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);return action==="nickname-checkin-manual-claim"?response({ok:false,status:"CHECKIN_REFUSED"},409):response({ok:true,status:"CHECKIN_STATUS",pass:null});}});
+ assert.deepEqual(await api.claimManual(ci4Booking),{ok:false,status:"CHECKIN_REFUSED"});
+ assert.deepEqual(calls,["nickname-checkin-manual-claim","nickname-checkin-status"]);
+});
