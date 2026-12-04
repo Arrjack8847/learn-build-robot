@@ -45,7 +45,7 @@ test("R3 dashboard logout uses existing revocation contract and reports failures
  assert.ok(dashboard.includes('disabled={signingOut}'));
 });
 
-test("R4 dashboard sections are URL-addressable and protected by existing cloud status",()=>{
+test("R4 dashboard navigation is immediately available but private section content requires confirmed cloud status",()=>{
  const route=readFileSync(new URL("../src/routes/student.dashboard.tsx",import.meta.url),"utf8");
  const dashboard=route.split("function M1Dashboard(){")[1];
  for(const id of ["overview","booking","learning","progress","rewards","membership","payments","notifications","settings"]){
@@ -56,7 +56,14 @@ test("R4 dashboard sections are URL-addressable and protected by existing cloud 
  assert.ok(route.includes('dashboardSections.find(item=>item.id===search["section"])?.id'));
  assert.ok(dashboard.includes('Route.useSearch().section??"overview"'));
  assert.ok(dashboard.includes('search={id==="overview"?{}:{section:id}}'));
- assert.ok(dashboard.indexOf('cloudStatus!=="ready"||!cloudProgress')<dashboard.indexOf('aria-label="Account dashboard navigation"'));
+ const nav=dashboard.indexOf('aria-label="Account dashboard navigation"');
+ const gate=dashboard.indexOf('cloudStatus!=="ready"||!cloudProgress');
+ assert.ok(nav>=0&&gate>nav);
+ assert.ok(dashboard.indexOf('aria-busy="true"')>nav);
+ assert.ok(gate<dashboard.indexOf('<BookingAvailabilityPanel'));
+ assert.ok(gate<dashboard.indexOf('<StudentMembershipCard'));
+ assert.ok(gate<dashboard.indexOf('<AccountPaymentControls'));
+ assert.ok(gate<dashboard.indexOf('Welcome, {cloudProgress.student.name}'));
  for(const panel of ["NotificationCentrePanel","StudentMembershipCard","BookingAvailabilityPanel","LearningSessionPanel","RecommendationsPanel","ExperiencePointsPanel","AchievementBadgesPanel","StudentRankingPanel","LearningStreakPanel","LearningChallengesPanel","LevelRewardsPanel","DigitalCertificatesPanel","LevelProgressPanel","PerformancePanel","StudentLearningHistory"])assert.ok(dashboard.includes("<"+panel),panel);
  assert.ok(dashboard.includes('purpose="recovery"'));
 });
