@@ -6,9 +6,9 @@ import {CalendarCheck,RefreshCw} from "lucide-react";
 import {openMembershipReader,type MembershipSnapshot} from "@/lib/m1-progress";
 const malaysiaDate=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
 const format=(n:number|null)=>n===null?"—":malaysiaDate.format(n);
-export function StudentMembershipCard(){
+export function StudentMembershipCard({initialMembership}:{initialMembership?:{snapshot:MembershipSnapshot;receivedAt:number}}={}){
  const [membership,setMembership]=useState<MembershipSnapshot|null>(null),[state,setState]=useState<"loading"|"ready"|"error">("loading"),[reload,setReload]=useState(0);
- const generation=useRef(0);
+ const generation=useRef(0),seed=useRef(initialMembership);
  useEffect(()=>{
   const read=openMembershipReader();
   let disposed=false,invalidated=false;
@@ -25,7 +25,11 @@ export function StudentMembershipCard(){
   const visible=()=>{if(document.visibilityState==="visible")void refresh();};
   document.addEventListener("visibilitychange",visible);window.addEventListener("focus",visible);
   const timer=window.setInterval(visible,60000);
-  void refresh();
+  const initial=seed.current;seed.current=undefined;
+  // Consume a recent display-only dashboard observation once. Explicit refresh,
+  // focus and periodic checks still fetch a new authoritative membership view.
+  const age=initial?Date.now()-initial.receivedAt:Infinity;
+  if(read&&reload===0&&initial&&age>=0&&age<15000&&!(initial.snapshot.status==="active"&&initial.snapshot.expiresAt!==null&&initial.snapshot.expiresAt<=initial.snapshot.observedAt+age)){setMembership(initial.snapshot);setState("ready");}else void refresh();
   return()=>{disposed=true;generation.current++;window.clearInterval(timer);window.removeEventListener("bsr-s2-session-changed",invalidate);document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",visible);};
  },[reload]);
  const status=membership?.status;

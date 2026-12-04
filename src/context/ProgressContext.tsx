@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import {m1ProgressEnabled,openProgressReader,type ProgressSnapshot} from "@/lib/m1-progress";
+import {m1ProgressEnabled,openProgressReader,openDashboardReader,type ProgressSnapshot} from "@/lib/m1-progress";
 import {createProgressRefreshGate} from "@/lib/progress-refresh-gate.mjs";
 import { DEMO_STUDENT_NAME } from "@/config/app";
 import { allLessons, theoryModules } from "@/data/theory";
@@ -182,7 +182,10 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const verified=useRef<{read:NonNullable<ReturnType<typeof openProgressReader>>;studentId:string}|null>(null);
   const requestCloud=useCallback((passive:boolean,retain:boolean)=>{
     if(!m1ProgressEnabled)return;
-    const guard=gate.current,read=openProgressReader(),prior=verified.current;
+    // Only combine when membership is part of the initial view; avoid adding
+    // payment-ledger latency to unrelated dashboard and learning pages.
+    const membershipView=typeof window!=="undefined"&&window.location.pathname.replace(/\/$/,"")==="/student/dashboard"&&new URLSearchParams(window.location.search).get("section")==="membership";
+    const guard=gate.current,read=membershipView?openDashboardReader():openProgressReader(),prior=verified.current;
     const sameSession=Boolean(read&&prior?.read.isCurrent());
     const requestId=guard.begin(passive&&Boolean(read&&activeRead.current?.isCurrent()));
     if(requestId===null)return;
@@ -199,7 +202,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       if(!r.ok||!r.student||!r.courses){clear(r.status==="STUDENT_AUTH_REQUIRED"?"guest":"error");return;}
       if(keep&&prior?.studentId!==r.student.id){clear("error");return;}
       verified.current={read,studentId:r.student.id};
-      setCloudProgress({student:r.student,courses:r.courses});setCloudStatus("ready");
+      setCloudProgress({student:r.student,courses:r.courses,...(r.membershipStatus==="ready"&&r.membership?{dashboardMembership:{snapshot:r.membership,receivedAt:Date.now()}}:{})});setCloudStatus("ready");
       setProgress({...emptyProgress,studentName:r.student.name});setCloudRefreshing(false);
     }).catch(()=>{if(guard.isCurrent(requestId))clear("error");}).finally(()=>guard.finish(requestId));
   },[]);

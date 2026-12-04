@@ -14,7 +14,7 @@ import type {PracticalAttempt} from "./practical-assessment.mjs";
 import type {FinalAttempt} from "./final-assessment.mjs";
 import type {ProjectAccessTarget} from "./project-access.mjs";
 import type {LevelProgress} from "./level-progression.mjs";
-export type Reply={booking?:BookingConfirmation;waitlist?:WaitlistSnapshot;centre?:NotificationCentre;notices?:AcademicNotices;certificates?:Certificates;rewards?:LevelRewards;challenges?:Challenges;streak?:Streak;rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={booking?:BookingConfirmation;waitlist?:WaitlistSnapshot;centre?:NotificationCentre;notices?:AcademicNotices;certificates?:Certificates;rewards?:LevelRewards;challenges?:Challenges;streak?:Streak;rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;membershipStatus?:"ready"|"unavailable";ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -23,10 +23,11 @@ export function captureProgressWriter(options:{storage:Storage;request?:typeof f
 
 export type ReportedQuiz={attemptId:string;projectId:string;score:number;total:5;scorePercent:number;status:"reported-pass"|"reported-retry"|"passed"|"failed";verification:"client-reported"|"server-verified";submittedAt:number};
 export type CourseProgress={course:"robot"|"drone";available:boolean;totalLessons:number;totalProjects:number;completedLessonIds:string[];completedProjectIds:string[];currentLessonId:string;quizResults:ReportedQuiz[];completionPercent:number|null;lastActivityAt:number|null;completionTimes?:Record<string,number>;resumeActivity?:{projectId:string;mode:"learning"|"building";kind:"visit"|"finish";position?:number}|null};
-export type ProgressSnapshot={student:{id:string;name:string};courses:CourseProgress[]};
+export type ProgressSnapshot={student:{id:string;name:string};courses:CourseProgress[];dashboardMembership?:{snapshot:MembershipSnapshot;receivedAt:number}};
 export function captureProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
 export function captureNicknameProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):((()=>Promise<Reply>) & {isCurrent:()=>boolean})|null;
+export function captureNicknameDashboardReader(options:{storage:Storage;request?:typeof fetch;url?:string}):((()=>Promise<Reply>) & {isCurrent:()=>boolean})|null;
 
 export function captureNicknameProgressWriter(options:{storage:Storage;request?:typeof fetch;url?:string}):((event:ProgressEvent)=>Promise<Reply>)|null;
 export function captureNicknameCourseSelector(options:{storage:Storage;request?:typeof fetch;url?:string}):((course:"robot"|"drone")=>Promise<Reply>)|null;
