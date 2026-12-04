@@ -1,6 +1,7 @@
 import {readResumePosition} from "@/lib/resume-position";
 import {useActivitySync} from "@/lib/use-activity-sync";
-import { useEffect,useLayoutEffect, useRef, useState } from "react";
+import { lazy, useEffect,useLayoutEffect, useRef, useState } from "react";
+import {DashboardPanelBoundary} from "@/components/dashboard-panel-boundary";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -19,9 +20,9 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { Marksman3DPreview } from "@/components/practical/Marksman3DPreview";
-import { AccelerationCarPdfViewer } from "@/components/practical/AccelerationCarPdfViewer";
-import { PdfActivityViewer } from "@/components/practical/PdfActivityViewer";
+const Marksman3DPreview = lazy(() => import("@/components/practical/Marksman3DPreview").then(m => ({default:m.Marksman3DPreview})));
+const AccelerationCarPdfViewer = lazy(() => import("@/components/practical/AccelerationCarPdfViewer").then(m => ({default:m.AccelerationCarPdfViewer})));
+const PdfActivityViewer = lazy(() => import("@/components/practical/PdfActivityViewer").then(m => ({default:m.PdfActivityViewer})));
 import { pdfActivityManuals } from "@/data/pdfActivityManuals";
 import { getLevelOneLecture } from "@/data/levelOneLectures";
 import { getLevelTwoLecture } from "@/data/levelTwoLectures";
@@ -29,20 +30,20 @@ import { getLevelThreeLecture } from "@/data/levelThreeLectures";
 import { getLevelFourBuildingManual } from "@/data/levelFourBuilding";
 import { levelFourLearningManuals } from "@/data/levelFourLearning";
 import { getLevelFiveSixBuildingManual, levelFiveSixLearningLectures } from "@/data/levelFiveSixContent";
-import { LevelOneLearningStudio } from "@/components/practical/LevelOneLearningStudio";
+const LevelOneLearningStudio = lazy(() => import("@/components/practical/LevelOneLearningStudio").then(m => ({default:m.LevelOneLearningStudio})));
 import { BuildingStudioHeader, BuildingStepDrawer, BuildingFloatingDock, BuildingStudioCompletion } from "@/components/practical/BuildingStudio";
-import { StepThreeAssembly } from "@/components/practical/StepThreeAssembly";
-import { StepFourAssembly } from "@/components/practical/StepFourAssembly";
-import { StepSevenRailsAssembly } from "@/components/practical/StepSevenRailsAssembly";
-import { StepEightAssembly } from "@/components/practical/StepEightAssembly";
-import { StepNineAssemblyReview } from "@/components/practical/StepNineAssemblyReview";
-import { StepTenAssembly } from "@/components/practical/StepTenAssembly";
-import { StepElevenAssembly } from "@/components/practical/StepElevenAssembly";
-import { StepTwelveAssembly } from "@/components/practical/StepTwelveAssembly";
-import { StepThirteenAssembly } from "@/components/practical/StepThirteenAssembly";
-import { StepFourteenAssembly } from "@/components/practical/StepFourteenAssembly";
-import { StepFiveAssembly } from "@/components/practical/StepFiveAssembly";
-import { StepSixAssembly } from "@/components/practical/StepSixAssembly";
+const StepThreeAssembly = lazy(() => import("@/components/practical/StepThreeAssembly").then(m => ({default:m.StepThreeAssembly})));
+const StepFourAssembly = lazy(() => import("@/components/practical/StepFourAssembly").then(m => ({default:m.StepFourAssembly})));
+const StepSevenRailsAssembly = lazy(() => import("@/components/practical/StepSevenRailsAssembly").then(m => ({default:m.StepSevenRailsAssembly})));
+const StepEightAssembly = lazy(() => import("@/components/practical/StepEightAssembly").then(m => ({default:m.StepEightAssembly})));
+const StepNineAssemblyReview = lazy(() => import("@/components/practical/StepNineAssemblyReview").then(m => ({default:m.StepNineAssemblyReview})));
+const StepTenAssembly = lazy(() => import("@/components/practical/StepTenAssembly").then(m => ({default:m.StepTenAssembly})));
+const StepElevenAssembly = lazy(() => import("@/components/practical/StepElevenAssembly").then(m => ({default:m.StepElevenAssembly})));
+const StepTwelveAssembly = lazy(() => import("@/components/practical/StepTwelveAssembly").then(m => ({default:m.StepTwelveAssembly})));
+const StepThirteenAssembly = lazy(() => import("@/components/practical/StepThirteenAssembly").then(m => ({default:m.StepThirteenAssembly})));
+const StepFourteenAssembly = lazy(() => import("@/components/practical/StepFourteenAssembly").then(m => ({default:m.StepFourteenAssembly})));
+const StepFiveAssembly = lazy(() => import("@/components/practical/StepFiveAssembly").then(m => ({default:m.StepFiveAssembly})));
+const StepSixAssembly = lazy(() => import("@/components/practical/StepSixAssembly").then(m => ({default:m.StepSixAssembly})));
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -88,7 +89,7 @@ function PracticalProjectPage() {
     project.level === 5 || project.level === 6 ? levelFiveSixLearningLectures[project.id] : undefined;
   // Legacy direct links to slide-only projects should still open their lecture.
   if (lecture && (mode === "learning" || lecture.learningOnly)) {
-    return <LevelOneLearningStudio key={project.id} projectId={project.id} title={project.title} level={project.level === 5 || project.level === 6 ? project.level : project.level === 4 ? 4 : project.level === 3 ? 3 : project.level === 2 ? 2 : 1} categoryId={project.categoryId} lecture={lecture} />;
+    return <DashboardPanelBoundary><LevelOneLearningStudio key={project.id} projectId={project.id} title={project.title} level={project.level === 5 || project.level === 6 ? project.level : project.level === 4 ? 4 : project.level === 3 ? 3 : project.level === 2 ? 2 : 1} categoryId={project.categoryId} lecture={lecture} /></DashboardPanelBoundary>;
   }
 
   if (!hydrated) {
@@ -98,24 +99,24 @@ function PracticalProjectPage() {
   if (project.level === 4 && mode === "building") {
     const buildingManual = getLevelFourBuildingManual(project.id, variant);
     if (buildingManual) {
-      return <PdfActivityViewer key={project.id + "-" + (variant ?? "basic")} manual={buildingManual} />;
+      return <DashboardPanelBoundary><PdfActivityViewer key={project.id + "-" + (variant ?? "basic")} manual={buildingManual} /></DashboardPanelBoundary>;
     }
   }
 
   if ((project.level === 5 || project.level === 6) && mode === "building") {
     const buildingManual = getLevelFiveSixBuildingManual(project.id, variant);
     if (buildingManual) {
-      return <PdfActivityViewer key={project.id + "-" + (variant ?? "basic")} manual={buildingManual} />;
+      return <DashboardPanelBoundary><PdfActivityViewer key={project.id + "-" + (variant ?? "basic")} manual={buildingManual} /></DashboardPanelBoundary>;
     }
   }
 
   if (project.id === "acceleration-car") {
-    return <AccelerationCarPdfViewer />;
+    return <DashboardPanelBoundary><AccelerationCarPdfViewer /></DashboardPanelBoundary>;
   }
 
   const pdfManual = pdfActivityManuals[project.id];
   if (pdfManual) {
-    return <PdfActivityViewer key={project.id} manual={pdfManual} />;
+    return <DashboardPanelBoundary><PdfActivityViewer key={project.id} manual={pdfManual} /></DashboardPanelBoundary>;
   }
 
   return <BuildSession key={project.id} project={project} />;
@@ -226,6 +227,7 @@ function BuildSession({ project }: { project: PracticalProject }) {
             <div className="min-w-0">
               <div className={isInteractiveMarksman ? "relative w-full min-w-0" : "relative flex min-h-[min(68dvh,650px)] w-full items-center justify-center overflow-hidden rounded-[26px] border border-sky-100 bg-[#f3faff] p-3 shadow-sm"}>
               {!isInteractiveMarksman && <div aria-hidden="true" className="circuit-grid absolute inset-0 opacity-20" />}
+              <DashboardPanelBoundary key={currentStep.id}>
               {project.id === "marksmanship" && currentStep.number <= 2 && preview3D && currentStep.image ? (
                 <Marksman3DPreview
                   step={currentStep.number}
@@ -289,6 +291,7 @@ function BuildSession({ project }: { project: PracticalProject }) {
                   <Bot className="size-28 text-sky-400" aria-hidden="true" />
                 </div>
               )}
+              </DashboardPanelBoundary>
             </div>
             </div>
 
