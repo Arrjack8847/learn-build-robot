@@ -52,3 +52,20 @@ test("PF14.4 departed consumer never receives an already-dispatched response",as
  const read=flight.read("challenges",{current:()=>true,signal:c.signal,load:()=>d.promise});
  await settle();c.abort();d.resolve({ok:true});assert.equal((await read).ok,false);
 });
+
+test("PF14.5 critical operations pause new secondary dispatches until every operation ends",async()=>{
+ const q=createSecondaryReadQueue(),d=deferred(),order=[];
+ const active=q.read({current:()=>true,load:()=>{order.push("active");return d.promise;}});
+ const endA=q.beginCritical(),endB=q.beginCritical();
+ const waiting=q.read({current:()=>true,load:async()=>{order.push("waiting");return {ok:true};}});
+ await settle();assert.deepEqual(order,["active"]);
+ d.resolve({ok:true});await active;await settle();assert.deepEqual(order,["active"]);
+ endA();endA();await settle();assert.deepEqual(order,["active"]);
+ endB();assert.equal((await waiting).ok,true);assert.deepEqual(order,["active","waiting"]);
+});
+test("PF14.5 a full paused queue rejects excess work and skips stale jobs on resume",async()=>{
+ const q=createSecondaryReadQueue({maxPending:1}),end=q.beginCritical();let current=true,calls=0;
+ const waiting=q.read({current:()=>current,load:async()=>{calls++;return {ok:true};}});
+ assert.equal((await q.read({current:()=>true,load:async()=>({ok:true})})).status,"AUTH_UNAVAILABLE");
+ current=false;end();assert.equal((await waiting).ok,false);assert.equal(calls,0);
+});
