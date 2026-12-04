@@ -1,9 +1,21 @@
 // Display-only academic summaries. Never persist or use cached data as authorization.
 export const DISPLAY_TTL_MS=20000;
+// Ordinary activity saves never grant XP or badges. Unknown events and
+// assessment outcomes conservatively invalidate all academic summaries.
+export function affectedDisplayActions(event){
+ const kind=event?.detail?.kind;
+ return kind==="visit"||kind==="finish"?["nickname-performance","nickname-recommendations"]:null;
+}
 export function createDisplayReadCache({now=Date.now}={}){
  const entries=new Map();let generation=0;
  const refused=()=>({ok:false,status:"STUDENT_AUTH_REQUIRED"});
  function invalidate(){generation++;entries.clear();}
+ function invalidateActions(actions){
+  if(!actions){invalidate();return;}
+  for(const [key,entry] of entries){
+   if(actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
+  }
+ }
  async function read(key,{current,load,force=false}){
   if(!current())return refused();
   const started=generation,old=entries.get(key),time=now();
@@ -27,5 +39,5 @@ export function createDisplayReadCache({now=Date.now}={}){
   if(!current()||generation!==started||entry.superseded)return refused();
   return structuredClone(result);
  }
- return {read,invalidate};
+ return {read,invalidate,invalidateActions};
 }

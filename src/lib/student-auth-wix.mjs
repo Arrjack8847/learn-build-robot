@@ -1,4 +1,4 @@
-import {createDisplayReadCache} from "./display-read-cache.mjs";
+import {createDisplayReadCache,affectedDisplayActions} from "./display-read-cache.mjs";
 import {validAvailabilityClosures} from "./centre-closures.mjs";
 import {validCapacityWeek} from "./centre-capacity.mjs";
 import {validOperatingWeek} from "./centre-hours.mjs";
@@ -364,7 +364,9 @@ function displayCache(options){
  let cache=displayCacheByStorage.get(options.storage);
  if(!cache){
   cache=createDisplayReadCache();displayCacheByStorage.set(options.storage,cache);
-  for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","focus","online","pagehide"])window.addEventListener(event,cache.invalidate);
+  // Capture phase invalidation precedes the mounted panels' refresh listeners.
+  for(const event of ["bsr-s2-session-changed","focus","online","pagehide"])window.addEventListener(event,cache.invalidate,true);
+  window.addEventListener("bsr-m1-progress-saved",event=>cache.invalidateActions(affectedDisplayActions(event)),true);
  }
  return cache;
 }

@@ -5,7 +5,7 @@ import {captureNicknameUpcomingBookings,captureNicknameBookingAvailability,captu
 export const m1ProgressEnabled=import.meta.env.DEV&&import.meta.env["VITE_J5_PRIVATE_UI"]!=="true";
 export function openProgressWriter():((event:ProgressEvent)=>Promise<Reply>)|null{
  if(typeof window==="undefined")return null;
- try{const writer=captureNicknameProgressWriter({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});return writer?async(event)=>{const r=await writer(event);if(r.ok)window.dispatchEvent(new Event("bsr-m1-progress-saved"));return r;}:null;}catch{return null;}
+ try{const writer=captureNicknameProgressWriter({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||undefined});return writer?async(event)=>{const r=await writer(event);if(r.ok)window.dispatchEvent(new CustomEvent("bsr-m1-progress-saved",{detail:{kind:event.kind}}));return r;}:null;}catch{return null;}
 }
 export function openCourseSelector(){
  if(typeof window==="undefined")return null;

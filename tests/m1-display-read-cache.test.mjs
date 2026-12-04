@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createDisplayReadCache,DISPLAY_TTL_MS} from "../src/lib/display-read-cache.mjs";
+import {createDisplayReadCache,DISPLAY_TTL_MS,affectedDisplayActions} from "../src/lib/display-read-cache.mjs";
 import {readFileSync} from "node:fs";
 test("PF4 display cache reuses successful result, clones output, expires and force refreshes",async()=>{
  let time=100,calls=0;const c=createDisplayReadCache({now:()=>time});
@@ -31,4 +31,27 @@ test("PF4 cache is limited to opt-in academic summaries",()=>{
  const src=readFileSync(new URL("../src/lib/student-auth-wix.mjs",import.meta.url),"utf8");
  for(const action of ["performance","recommendations","xp","badges"])assert.ok(src.includes('captureDisplaySummary(options,"nickname-'+action+'")'));
  for(const action of ["booking-availability","membership-status","project-access","learning-status","rankings","notification-centre"])assert.ok(!src.includes('captureDisplaySummary(options,"nickname-'+action+'")'));
+});
+
+test("PF4 ordinary progress saves invalidate analytics and recommendations but not earned achievements",async()=>{
+ const c=createDisplayReadCache(),calls={};const read=key=>c.read(key+"|endpoint",{current:()=>true,load:async()=>({ok:true,count:calls[key]=(calls[key]??0)+1})});
+ const keys=["nickname-performance","nickname-recommendations","nickname-xp","nickname-badges"];
+ for(const key of keys)await read(key);
+ for(const kind of ["visit","finish"]){
+  c.invalidateActions(affectedDisplayActions({detail:{kind}}));
+  for(const key of keys)await read(key);
+ }
+ assert.deepEqual(keys.map(k=>calls[k]),[3,3,1,1]);
+ c.invalidateActions(affectedDisplayActions({}));for(const key of keys)await read(key);
+ assert.deepEqual(keys.map(k=>calls[k]),[4,4,2,2]);
+});
+test("PF4 targeted invalidation rejects affected pending result without interrupting unrelated reads",async()=>{
+ const c=createDisplayReadCache();let finishA,finishB;
+ const a=c.read("nickname-performance|endpoint",{current:()=>true,load:()=>new Promise(r=>finishA=r)});
+ const b=c.read("nickname-xp|endpoint",{current:()=>true,load:()=>new Promise(r=>finishB=r)});
+ await Promise.resolve();c.invalidateActions(["nickname-performance"]);finishA({ok:true});finishB({ok:true});
+ assert.equal((await a).ok,false);assert.equal((await b).ok,true);
+});
+test("PF4 unknown event kinds conservatively invalidate all summaries",()=>{
+ for(const e of [undefined,{}, {detail:{kind:"quiz"}},{detail:{kind:"final"}},{detail:{kind:"unknown"}}])assert.equal(affectedDisplayActions(e),null);
 });
