@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {m1ProgressEnabled,openProgressReader,type ProgressSnapshot} from "@/lib/m1-progress";
+import {createProgressRefreshGate} from "@/lib/progress-refresh-gate.mjs";
 import { DEMO_STUDENT_NAME } from "@/config/app";
 import { allLessons, theoryModules } from "@/data/theory";
 import { practicalProjects } from "@/data/practical";
@@ -174,19 +175,24 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [cloudProgress,setCloudProgress]=useState<ProgressSnapshot|null>(null);
   const [cloudStatus,setCloudStatus]=useState<"loading"|"guest"|"ready"|"error">("loading");
-  const generation=useRef(0);
-  const refreshCloud=useCallback(()=>{
+  const gate=useRef(createProgressRefreshGate());
+  const requestCloud=useCallback((passive:boolean)=>{
     if(!m1ProgressEnabled)return;
-    const requestId=++generation.current;const read=openProgressReader();
-    if(!read){setCloudProgress(null);setCloudStatus("guest");setProgress(emptyProgress);return;}
+    const guard=gate.current,requestId=guard.begin(passive);
+    if(requestId===null)return;
+    const read=openProgressReader();
+    if(!read){guard.finish(requestId);setCloudProgress(null);setCloudStatus("guest");setProgress(emptyProgress);return;}
     setCloudProgress(null);setCloudStatus("loading");setProgress(emptyProgress);
-    void read().then(r=>{
-      if(generation.current!==requestId)return;
+    void Promise.resolve().then(read).then(r=>{
+      if(!guard.isCurrent(requestId))return;
       if(!r.ok||!r.student||!r.courses){setCloudStatus(r.status==="STUDENT_AUTH_REQUIRED"?"guest":"error");return;}
       setCloudProgress({student:r.student,courses:r.courses});setCloudStatus("ready");
       setProgress({...emptyProgress,studentName:r.student.name});
-    }).catch(()=>{if(generation.current===requestId)setCloudStatus("error");});
+    }).catch(()=>{if(guard.isCurrent(requestId))setCloudStatus("error");}).finally(()=>guard.finish(requestId));
   },[]);
+  // Session changes, writes and explicit refreshes always supersede previous reads.
+  const refreshCloud=useCallback(()=>requestCloud(false),[requestCloud]);
+  const refreshPassive=useCallback(()=>requestCloud(true),[requestCloud]);
 
   useEffect(() => {
     // Legacy shared-browser data is never loaded into a private student session.
@@ -208,12 +214,12 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     refreshCloud();
     window.addEventListener("bsr-s2-session-changed",refreshCloud);
     window.addEventListener("bsr-m1-progress-saved",refreshCloud);
-    window.addEventListener("focus",refreshCloud);
-    window.addEventListener("online",refreshCloud);
-    const visible=()=>{if(document.visibilityState==="visible")refreshCloud();};document.addEventListener("visibilitychange",visible);
+    window.addEventListener("focus",refreshPassive);
+    window.addEventListener("online",refreshPassive);
+    const visible=()=>{if(document.visibilityState==="visible")refreshPassive();};document.addEventListener("visibilitychange",visible);
     const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshCloud();};window.addEventListener("pageshow",resume);
-    return()=>{generation.current++;window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshCloud);window.removeEventListener("online",refreshCloud);document.removeEventListener("visibilitychange",visible);window.removeEventListener("pageshow",resume);};
-  },[refreshCloud]);
+    return()=>{gate.current.invalidate();window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshPassive);window.removeEventListener("online",refreshPassive);document.removeEventListener("visibilitychange",visible);window.removeEventListener("pageshow",resume);};
+  },[refreshCloud,refreshPassive]);
 
   // Private pages may retain temporary component state, but this legacy store
   // may not be used to grant or present student completion.
