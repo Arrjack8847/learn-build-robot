@@ -77,6 +77,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
      save(empty(),storageKey);
      if(typeof window!=="undefined"&&window.sessionStorage===storage)window.dispatchEvent(new Event("bsr-s2-session-changed"));
     }
+    // The deployed legacy dispatcher refuses unknown booking actions before any write.
+    // Preserve session state: this response is not proof of an expired student session.
+    if(result.status===400&&data.status==="SIGN_IN_REFUSED"&&["nickname-booking-create","nickname-booking-reschedule","nickname-booking-cancel","nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline"].includes(action))return {ok:false,status:"BOOKING_ROUTE_UNAVAILABLE"};
     return {ok:false,status:data.status};
    }
    if(action==="register"){if(data.status!=="REGISTERED")return invalid();}
