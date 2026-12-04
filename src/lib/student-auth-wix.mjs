@@ -447,6 +447,7 @@ export function captureNicknameCheckin(options){
     if(typeof code!=="string"||!/^\d{6}$/.test(code))return {ok:false,status:"INVALID_INPUT"};
     const requestStarted=performance.now();
     labHandoffs.delete(options.storage);
+     const grants=routeGrantsByStorage.get(options.storage);if(grants){grants.generation++;grants.entries.clear();}
     const first=await a("nickname-classroom-join",includeLab?{code,includeLab:true}:{code},s.student);
     if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
     if(first.ok&&includeLab&&validLabOverview(first.labOverview)){
@@ -469,7 +470,51 @@ export function captureNicknameLearning(options){try{const s=load(options.storag
 
 export function captureNicknameLevelProgress(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-level-progress",{},s.student);}catch{return null;}}
 
-export function captureNicknameProjectAccess(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return (target,includeDeadline=false)=>a("nickname-project-access",includeDeadline?{target,includeDeadline:true}:{target},s.student);}catch{return null;}}
+// LS10.2: short-lived, exact-target presentation grants, never mutation authority.
+const routeGrantsByStorage=new WeakMap();
+function routeGrantCache(storage){
+ let cache=routeGrantsByStorage.get(storage);
+ if(!cache){
+  cache={generation:0,entries:new Map()};routeGrantsByStorage.set(storage,cache);
+  const invalidate=()=>{cache.generation++;cache.entries.clear();};
+  for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","pagehide","offline","online"])window.addEventListener(event,invalidate,true);
+  document.addEventListener("visibilitychange",invalidate,true);
+ }
+ return cache;
+}
+export function captureNicknameProjectAccess(options){
+ try{
+  const {storage}=options,s=load(storage,nicknameKey);if(!s.student||s.proof)return null;
+  const a=createDirectStudentAuth(options),started=epoch(storage);
+  const cache=options.reuseRouteGrant&&!options.request&&!options.url&&typeof window!=="undefined"&&window.sessionStorage===storage?routeGrantCache(storage):null;
+  const current=()=>{try{const live=load(storage,nicknameKey);return epoch(storage)===started&&live.student===s.student&&!live.proof;}catch{return false;}};
+  const visible=()=>navigator.onLine&&document.visibilityState==="visible";
+  return async(target,includeDeadline=false,force=false)=>{
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if(!cache||!includeDeadline)return a("nickname-project-access",includeDeadline?{target,includeDeadline:true}:{target},s.student);
+   if(!visible())return {ok:false,status:"LAB_NETWORK_ERROR"};
+   const key=JSON.stringify(target),now=performance.now(),generation=cache.generation,entry=cache.entries.get(key);
+   // Adjust the server observation by ALL time since the original request started.
+   // A cached receipt can shorten, but can never restart, the Wix session clock.
+   if(!force&&entry&&entry.student===s.student&&entry.epoch===started&&now>=entry.started&&now<entry.freshUntil&&now<entry.deadline){
+    return {...entry.reply,observedAt:entry.reply.observedAt+Math.ceil(now-entry.started)};
+   }
+   cache.entries.delete(key);
+   const reply=await a("nickname-project-access",{target,includeDeadline:true},s.student);
+   if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   if(generation!==cache.generation||!visible())return {ok:false,status:"AUTH_UNAVAILABLE"};
+   if(!reply.ok||reply.status!=="PROJECT_ACCESS_GRANTED"){
+    cache.generation++;cache.entries.clear();return reply;
+   }
+   const deadline=now+reply.endsAt-reply.observedAt,freshUntil=Math.min(deadline,now+10000);
+   if(performance.now()<freshUntil){
+    if(cache.entries.size>=32)cache.entries.delete(cache.entries.keys().next().value);
+    cache.entries.set(key,{student:s.student,epoch:started,started:now,deadline,freshUntil,reply:{...reply}});
+   }
+   return reply;
+  };
+ }catch{return null;}
+}
 
 export function captureNicknameFinal(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:level=>a("nickname-final-status",{level},s.student),start:level=>a("nickname-final-start",{level},s.student),submit:(level,attemptId)=>a("nickname-final-submit",{level,attemptId},s.student)};}catch{return null;}}
 
