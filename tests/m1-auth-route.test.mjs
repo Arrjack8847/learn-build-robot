@@ -27,7 +27,13 @@ test("unified local registration uses existing verified payment and consent cont
  assert.ok(page.includes("session.consent(consent,notice)"));
  assert.ok(page.includes("session.checkout(create,verify)"));
  assert.ok(page.includes('payment?.status!=="PAYMENT_VERIFIED"||student'));
- assert.ok(page.includes('!student||enrolled||payment?.status!=="PAYMENT_VERIFIED"'));
+ const enroll=page.split("async function enrollStudent(){")[1]?.split("nicknameCheckRevision.current++")[0];
+ assert.ok(enroll,"enrollment admission guard exists");
+ for(const guard of ['!paymentSuccessContinued','!student','enrolled','nicknameUnavailable','payment?.status!=="PAYMENT_VERIFIED"'])assert.ok(enroll.includes(guard),guard);
+ assert.ok(page.includes("session.enroll(nickname,pin,confirmPin,student.id)"));
+ assert.ok(page.includes("session.registrationCheckout(studentName,birthDate,consent)"));
+ assert.ok(page.includes("session.registrationStatus(true)"));
+ assert.ok(page.includes("session.recoverStudent()"));
  assert.ok(page.includes('href="/auth/" className={button}>Log in to your account'));
 });
 
