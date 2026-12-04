@@ -68,3 +68,15 @@ test("REG 1.5.4 nickname check sends no PIN or student identifiers and validates
  const s=createParentConsentSession(async(_u,o)=>{const body=JSON.parse(o.body);if(body.action==="parent-otp-verify")return new Response(JSON.stringify({ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:"preview-fictional-v1"}));calls++;assert.deepEqual(body,{action:"parent-nickname-check",nickname:"Student01"});assert.equal(o.headers.Authorization,"Bearer "+token);return new Response(JSON.stringify({ok:status!=="NICKNAME_TAKEN",status}),{status:status==="NICKNAME_TAKEN"?409:200});});
  assert.equal((await s.checkNickname("Student01")).status,"NOT_AUTHORIZED");assert.equal(calls,0);await s.verify("parent@example.com","123456");assert.equal((await s.checkNickname("bad name")).status,"INVALID_INPUT");assert.equal((await s.checkNickname("Student01")).status,"NICKNAME_AVAILABLE");status="NICKNAME_TAKEN";assert.equal((await s.checkNickname("Student01")).status,"NICKNAME_TAKEN");status="NICKNAME_RESUMABLE";assert.equal((await s.checkNickname("Student01")).ok,true);status="UNKNOWN_SUCCESS";assert.equal((await s.checkNickname("Student01")).status,"NICKNAME_CHECK_UNAVAILABLE");
 });
+
+test("REG 2.5.1 validates resume mode before restoring a registration",async()=>{
+ const version="preview-fictional-v1",token="p".repeat(43);
+ const registration={name:"Test Student",birthDate:"2015-04-12",guardianConsent:true,amountMinor:36000,currency:"MYR",membership:"robotics-monthly"};
+ let response={ok:true,status:"REGISTRATION_RESUME",mode:"legacy",registration:null};
+ const session=createParentConsentSession(async(u,o)=>Response.json(JSON.parse(o.body).action==="parent-otp-verify"?{ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:version}:response));
+ await session.verify("parent@example.com","123456");
+ assert.equal((await session.registrationStatus(true)).mode,"legacy");
+ response={...response,mode:"combined",registration};assert.deepEqual((await session.registrationStatus(true)).registration,registration);
+ response={...response,mode:"legacy"};assert.equal((await session.registrationStatus(true)).status,"AUTH_UNAVAILABLE");
+ response={...response,mode:"new",registration:null};assert.equal((await session.registrationStatus(true)).mode,"new");
+});

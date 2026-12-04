@@ -73,16 +73,21 @@ function DirectParentEmail(){
  }finally{inFlight.current=false;setBusy(false);}}
  async function verify(){if(inFlight.current||!sent||code.length!==6)return;inFlight.current=true;setBusy(true);setError("");try{const r=await session.verify(email,code);if(!r.ok||!r.noticeVersion){setError(errorMessage(r.status));return;}setNotice(r.noticeVersion);setCode("");await restoreCombined();}finally{inFlight.current=false;setBusy(false);}}
  async function restoreCombined(){
-  setRegMode("loading");setError("");
-  const r=await session.registrationStatus();
-  if(!r.ok&&r.status!=="CONSENT_REQUIRED"){setRegMode("error");setError("Registration status could not be confirmed. ["+r.status+"]");return;}
-  if(r.status==="CONSENT_REQUIRED"){setPayment({ok:true,status:"CHECKOUT_AVAILABLE"});setRegMode("combined");return;}
+  setRegMode("loading");setError("");setDetailsError("");
+  const r=await session.registrationStatus(true);
+  if(!r.ok){setRegMode("error");setError("Registration status could not be confirmed. ["+r.status+"]");return;}
+  if(r.mode==="new"){setPayment({ok:true,status:"CHECKOUT_AVAILABLE"});setRegMode("combined");return;}
   if(r.registration){setStudentName(r.registration.name);setBirthDate(r.registration.birthDate);setConsent(true);setDraftLocked(true);}
   const status=await session.checkout();
   setPayment(status);
-  if(!r.registration&&status.ok&&status.status!=="CHECKOUT_AVAILABLE"){setRegMode("legacy");setSaved(true);setConsent(true);return;}
-  if(!r.registration&&!status.ok){setRegMode("error");setError("Existing payment status requires confirmation. ["+status.status+"]");return;}
+  if(r.mode==="legacy"){setRegMode("legacy");setSaved(true);setConsent(true);return;}
   setRegMode("combined");
+  if(status.ok&&status.status==="PAYMENT_VERIFIED"){
+   const recovered=await session.recoverStudent();
+   setSaved(true);setPaymentSuccessContinued(false);
+   if(recovered.ok&&recovered.student)setStudent(recovered.student);
+   else setDetailsError("Payment confirmed. Registration finalization is pending. Do not pay again. ["+recovered.status+"]");
+  }
  }
  async function payCombined(){
   if(paymentLock.current||inFlight.current||regMode!=="combined"||!consent||!studentName.trim()||!validRegistrationDate(birthDate)||payment?.status!=="CHECKOUT_AVAILABLE")return;
@@ -101,6 +106,10 @@ function DirectParentEmail(){
   if(paymentLock.current||inFlight.current||regMode!=="combined")return;
   paymentLock.current=true;setPaymentBusy(true);setError("");setDetailsError("");
   try{
+   const resume=await session.registrationStatus(true);
+   if(!resume.ok){setPayment({ok:false,status:resume.status});return;}
+   if(resume.mode==="new"){setPayment({ok:true,status:"CHECKOUT_AVAILABLE"});return;}
+   if(resume.mode==="legacy"){setRegMode("legacy");setSaved(true);setConsent(true);setPayment(await session.checkout());return;}
    const r=await session.checkout(false,true);setPayment(r);
    if(r.ok&&r.status==="PAYMENT_VERIFIED"){
     const recovered=await session.recoverStudent();

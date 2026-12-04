@@ -53,14 +53,15 @@ export function createParentConsentSession(request=fetch){
   return r.status==="CONSENT_RECORDED"&&r.noticeVersion===version&&Object.keys(r).length===3?{ok:true,status:r.status,noticeVersion:version}:fail("AUTH_UNAVAILABLE");
  }
  async function logout(){generation++;const bearer=token;token="";version="";if(!bearer)return {ok:true,status:"SIGNED_OUT"};const r=await call({action:"parent-onboarding-logout"},bearer);return r.ok&&r.status==="SIGNED_OUT"?{ok:true,status:"SIGNED_OUT"}:fail("LOGOUT_UNCONFIRMED");}
- async function registrationStatus(){
+ async function registrationStatus(resume=false){
   if(!token)return fail("NOT_AUTHORIZED");
-  const started=generation,bearer=token,r=await call({action:"parent-registration-status"},bearer);
+  const started=generation,bearer=token,r=await call({action:resume?"parent-registration-resume":"parent-registration-status"},bearer);
   if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
   if(!r.ok)return fail(r.status);
   const v=r.registration;
-  if(r.status!=="REGISTRATION_STATUS"||Object.keys(r).length!==3||!(v===null||v&&Object.keys(v).length===6&&typeof v.name==="string"&&v.name.trim()===v.name&&v.name.length>0&&v.name.length<=48&&validRegistrationDate(v.birthDate)&&v.guardianConsent===true&&v.amountMinor===36000&&v.currency==="MYR"&&v.membership==="robotics-monthly"))return fail("AUTH_UNAVAILABLE");
-  return {ok:true,status:r.status,registration:v};
+  if(r.status!==(resume?"REGISTRATION_RESUME":"REGISTRATION_STATUS")||Object.keys(r).length!==(resume?4:3)||!(v===null||v&&Object.keys(v).length===6&&typeof v.name==="string"&&v.name.trim()===v.name&&v.name.length>0&&v.name.length<=48&&validRegistrationDate(v.birthDate)&&v.guardianConsent===true&&v.amountMinor===36000&&v.currency==="MYR"&&v.membership==="robotics-monthly"))return fail("AUTH_UNAVAILABLE");
+  if(resume&&(!["new","combined","legacy"].includes(r.mode)||(r.mode==="combined")!==(v!==null)))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,registration:v,...(resume?{mode:r.mode}:{})};
  }
  async function registrationCheckout(name,birthDate,guardianConsent){
   if(!token)return fail("NOT_AUTHORIZED");
