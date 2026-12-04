@@ -5,6 +5,7 @@ import {J123Checkout} from "../components/j123-checkout";
 import {CombinedBooking} from "../components/combined-booking";
 declare const __COMBINED_PREVIEW__:boolean;
 import {studentAuth,studentAuthError} from "../lib/student-auth";
+import {captureNicknameMembershipReader,STUDENT_AUTH_URL} from "../lib/student-auth-wix.mjs";
 import {portal,errorMessage,type Child} from "../lib/parent-portal";
 import {submitParentEmail,sendParentOtp,createParentConsentSession,validRegistrationDate} from "../lib/parent-onboarding.mjs";
 import {m1ProgressEnabled} from "../lib/m1-progress";
@@ -138,7 +139,12 @@ function DirectParentEmail(){
   if(login.ok){
    const confirmed=await studentAuth("nickname-status");
    if(confirmed.ok&&confirmed.status==="VERIFIED"&&confirmed.student?.id===r.student.id){
-    window.location.replace("/student/dashboard");return;
+    // Confirm the actual student-session membership before opening the dashboard.
+    const readMembership=captureNicknameMembershipReader({storage:window.sessionStorage,url:import.meta.env["VITE_BSR_WIX_STUDENT_AUTH_URL"]||STUDENT_AUTH_URL});
+    const membership=readMembership?await readMembership():null;
+    if(membership?.ok&&membership.status==="MEMBERSHIP_STATUS"&&membership.membership?.status==="active"&&membership.membership.environment==="sandbox"&&membership.membership.course==="robot"){
+     window.location.replace("/student/dashboard");return;
+    }
    }
    await studentAuth("nickname-logout");
   }
