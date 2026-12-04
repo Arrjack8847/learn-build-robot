@@ -7,7 +7,7 @@ const time=(n:number)=>new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lum
 const btn="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40";
 export function AdminCheckinDirectory(){
  const [fallbackOpen,setFallbackOpen]=useState(false),[classroomRefresh,setClassroomRefresh]=useState(0);
- return <div className="space-y-4"><AdminClassroom key={classroomRefresh}/><details className="rounded-xl border bg-white p-4" onToggle={e=>setFallbackOpen(e.currentTarget.open)}><summary className="cursor-pointer font-semibold">Individual and manual check-in fallback</summary>{fallbackOpen&&<IndividualCheckinDirectory onChanged={()=>setClassroomRefresh(n=>n+1)}/>}</details></div>;
+ return <div className="space-y-4"><AdminClassroom refreshVersion={classroomRefresh}/><details className="rounded-xl border bg-white p-4" onToggle={e=>setFallbackOpen(e.currentTarget.open)}><summary className="cursor-pointer font-semibold">Individual and manual check-in fallback</summary>{fallbackOpen&&<IndividualCheckinDirectory onChanged={()=>setClassroomRefresh(n=>n+1)}/>}</details></div>;
 }
 function IndividualCheckinDirectory({onChanged}:{onChanged:()=>void}){
  const [day,setDay]=useState(today),[page,setPage]=useState(1),[data,setData]=useState<CheckinList|null>(null),[status,setStatus]=useState("loading"),[rev,setRev]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[issued,setIssued]=useState<{code:string;expiresAt:number;bookingId:string}|null>(null);
