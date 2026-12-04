@@ -26,7 +26,7 @@ function ContinuousLabGate({path,mode,children}:{path:string;mode:unknown;childr
  // LS10.1: level and category routes have the same Wix authorization target.
  // Keep that grant and its expiry timer mounted while navigating inside the target.
  const target=projectAccessTarget(path,mode);
- const authorizationKey=target.scope==="target"?"target:"+JSON.stringify(target.target):"route:"+path+":"+String(mode??"");
+ const authorizationKey=target.scope==="target"?"target:"+JSON.stringify(target.target):target.scope==="shell"&&["/student/lab-session","/student/lab-session/","/practical/levels","/practical/levels/"].includes(path)?"lab-overview":"route:"+path+":"+String(mode??"");
  return <CheckedCourse key={authorizationKey} routePath={path} routeMode={mode} clock={clock}>{children}</CheckedCourse>;
 }
 function CheckedCourse({children,routePath,routeMode,clock}:{children:ReactNode;routePath:string;routeMode:unknown;clock:{current:LabClockAnchor|null}}){
@@ -36,7 +36,7 @@ function CheckedCourse({children,routePath,routeMode,clock}:{children:ReactNode;
  const [status,setStatus]=useState("checking");
  const generation=useRef(0),[deadline,setDeadline]=useState<number|null>(null),[overview,setOverview]=useState<LabOverview|null>(null);
  const refreshRef=useRef<()=>void>(()=>{});
- const labLanding=(path==="/student/lab-session"||path==="/student/lab-session/")&&projectAccessTarget(path,mode).scope==="shell";
+ const labLanding=["/student/lab-session","/student/lab-session/","/practical/levels","/practical/levels/"].includes(path)&&projectAccessTarget(path,mode).scope==="shell";
  useEffect(()=>{
   const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage}),access=captureNicknameProjectAccess({storage:sessionStorage,reuseRouteGrant:true}),target=projectAccessTarget(path,mode),isLab=target.scope==="shell"&&["/student/lab-session","/student/lab-session/","/practical/levels","/practical/levels/"].includes(path),lab=captureNicknameLabOverview({storage:sessionStorage});let firstTargetCheck=true,disposed=false,inFlight=false,queued=false,invalidated=false,suspended=!navigator.onLine||document.visibilityState!=="visible",expiryTimer:number|undefined,pollTimer:number|undefined;
   const clearExpiry=()=>{if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);expiryTimer=undefined;if(pollTimer!==undefined)window.clearTimeout(pollTimer);pollTimer=undefined;};
@@ -99,13 +99,17 @@ function CheckedCourse({children,routePath,routeMode,clock}:{children:ReactNode;
   window.addEventListener("bsr-s2-session-changed",invalidate);window.addEventListener("online",visible);window.addEventListener("offline",visible);document.addEventListener("visibilitychange",visible);
   const refresh=()=>{if(!disposed&&!invalidated&&!inFlight&&!suspended){if(pollTimer!==undefined)window.clearTimeout(pollTimer);setStatus(s=>s==="active"?s:"checking");void check();}};
   refreshRef.current=refresh;
-  const progressRefresh=()=>{if(inFlight&&!disposed&&!invalidated&&!suspended){queued=true;return;}refresh();};
+  const progressRefresh=(event:Event)=>{
+   // A checkpoint can change the Lab resume card but not activity prerequisites.
+   if(!isLab&&(event as CustomEvent<{kind?:string}>).detail?.kind==="visit")return;
+   if(inFlight&&!disposed&&!invalidated&&!suspended){queued=true;return;}refresh();
+  };
   window.addEventListener("bsr-m1-progress-saved",progressRefresh);
   const handoff=labLanding&&reader&&navigator.onLine&&document.visibilityState==="visible"?consumeLabHandoff(sessionStorage):null;
   if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now(),{fresh:true,endsAt:handoff.snapshot.endsAt,observedAt:handoff.snapshot.observedAt});}else void check();
   return()=>{refreshRef.current=()=>{};window.removeEventListener("bsr-m1-progress-saved",progressRefresh);disposed=true;generation.current++;clearExpiry();window.removeEventListener("bsr-s2-session-changed",invalidate);window.removeEventListener("online",visible);window.removeEventListener("offline",visible);document.removeEventListener("visibilitychange",visible);};
  },[path,mode,labLanding,clock]);
- if(status==="active"&&deadline!==null)return <VerifiedLabDeadline.Provider value={deadline}><div className="flex h-full min-h-0 flex-col"><LabExpiryWarning deadline={deadline} showCountdown={!labLanding&&path!=="/practical/levels"&&path!=="/practical/levels/"}/><div className="min-h-0 flex-1 overflow-hidden"><LabOverviewContext.Provider value={{snapshot:overview,refresh:()=>refreshRef.current(),status}}>{children}</LabOverviewContext.Provider></div></div></VerifiedLabDeadline.Provider>;
+ if(status==="active"&&deadline!==null)return <VerifiedLabDeadline.Provider value={deadline}><div className="flex h-full min-h-0 flex-col"><LabExpiryWarning deadline={deadline} showCountdown={!labLanding}/><div className="min-h-0 flex-1 overflow-hidden"><LabOverviewContext.Provider value={{snapshot:overview,refresh:()=>refreshRef.current(),status}}>{children}</LabOverviewContext.Provider></div></div></VerifiedLabDeadline.Provider>;
  // LS9.1: keep the public curriculum shell visible for pending, denied and expired sessions.
  // Never pass a stale deadline or private progress to the inactive shell.
  if(labLanding)return <VerifiedLabDeadline.Provider value={null}><LabOverviewContext.Provider value={{snapshot:null,status,refresh:()=>refreshRef.current()}}>{children}</LabOverviewContext.Provider></VerifiedLabDeadline.Provider>;
