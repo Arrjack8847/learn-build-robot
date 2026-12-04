@@ -479,7 +479,7 @@ function captureDisplayFlight(options,action){
   const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
   const auth=createDirectStudentAuth(options),started=epoch(options.storage);
   const current=()=>{try{const next=load(options.storage,nicknameKey);return epoch(options.storage)===started&&next.student===s.student&&!next.proof;}catch{return false;}};
-  if(options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return ()=>auth(action,{},s.student);
+  if(options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return async()=>{if(options.signal?.aborted||!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};const r=await auth(action,{},s.student);return options.signal?.aborted||!current()?{ok:false,status:"STUDENT_AUTH_REQUIRED"}:r;};
   let flight=displayFlightsByStorage.get(options.storage);
   if(!flight){
    flight={...createDisplaySingleFlight(),queue:createSecondaryReadQueue()};displayFlightsByStorage.set(options.storage,flight);
@@ -487,7 +487,7 @@ function captureDisplayFlight(options,action){
    window.addEventListener("bsr-m1-progress-saved",event=>flight.invalidateActions(affectedFlightActions(event)),true);
   }
   const target=endpoint(options.url??STUDENT_AUTH_URL);
-  return ()=>flight.read(action+"|"+target,{current,load:stillCurrent=>flight.queue.read({current:stillCurrent,load:()=>auth(action,{},s.student)})});
+  return ()=>flight.read(action+"|"+target,{current,signal:options.signal,load:stillCurrent=>flight.queue.read({current:stillCurrent,load:()=>auth(action,{},s.student)})});
  }catch{return null;}
 }
 export function captureNicknameStreak(options){return captureDisplayFlight(options,"nickname-streak");}
