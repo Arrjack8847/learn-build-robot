@@ -29,3 +29,23 @@ test("LS2 uses Wix projection, locks unknown levels, and preserves real curricul
  assert.ok(page.includes('r.status==="completed"'));
  assert.ok(read("src/routes/student.lab-session.tsx").includes("m1ProgressEnabled?<LabSessionPage/>"));
 });
+
+test("LS3 dashboard refreshes verified progress while active and offers final assessment only when ready",()=>{
+ const page=read("src/components/practical/LabSessionPage.tsx"),hook=read("src/lib/use-level-progress.ts");
+ assert.ok(page.includes("useLevelProgress(deadline!==null,30000)"));
+ assert.ok(page.includes('!locked&&row?.status==="awaiting-final"'));
+ assert.ok(page.includes('"/practical/level-"+n+"/final-build"'));
+ assert.ok(hook.includes("validLevelProgress(r.progression)"));
+ assert.ok(hook.includes("if(inFlight)"));
+ assert.ok(hook.includes('document.visibilityState==="visible"&&navigator.onLine'));
+ assert.ok(hook.includes("generation++"));
+ assert.ok(hook.includes("setValue(null)"));
+});
+test("LS3 direct categories, projects, quizzes and final builds all map to server targets",()=>{
+ for(let n=2;n<=6;n++){
+  assert.deepEqual(projectAccessTarget("/practical/levels/"+n+"/some-category"),{scope:"target",target:{kind:"level",level:n}});
+  assert.deepEqual(projectAccessTarget("/practical/level-"+n+"/final-build"),{scope:"target",target:{kind:"challenge",level:n}});
+  assert.deepEqual(projectAccessTarget("/projects/level-"+n+"-example"),{scope:"target",target:{kind:"project",projectId:"level-"+n+"-example"}});
+  assert.deepEqual(projectAccessTarget("/quiz/level-"+n+"-example"),{scope:"target",target:{kind:"quiz",projectId:"level-"+n+"-example"}});
+ }
+});
