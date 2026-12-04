@@ -2,6 +2,8 @@ import {readResumePosition} from "@/lib/resume-position";
 import {useActivitySync} from "@/lib/use-activity-sync";
 import { lazy, useEffect,useLayoutEffect, useRef, useState } from "react";
 import {DashboardPanelBoundary} from "@/components/dashboard-panel-boundary";
+import {useNextStepPrefetch} from "@/lib/use-next-step-prefetch";
+import {nextAssemblyModule} from "@/lib/next-assembly-module.mjs";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -70,6 +72,20 @@ export const Route = createFileRoute("/practical/$projectId")({
 });
 
 type SessionStage = "steps" | "complete";
+const nextAssemblyImports:Record<string,()=>Promise<unknown>>={
+ "3":()=>import("@/components/practical/StepThreeAssembly"),
+ "4":()=>import("@/components/practical/StepFourAssembly"),
+ "5":()=>import("@/components/practical/StepFiveAssembly"),
+ "6":()=>import("@/components/practical/StepSixAssembly"),
+ "7":()=>import("@/components/practical/StepSevenRailsAssembly"),
+ "8":()=>import("@/components/practical/StepEightAssembly"),
+ "9":()=>import("@/components/practical/StepNineAssemblyReview"),
+ "10":()=>import("@/components/practical/StepTenAssembly"),
+ "11":()=>import("@/components/practical/StepElevenAssembly"),
+ "12":()=>import("@/components/practical/StepTwelveAssembly"),
+ "13":()=>import("@/components/practical/StepThirteenAssembly"),
+ "14":()=>import("@/components/practical/StepFourteenAssembly")
+};
 
 function PracticalProjectPage() {
   const { projectId = "" } = Route.useParams();
@@ -150,6 +166,8 @@ function BuildSession({ project }: { project: PracticalProject }) {
   const [preview3D, setPreview3D] = useState(true);
   const [previewStep2Ready, setPreviewStep2Ready] = useState(false);
   const currentStep = project.steps[currentIndex];
+  const nextModule=nextAssemblyModule(project.id,currentStep?.number,project.steps[currentIndex+1]?.number);
+  useNextStepPrefetch(nextAssemblyImports,nextModule,resumeReady&&!resumeError&&stage==="steps"&&!sync.busy&&!sync.error);
 
   if(!resumeReady)return <main className="grid h-full place-items-center p-4"><section><p role="status">{resumeError?"Wix progress could not be confirmed.":"Checking saved building position…"}</p>{resumeError&&<button type="button" onClick={()=>setResumeRetry(n=>n+1)}>Retry</button>}</section></main>;
   if (!currentStep) {
