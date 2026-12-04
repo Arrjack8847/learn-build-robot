@@ -35,7 +35,7 @@ export function validReportResponse(c,r){
   return status==="checked-out"?iso(out)&&Date.parse(out)>=Date.parse(check)&&Date.parse(out)<=r.observedAt:out===null;
  });
  case "attendance":return rows.length===c.days&&rows.every((x,i)=>x[0]===day(i-c.days)&&x.slice(1).every(n)&&x[1]===x.slice(2,7).reduce((a,b)=>a+b,0)&&x[7]<=x[1]);
- case "capacity":return rows.length===7&&rows.every((x,i)=>x[0]===day(i)&&x.slice(1).every(n)&&x[1]<=10&&x[2]>=x[1]&&x[2]<=5*x[1]&&x[3]+x[4]+x[5]<=x[2]&&x[6]<=x[1]);
+ case "capacity":return rows.length===7&&rows.every((x,i)=>x[0]===day(i)&&x.slice(1).every(n)&&x[1]<=10&&x[2]<=1000*x[1]&&x[3]+x[4]+x[5]<=x[2]&&x[6]<=x[1]);
  case "deposits":return rows.length===c.days&&rows.every((x,i)=>x[0]===day(i-c.days)&&x.slice(1).every(n)&&x[2]===5000*x[1]&&x[6]===5000*x[5]);
  case "resources":return rows.length>=3&&rows.length<=33&&rows.slice(0,-3).every(x=>x[0]==="instructor"&&typeof x[1]==="string"&&/^QA [A-Za-z][A-Za-z0-9 _-]{1,39}$/.test(x[1])&&["lead","assistant"].includes(x[2])&&["active","inactive"].includes(x[3])&&x.slice(4,7).every(v=>v===null)&&n(x[7]))&&rows.slice(-3).every((x,i)=>x[0]==="equipment"&&x[1]===["robotics-kit","computer","workstation"][i]&&x[2]===x[1]&&x[3]==="inventory"&&x.slice(4).every(n));
  case "progress":return rows.length===6&&rows.every((x,i)=>x[0]===i+1&&["locked","completed","awaiting-final","in-progress","unlocked"].includes(x[1])&&x[2]!==null&&pct(x[2])&&n(x[3])&&pct(x[4])&&n(x[5])&&pct(x[6]));

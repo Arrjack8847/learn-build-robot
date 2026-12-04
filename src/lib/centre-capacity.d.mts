@@ -1,4 +1,4 @@
-export type CentreCapacity={policy:"centre-weekly-capacity-v1";timeZone:"Asia/Kuala_Lumpur";allowedHours:number[];maxCapacity:5;week:number[][];revision:string|null;updatedAt:number|null;observedAt:number;canEdit:boolean};
+export type CentreCapacity={policy:"centre-weekly-capacity-v1";timeZone:"Asia/Kuala_Lumpur";allowedHours:number[];maxCapacity:5|1000;week:number[][];revision:string|null;updatedAt:number|null;observedAt:number;canEdit:boolean};
 export type CentreCapacityCommand={action:"centre-capacity"}|{action:"centre-capacity-save";revision:string|null;week:number[][]};
 export function validCapacityWeek(x:unknown):boolean;
 export function validCentreCapacityCommand(x:unknown):boolean;
