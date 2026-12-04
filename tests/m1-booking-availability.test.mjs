@@ -61,3 +61,23 @@ test("BF2.4 distinguishes legacy route refusal from session expiry and keeps stu
  assert.ok(ui.includes("routeRejected&&!pending"));
  assert.ok(ui.includes("Earlier request remains unconfirmed"));
 });
+
+test("BF2.5 waitlist uses direct nickname routes and reports deployment refusal without discarding session",async()=>{
+ const key="bsr.s2.student-session.v1",rows=new Map([[key,JSON.stringify({student:token,proof:""})]]),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)},calls=[];
+ const actions=captureNicknameBookingActions({storage,request:async(u,o)=>{
+  assert.equal(o.headers.Authorization,"Bearer "+token);
+  assert.equal(o.headers["X-BSR-Student-Proof"],undefined);
+  calls.push(JSON.parse(o.body));
+  return new Response(JSON.stringify({ok:false,status:"SIGN_IN_REFUSED"}),{status:400});
+ }});
+ const cmds=[undefined,{action:"parent-waitlist-join",day:"2026-12-04",hour:13,requestId:"waitlist-0000000001"},{action:"parent-waitlist-accept",offerId:"offer-000000000001"},{action:"parent-waitlist-decline",offerId:"offer-000000000001"}];
+ for(const cmd of cmds)assert.equal((await actions.waitlist(cmd)).status,"BOOKING_ROUTE_UNAVAILABLE");
+ assert.deepEqual(calls.map(c=>c.action),["nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline"]);
+ assert.ok(rows.has(key));
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync(new URL("../src/components/waitlist-panel.tsx",import.meta.url),"utf8");
+ assert.ok(ui.includes('document.visibilityState==="visible"&&!routeUnavailable.current'));
+ assert.ok(ui.includes('const terminal=!r.ok&&!pending&&rejected.has(r.status)'));
+ assert.ok(ui.includes('Earlier waitlist request remains unconfirmed'));
+ assert.ok(ui.includes('disabled={busy||disabled||!!error||!data}'));
+});
