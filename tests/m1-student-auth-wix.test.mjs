@@ -71,3 +71,23 @@ test("CI-N6 replacement session cannot receive old join result",async()=>{
  const s=ci4Session(),api=captureNicknameCheckin({storage:s,request:async()=>{s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));return response({ok:true,status:"CHECKED_IN",bookingId:ci4Booking,validUntil:1800000000000});}});
  assert.equal((await api.join("012345")).ok,false);
 });
+
+test("CI-N8 lost connection reconciles attendance once and never replays classroom code",async()=>{
+ const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);if(action==="nickname-classroom-join")throw new DOMException("timeout","TimeoutError");return response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil:1800000000000}});}});
+ assert.equal((await api.join("012345")).ok,true);assert.deepEqual(calls,["nickname-classroom-join","nickname-checkin-status"]);
+});
+test("CI-N8 ambiguous response without verified pass remains unconfirmed",async()=>{
+ for(const recovery of [null,"offline"]){
+  const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);if(action==="nickname-classroom-join")return response({ok:false,status:"UNKNOWN_GATEWAY_ERROR"},503);if(recovery==="offline")throw Error("offline");return response({ok:true,status:"CHECKIN_STATUS",pass:null});}});
+  assert.deepEqual(await api.join("012345"),{ok:false,status:"COMMIT_UNCONFIRMED"});assert.deepEqual(calls,["nickname-classroom-join","nickname-checkin-status"]);
+ }
+});
+test("CI-N8 session replacement during status reconciliation denies old pass",async()=>{
+ const s=ci4Session(),calls=[],api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);if(action==="nickname-classroom-join")return response({ok:false,status:"COMMIT_UNCONFIRMED"},503);s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));return response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil:1800000000000}});}});
+ assert.deepEqual(await api.join("012345"),{ok:false,status:"STUDENT_AUTH_REQUIRED"});assert.deepEqual(calls,["nickname-classroom-join","nickname-checkin-status"]);
+});
+test("CI-N8 refreshed page restores verified pass using only a read",async()=>{
+ const calls=[],s=ci4Session(),api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{calls.push(JSON.parse(o.body));return response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil:1800000000000}});}});
+ assert.equal((await api.status()).pass.bookingId,ci4Booking);assert.deepEqual(calls,[{action:"nickname-checkin-status"}]);
+ s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));assert.equal((await api.status()).status,"STUDENT_AUTH_REQUIRED");assert.equal(calls.length,1);
+});
