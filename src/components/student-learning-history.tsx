@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import {learningHistory,filterHistory,type HistoryFilter,type HistoryRow} from "@/lib/learning-history.mjs";
 import type {CourseProgress} from "@/lib/student-auth-wix.mjs";
 import {getProject} from "@/data/practical";
@@ -8,7 +8,9 @@ const status=(row:HistoryRow)=>row.status==="completed"?"Completed":row.status==
 const PAGE=25;
 export function StudentLearningHistory({course}:{course:CourseProgress}){
  const [filter,setFilter]=useState<HistoryFilter>("all"),[page,setPage]=useState(0);
- const all=learningHistory(course),rows=filterHistory(all,filter),pages=Math.max(1,Math.ceil(rows.length/PAGE)),current=Math.min(page,pages-1);
+ const all=useMemo(()=>learningHistory(course),[course]);
+ const rows=useMemo(()=>filterHistory(all,filter),[all,filter]);
+ const pages=Math.max(1,Math.ceil(rows.length/PAGE)),current=Math.min(page,pages-1);
  return <section aria-labelledby="learning-history-heading" className="mt-5 border-t border-sky-100 pt-5">
   <h3 id="learning-history-heading" className="text-lg font-black">Learning history</h3><p className="mt-1 text-sm text-slate-600">Your saved Robotics activities from Wix, newest first.</p>
   <div role="group" aria-label="Filter learning history" className="mt-3 flex flex-wrap gap-2">{filters.map(f=><button key={f.id} type="button" aria-pressed={filter===f.id} onClick={()=>{setFilter(f.id);setPage(0);}} className={"rounded-xl border px-3 py-2 text-sm font-bold "+(filter===f.id?"border-sky-600 bg-sky-600 text-white":"border-sky-200 bg-white text-sky-700")}>{f.label}</button>)}</div>
