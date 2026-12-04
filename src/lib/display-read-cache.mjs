@@ -77,8 +77,9 @@ export function createDisplaySingleFlight(){
    const owned=entry;
    entries.set(key,owned);
    owned.pending=Promise.resolve().then(()=>{
-    if(!owned.current()||owned.superseded||generation!==started)return refused();
-    return load();
+    const stillCurrent=()=>owned.current()&&!owned.superseded&&generation===started;
+    if(!stillCurrent())return refused();
+    return load(stillCurrent);
    }).catch(()=>({ok:false,status:"AUTH_UNAVAILABLE"})).finally(()=>{
     if(entries.get(key)===owned)entries.delete(key);
    });
