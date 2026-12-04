@@ -1,3 +1,4 @@
+import {measureLocalRequest} from "./local-performance.mjs";
 import {validRecoveryView} from "./pin-recovery.mjs";
 import {validBookingHistory,validWaitlist} from "./student-auth-wix.mjs";
 import {STUDENT_AUTH_URL,validMembershipHistory,validBookingAvailability,validUpcomingBookings} from "./student-auth-wix.mjs";
@@ -6,7 +7,7 @@ async function submit(action,expected,email,request){
  const fail=status=>({ok:false,status});
  if(typeof email!=="string"||!email.trim()||email.length>254)return fail("INVALID_INPUT");
  try{
-  const r=await request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(action==="parent-otp-request"?30000:15000),headers:{"Content-Type":"application/json"},body:JSON.stringify({action,email:email.trim().toLowerCase()})});
+  const r=await measureLocalRequest(action,()=>request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(action==="parent-otp-request"?30000:15000),headers:{"Content-Type":"application/json"},body:JSON.stringify({action,email:email.trim().toLowerCase()})}));
   const data=await r.json();
   if(data?.ok===true&&r.ok&&data.status===expected&&Object.keys(data).length===2)return {ok:true,status:data.status};
   if(data?.ok===false&&!r.ok&&typeof data.status==="string")return fail(data.status);
@@ -27,7 +28,7 @@ export function createParentConsentSession(request=fetch){
   const details=["parent-student-details","parent-student-recover"].includes(input.action);
   const signal=AbortSignal.timeout(30000);
   let r;
-  try{r=await request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal,headers:{"Content-Type":"application/json",...(bearer?{Authorization:"Bearer "+bearer}:{})},body:JSON.stringify(input)});}
+  try{r=await measureLocalRequest(input.action,()=>request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal,headers:{"Content-Type":"application/json",...(bearer?{Authorization:"Bearer "+bearer}:{})},body:JSON.stringify(input)}));}
   catch{return fail(details?(signal.aborted?"STUDENT_DETAILS_TIMEOUT":"STUDENT_DETAILS_CONNECTION_FAILED"):"AUTH_UNAVAILABLE");}
   let data;
   try{data=await r.json();}catch{return fail(details?(signal.aborted?"STUDENT_DETAILS_TIMEOUT":"STUDENT_DETAILS_RESPONSE_INVALID"):"AUTH_UNAVAILABLE");}
