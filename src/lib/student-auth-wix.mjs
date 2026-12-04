@@ -1,4 +1,4 @@
-import {createDisplayReadCache,affectedDisplayActions} from "./display-read-cache.mjs";
+import {createDisplayReadCache,affectedDisplayActions,createDisplaySingleFlight} from "./display-read-cache.mjs";
 import {validAvailabilityClosures} from "./centre-closures.mjs";
 import {validCapacityWeek} from "./centre-capacity.mjs";
 import {validOperatingWeek} from "./centre-hours.mjs";
@@ -454,11 +454,29 @@ export function captureNicknameBadges(options){return captureDisplaySummary(opti
 
 export function captureNicknameRanking(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:()=>a("nickname-ranking-status",{},s.student),optIn:enabled=>a("nickname-ranking-opt-in",{enabled},s.student),board:()=>a("nickname-rankings",{},s.student)};}catch{return null;}}
 
-export function captureNicknameStreak(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-streak",{},s.student);}catch{return null;}}
+// Browser-tab-local coalescing only for three display-only reads. Never share
+// across a session boundary or a progress mutation; no completed values persist.
+const displayFlightsByStorage=new WeakMap();
+function captureDisplayFlight(options,action){
+ try{
+  const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
+  const auth=createDirectStudentAuth(options),started=epoch(options.storage);
+  const current=()=>{try{const next=load(options.storage,nicknameKey);return epoch(options.storage)===started&&next.student===s.student&&!next.proof;}catch{return false;}};
+  if(options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return ()=>auth(action,{},s.student);
+  let flight=displayFlightsByStorage.get(options.storage);
+  if(!flight){
+   flight=createDisplaySingleFlight();displayFlightsByStorage.set(options.storage,flight);
+   for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","pagehide"])window.addEventListener(event,flight.invalidate,true);
+  }
+  const target=endpoint(options.url??STUDENT_AUTH_URL);
+  return ()=>flight.read(action+"|"+target,{current,load:()=>auth(action,{},s.student)});
+ }catch{return null;}
+}
+export function captureNicknameStreak(options){return captureDisplayFlight(options,"nickname-streak");}
 
-export function captureNicknameChallenges(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-challenges",{},s.student);}catch{return null;}}
+export function captureNicknameChallenges(options){return captureDisplayFlight(options,"nickname-challenges");}
 
-export function captureNicknameLevelRewards(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-level-rewards",{},s.student);}catch{return null;}}
+export function captureNicknameLevelRewards(options){return captureDisplayFlight(options,"nickname-level-rewards");}
 
 export function captureNicknameCertificates(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-certificates",{},s.student);}catch{return null;}}
 
