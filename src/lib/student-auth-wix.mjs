@@ -27,6 +27,16 @@ const nicknameKey="bsr.s2.student-session.v1";
 // Shared across transport instances in the same document. Invalidates pending responses on logout.
 const nicknameEpoch=new WeakMap();
 const epoch=storage=>nicknameEpoch.get(storage)??0;
+// One-use in-memory display handoff; never persisted or used as mutation authority.
+const labHandoffs=new WeakMap();
+export function consumeLabHandoff(storage){
+ const h=labHandoffs.get(storage);labHandoffs.delete(storage);
+ if(!h)return null;
+ try{const live=load(storage,nicknameKey),now=performance.now();
+  if(live.student!==h.student||live.proof||epoch(storage)!==h.epoch||now<h.received||now-h.received>10000||now>=h.deadline)return null;
+  return {snapshot:h.snapshot,deadline:h.deadline};
+ }catch{return null;}
+}
 const nicknameActions=new Set(["nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule","nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline","nickname-notification-centre","nickname-notification-read","nickname-notification-read-all","nickname-notification-preference","nickname-academic-notices","nickname-certificates","nickname-level-rewards","nickname-challenges","nickname-streak","nickname-ranking-status","nickname-ranking-opt-in","nickname-rankings","nickname-academic-summary","nickname-badges","nickname-xp","nickname-recommendations","nickname-performance","nickname-practical-status","nickname-practical-submit","nickname-final-status","nickname-final-start","nickname-final-submit","nickname-project-access","nickname-level-progress","nickname-lab-overview","nickname-learning-status","nickname-learning-start","nickname-classroom-join","nickname-checkin-redeem","nickname-checkin-status","nickname-checkin-manual-claim","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","register","nickname-login","nickname-status","nickname-logout","nickname-dashboard-read","nickname-progress-read","nickname-progress-save","nickname-course-select","nickname-quiz-start","nickname-quiz-submit"]);
 const actions=new Set(["nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule","nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline","nickname-notification-centre","nickname-notification-read","nickname-notification-read-all","nickname-notification-preference","nickname-academic-notices","nickname-certificates","nickname-level-rewards","nickname-challenges","nickname-streak","nickname-ranking-status","nickname-ranking-opt-in","nickname-rankings","nickname-academic-summary","nickname-badges","nickname-xp","nickname-recommendations","nickname-performance","nickname-practical-status","nickname-practical-submit","nickname-final-status","nickname-final-start","nickname-final-submit","nickname-project-access","nickname-level-progress","nickname-lab-overview","nickname-learning-status","nickname-learning-start","nickname-classroom-join","nickname-checkin-redeem","nickname-checkin-status","nickname-checkin-manual-claim","nickname-booking-history","nickname-booking-upcoming","nickname-booking-availability","nickname-membership-history","nickname-membership-status","nickname-quiz-start","nickname-quiz-submit","nickname-progress-save","nickname-course-select","nickname-dashboard-read","nickname-progress-read","nickname-login","nickname-status","nickname-logout","register","request","verify","list","sign-in","status","logout","progress-save","progress-read"]);
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
@@ -180,8 +190,8 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     if(Object.keys(data).length!==4||!["LEARNING_READY","LEARNING_RUNNING"].includes(data.status)||!Number.isSafeInteger(data.observedAt)||data.observedAt<=0||!(data.status==="LEARNING_READY"?data.endsAt===null:Number.isSafeInteger(data.endsAt)&&data.endsAt>data.observedAt&&data.endsAt-data.observedAt<=7200000))return invalid();
     return {ok:true,status:data.status,observedAt:data.observedAt,endsAt:data.endsAt};
    }else if(action==="nickname-classroom-join"){
-     if(data.status!=="CHECKED_IN"||Object.keys(data).length!==4||typeof data.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(data.bookingId)||!Number.isSafeInteger(data.validUntil)||data.validUntil<=0)return invalid();
-     return {ok:true,status:data.status,validUntil:data.validUntil};
+     if(data.status!=="CHECKED_IN"||Object.keys(data).length!==(Object.hasOwn(data,"labOverview")?5:4)||Object.hasOwn(data,"labOverview")&&(!body.includeLab||!validLabOverview(data.labOverview)||data.labOverview.endsAt>data.validUntil)||typeof data.bookingId!=="string"||!/^[a-zA-Z0-9_-]{16,128}$/.test(data.bookingId)||!Number.isSafeInteger(data.validUntil)||data.validUntil<=0)return invalid();
+     return {ok:true,status:data.status,validUntil:data.validUntil,...(data.labOverview?{labOverview:data.labOverview}:{})};
     }else if(action==="nickname-checkin-redeem"||action==="nickname-checkin-manual-claim"){
     if(data.status!=="CHECKED_IN"||Object.keys(data).length!==4||data.bookingId!==body?.bookingId||!Number.isSafeInteger(data.validUntil)||data.validUntil<=0)return invalid();
     return {ok:true,status:data.status,validUntil:data.validUntil};
@@ -420,11 +430,17 @@ export function captureNicknameCheckin(options){
    if(fresh.ok&&fresh.status==="CHECKIN_STATUS"&&fresh.pass?.bookingId===bookingId)return {ok:true,status:"CHECKED_IN",validUntil:fresh.pass.validUntil};
    return first;
   }
-  async function join(code){
+  async function join(code,includeLab=false){
     if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
     if(typeof code!=="string"||!/^\d{6}$/.test(code))return {ok:false,status:"INVALID_INPUT"};
-    const first=await a("nickname-classroom-join",{code},s.student);
+    const requestStarted=performance.now();
+    labHandoffs.delete(options.storage);
+    const first=await a("nickname-classroom-join",includeLab?{code,includeLab:true}:{code},s.student);
     if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+    if(first.ok&&includeLab&&validLabOverview(first.labOverview)){
+     const received=performance.now(),deadline=requestStarted+first.labOverview.endsAt-first.labOverview.observedAt;
+     if(deadline>received)labHandoffs.set(options.storage,{student:s.student,epoch:started,received,deadline,snapshot:first.labOverview});
+    }
     if(first.ok||["CLASSROOM_CODE_REFUSED","CLASSROOM_NOT_OPEN","CLASSROOM_BOOKING_REQUIRED","CLASSROOM_ATTEMPT_LIMIT","MEMBERSHIP_REQUIRED","CLASSROOM_STAFF_REQUIRED","STUDENT_AUTH_REQUIRED","INVALID_INPUT","SIGN_IN_REFUSED","SLOT_FULL","OVERLAPPING_BOOKING","UPCOMING_LIMIT","DEPOSIT_REQUIRED"].includes(first.status))return first;
     // Unknown, interrupted or ambiguous responses may follow a committed write.
     // Read only; never automatically submit a classroom code a second time.
