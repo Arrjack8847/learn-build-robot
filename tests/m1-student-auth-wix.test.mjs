@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createDirectStudentAuth,STUDENT_AUTH_URL} from "../src/lib/student-auth-wix.mjs";
+import {createDirectStudentAuth,STUDENT_AUTH_URL,captureNicknameCheckin} from "../src/lib/student-auth-wix.mjs";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
 test("direct Wix login, session restore, and logout",async()=>{
@@ -13,3 +13,28 @@ test("reject foreign host and unverified session response",async()=>{assert.thro
 test("network error does not fall back or fabricate success",async()=>{let n=0;const auth=createDirectStudentAuth({storage:storage(),request:async()=>{n++;throw Error("offline");}});assert.deepEqual(await auth("status"),{ok:false,status:"AUTH_UNAVAILABLE"});assert.equal(n,1);});
 
 test("only the exact Wix test-site route is accepted",async()=>{const target=new URL(STUDENT_AUTH_URL);assert.equal(target.search,"?rc=test-site");const s=storage();let calls=0;const request=async(url)=>{calls++;assert.equal(url,STUDENT_AUTH_URL);return response({ok:true,status:"NOT_VERIFIED"});};for(const suffix of ["","?rc=production","?rc=test-site&rc=test-site","?rc=test-site&branchId=main","?siteRevision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&branchId=main"]){assert.throws(()=>createDirectStudentAuth({storage:s,request,url:target.origin+target.pathname+suffix}));}assert.equal((await createDirectStudentAuth({storage:s,request})("status")).status,"NOT_VERIFIED");assert.equal(calls,1);});
+
+const ci4Booking="booking-ci4-00000001",ci4Revision="revision-ci4-00000001";
+function ci4Session(){const s=storage();s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"S".repeat(43)}));return s;}
+test("CI4 HTTP 409 recovers a verified pass without replaying the code",async()=>{
+ const s=ci4Session(),calls=[],validUntil=1800000000000;
+ const api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);return action==="nickname-checkin-redeem"?response({ok:false,status:"CHECKIN_REFUSED"},409):response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil}});}});
+ assert.deepEqual(await api.redeem(ci4Booking,"012345"),{ok:true,status:"CHECKED_IN",validUntil});
+ assert.deepEqual(calls,["nickname-checkin-redeem","nickname-checkin-status"]);
+});
+test("CI4 no matching pass never fabricates successful attendance",async()=>{
+ for(const pass of [null,{bookingId:"booking-ci4-other001",revision:ci4Revision,validUntil:1800000000000}]){
+  const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);return action==="nickname-checkin-redeem"?response({ok:false,status:"CHECKIN_REFUSED"},409):response({ok:true,status:"CHECKIN_STATUS",pass});}});
+  assert.deepEqual(await api.redeem(ci4Booking,"012345"),{ok:false,status:"CHECKIN_REFUSED"});
+  assert.deepEqual(calls,["nickname-checkin-redeem","nickname-checkin-status"]);
+ }
+});
+test("CI4 network failure checks status once and never resubmits the code",async()=>{
+ const calls=[],api=captureNicknameCheckin({storage:ci4Session(),request:async(_url,o)=>{const {action}=JSON.parse(o.body);calls.push(action);if(action==="nickname-checkin-redeem")throw Error("offline");return response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil:1800000000000}});}});
+ assert.equal((await api.redeem(ci4Booking,"012345")).ok,true);
+ assert.deepEqual(calls,["nickname-checkin-redeem","nickname-checkin-status"]);
+});
+test("CI4 session replacement cannot recover an old student's check-in",async()=>{
+ const s=ci4Session(),calls=[],api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{calls.push(JSON.parse(o.body).action);s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));return response({ok:false,status:"CHECKIN_REFUSED"},409);}});
+ assert.equal((await api.redeem(ci4Booking,"012345")).ok,false);assert.deepEqual(calls,["nickname-checkin-redeem"]);
+});
