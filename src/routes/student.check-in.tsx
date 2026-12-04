@@ -18,16 +18,17 @@ function CheckIn(){
 
 function M1CheckIn(){
  const [code,setCode]=useState(""),[items,setItems]=useState<BookingHistory["items"]>([]),[selected,setSelected]=useState(""),[message,setMessage]=useState("Checking booking…"),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[until,setUntil]=useState<number|null>(null),[rev,setRev]=useState(0);
- const lock=useRef(false),alive=useRef(false),deadline=useRef(0);
+ const lock=useRef(false),alive=useRef(false),deadline=useRef(0),serverClock=useRef<{started:number;serverNow:number}|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- useEffect(()=>{let active=true;setLoading(true);setItems([]);setSelected("");setUntil(null);deadline.current=0;setCode("");
+ useEffect(()=>{let active=true;setLoading(true);setItems([]);setSelected("");setUntil(null);deadline.current=0;serverClock.current=null;setCode("");
   const a=captureNicknameCheckin({storage:sessionStorage}),h=captureNicknameBookingHistory({storage:sessionStorage});
   if(!a||!h){setMessage("Sign in with your student nickname first.");setLoading(false);return;}
   const started=performance.now();
   void Promise.all([a.status(),h()]).then(([s,r])=>{
    if(!active)return;
    if(!s.ok||!r.ok||!r.bookingHistory){setMessage("Wix could not confirm your check-in or booking. Refresh status before trying again.");return;}
-   const v=r.bookingHistory,rows=v.items.filter(b=>["booked","attended"].includes(b.bookingStatus)&&v.serverNow>=b.startAt&&v.serverNow<b.endAt);
+   const v=r.bookingHistory;serverClock.current={started,serverNow:v.serverNow};
+   const rows=v.items.filter(b=>["booked","attended"].includes(b.bookingStatus)&&v.serverNow>=b.startAt&&v.serverNow<b.endAt);
    if(s.pass&&s.pass.validUntil>v.serverNow){deadline.current=started+s.pass.validUntil-v.serverNow;if(deadline.current>performance.now()){setUntil(s.pass.validUntil);setMessage("Check-in confirmed by Wix.");return;}}
    setItems(rows);setSelected(rows[0]?.bookingId??"");setMessage(rows.length?"Enter your six-digit code, or continue after staff confirms your attendance.":"No current Robotics booking. You can check in during your booked session.");
   }).catch(()=>{if(active)setMessage("Wix is unavailable. Refresh status to retry.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};
@@ -39,7 +40,16 @@ function M1CheckIn(){
   const a=captureNicknameCheckin({storage:sessionStorage});if(!a){setMessage("Sign in again before checking in.");return;}
   lock.current=true;setBusy(true);setMessage(method==="manual"?"Confirming staff check-in with Wix…":"Verifying code with Wix…");
   try{const r=await (method==="manual"?a.claimManual(selected):a.redeem(selected,code));if(!alive.current)return;setCode("");
-   if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil){setMessage("Check-in confirmed. Refreshing your session…");setLoading(true);setRev(n=>n+1);}
+   if(r.ok&&r.status==="CHECKED_IN"&&r.validUntil){
+    // The transport already validates the exact booking receipt or reconciles it
+    // against a fresh verified pass. Anchor the display to the earlier server
+    // observation, conservatively subtracting all elapsed request time.
+    const sample=serverClock.current;
+    const remainingDeadline=sample?sample.started+r.validUntil-sample.serverNow:0;
+    if(remainingDeadline>performance.now()){
+     deadline.current=remainingDeadline;setItems([]);setSelected("");setUntil(r.validUntil);setMessage("Check-in confirmed by Wix.");
+    }else{setMessage("Check-in confirmed. Refreshing your session…");setLoading(true);setRev(n=>n+1);}
+   }
    else setMessage(method==="manual"?"Manual check-in access could not be confirmed. Refresh status or ask your instructor for help.":"Code refused or unconfirmed. Refresh status, ask for a new code, or request manual check-in.");
   }catch{if(alive.current){setCode("");setMessage("Check-in could not be confirmed. Refresh status before retrying.");}}
   finally{lock.current=false;if(alive.current)setBusy(false);}
