@@ -42,3 +42,22 @@ test("BF5 refresh rejects stale selections and synchronizes booking panels witho
  assert.ok(ui.includes('setConfirmed(r.booking);setRev(n=>n+1)'));
  assert.equal((ui.match(/refreshVersion=\{rev\}/g)||[]).length,3);
 });
+
+test("BF2.4 distinguishes legacy route refusal from session expiry and keeps student login",async()=>{
+ const key="bsr.s2.student-session.v1",rows=new Map([[key,JSON.stringify({student:token,proof:""})]]),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+ let http=400;
+ const actions=captureNicknameBookingActions({storage,request:async(u,o)=>{
+  assert.equal(o.headers.Authorization,"Bearer "+token);
+  return new Response(JSON.stringify({ok:false,status:"SIGN_IN_REFUSED"}),{status:http});
+ }});
+ assert.equal((await actions.book("2026-12-04",13,"direct-booking-00001")).status,"BOOKING_ROUTE_UNAVAILABLE");
+ assert.equal((await actions.waitlist()).status,"BOOKING_ROUTE_UNAVAILABLE");
+ assert.ok(rows.has(key));
+ http=401;
+ assert.equal((await actions.book("2026-12-04",13,"direct-booking-00001")).status,"SIGN_IN_REFUSED");
+ assert.ok(rows.has(key));
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync(new URL("../src/components/booking-availability-panel.tsx",import.meta.url),"utf8");
+ assert.ok(ui.includes("routeRejected&&!pending"));
+ assert.ok(ui.includes("Earlier request remains unconfirmed"));
+});
