@@ -36,7 +36,9 @@ export function BookingAvailabilityPanel({openReader,book,openUpcomingReader,can
     UPCOMING_LIMIT:"The seven-upcoming-booking limit has been reached.",
     MEMBERSHIP_REQUIRED:"An active membership covering the session is required.",
     DEPOSIT_REQUIRED:"A previous attendance issue requires staff review.",
-    INVALID_INPUT:"The booking request was rejected as invalid. Refresh availability."
+    INVALID_INPUT:"The booking request was rejected as invalid. Refresh availability.",
+    INVALID_SLOT:"This session is no longer bookable. Select an available time.",
+    SLOT_CHANGED:"Session availability changed while confirming. Select an available time."
    };
    const rejected=r.ok===false&&Object.hasOwn(messages,code);
    if(rejected){setPending(null);setSelected(null);if(["BOOKING_CHANGED","RESCHEDULE_CLOSED"].includes(code))setMoving(null);setRev(n=>n+1);}
