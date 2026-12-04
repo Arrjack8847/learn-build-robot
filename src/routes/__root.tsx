@@ -1,3 +1,4 @@
+import {LocalPerformancePanel} from "@/components/local-performance-panel";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   HeadContent,
@@ -131,6 +132,7 @@ function RootComponent() {
         <AppShell>
           <J5CourseGate><MembershipCourseGate><Outlet /></MembershipCourseGate></J5CourseGate>
         </AppShell>
+        {import.meta.env.DEV&&<LocalPerformancePanel/>}
       </ProgressProvider>
     </QueryClientProvider>
   );
