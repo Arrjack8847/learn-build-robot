@@ -5,3 +5,5 @@ export type CheckinList={ok:true;status:"ADMIN_CHECKINS";day:string;page:number;
 export function validAdminCheckinCommand(c:unknown):boolean;
 export function validAdminCheckinResponse(c:unknown,x:unknown):boolean;
 export function adminCheckins(c:CheckinRead|CheckinWrite,request?:typeof fetch,signal?:AbortSignal):Promise<CheckinList|{ok:true;status:"ISSUED";code:string;expiresAt:number}|{ok:true;status:"CHECKIN_REVOKED";bookingId:string}|{ok:false;status:string}>;
+export function checkinIssueState(row:CheckinRow,snapshot:CheckinList|null):{enabled:boolean;reason:string};
+export function nextCheckinRefreshMs(snapshot:CheckinList):number;
