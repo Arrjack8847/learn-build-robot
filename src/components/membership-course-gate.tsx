@@ -31,7 +31,7 @@ function CheckedCourse({children,routePath,routeMode}:{children:ReactNode;routeP
  const refreshRef=useRef<()=>void>(()=>{});
  const labLanding=(path==="/student/lab-session"||path==="/student/lab-session/")&&projectAccessTarget(path,mode).scope==="shell";
  useEffect(()=>{
-  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage}),access=captureNicknameProjectAccess({storage:sessionStorage}),target=projectAccessTarget(path,mode),isLab=target.scope==="shell"&&["/student/lab-session","/student/lab-session/","/practical/levels","/practical/levels/"].includes(path),lab=captureNicknameLabOverview({storage:sessionStorage});let disposed=false,inFlight=false,queued=false,invalidated=false,suspended=!navigator.onLine||document.visibilityState!=="visible",expiryTimer:number|undefined,pollTimer:number|undefined;
+  const reader=openMembershipReader(),learning=captureNicknameLearning({storage:sessionStorage}),access=captureNicknameProjectAccess({storage:sessionStorage,reuseRouteGrant:true}),target=projectAccessTarget(path,mode),isLab=target.scope==="shell"&&["/student/lab-session","/student/lab-session/","/practical/levels","/practical/levels/"].includes(path),lab=captureNicknameLabOverview({storage:sessionStorage});let firstTargetCheck=true,disposed=false,inFlight=false,queued=false,invalidated=false,suspended=!navigator.onLine||document.visibilityState!=="visible",expiryTimer:number|undefined,pollTimer:number|undefined;
   const clearExpiry=()=>{if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);expiryTimer=undefined;if(pollTimer!==undefined)window.clearTimeout(pollTimer);pollTimer=undefined;};
   function admit(remaining:number){
    clearExpiry();if(remaining<=0){setStatus("session_expired");return;}
@@ -55,7 +55,8 @@ function CheckedCourse({children,routePath,routeMode}:{children:ReactNode;routeP
     // LS8.3: project admission already verifies identity, membership,
     // attendance, learning and prerequisites. Use its bounded deadline.
     if(target.scope==="target"){
-     const a=await access?.(target.target,true);if(disposed||generation.current!==g)return;
+     const initial=firstTargetCheck;firstTargetCheck=false;
+     const a=initial?await access?.(target.target,true):await access?.(target.target,true,true);if(disposed||generation.current!==g)return;
      if(!a?.ok||a.status!=="PROJECT_ACCESS_GRANTED"||!a.observedAt||!a.endsAt){
       clearExpiry();setStatus(a?.status==="STUDENT_AUTH_REQUIRED"?"sign_in":a?.status==="MEMBERSHIP_REQUIRED"?"not_enrolled":a?.status==="MEMBERSHIP_EXPIRED"?"expired":a?.status==="LEARNING_SESSION_REQUIRED"?"learning_required":a?.status==="PROJECT_ACCESS_GRANTED"?"unavailable":a?.status==="LAB_TIMEOUT"?"timeout":a?.status==="LAB_NETWORK_ERROR"?"network_error":a?.status??"unavailable");return;
      }
@@ -87,10 +88,11 @@ function CheckedCourse({children,routePath,routeMode}:{children:ReactNode;routeP
   window.addEventListener("bsr-s2-session-changed",invalidate);window.addEventListener("online",visible);window.addEventListener("offline",visible);document.addEventListener("visibilitychange",visible);
   const refresh=()=>{if(!disposed&&!invalidated&&!inFlight&&!suspended){if(pollTimer!==undefined)window.clearTimeout(pollTimer);setStatus(s=>s==="active"?s:"checking");void check();}};
   refreshRef.current=refresh;
-  window.addEventListener("bsr-m1-progress-saved",refresh);
+  const progressRefresh=()=>{if(inFlight&&!disposed&&!invalidated&&!suspended){queued=true;return;}refresh();};
+  window.addEventListener("bsr-m1-progress-saved",progressRefresh);
   const handoff=labLanding&&reader&&navigator.onLine&&document.visibilityState==="visible"?consumeLabHandoff(sessionStorage):null;
   if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now());}else void check();
-  return()=>{refreshRef.current=()=>{};window.removeEventListener("bsr-m1-progress-saved",refresh);disposed=true;generation.current++;clearExpiry();window.removeEventListener("bsr-s2-session-changed",invalidate);window.removeEventListener("online",visible);window.removeEventListener("offline",visible);document.removeEventListener("visibilitychange",visible);};
+  return()=>{refreshRef.current=()=>{};window.removeEventListener("bsr-m1-progress-saved",progressRefresh);disposed=true;generation.current++;clearExpiry();window.removeEventListener("bsr-s2-session-changed",invalidate);window.removeEventListener("online",visible);window.removeEventListener("offline",visible);document.removeEventListener("visibilitychange",visible);};
  },[path,mode,labLanding]);
  if(status==="active"&&deadline!==null)return <VerifiedLabDeadline.Provider value={deadline}><div className="flex h-full min-h-0 flex-col"><LabExpiryWarning deadline={deadline}/><div className="min-h-0 flex-1 overflow-hidden"><LabOverviewContext.Provider value={{snapshot:overview,refresh:()=>refreshRef.current(),status}}>{children}</LabOverviewContext.Provider></div></div></VerifiedLabDeadline.Provider>;
  // LS9.1: keep the public curriculum shell visible for pending, denied and expired sessions.
