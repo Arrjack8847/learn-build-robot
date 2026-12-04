@@ -30,3 +30,13 @@ test("SC1 open response carries the session code, while legacy replies remain co
  assert.equal(validClassroomResponse(c,{...r,code:"12345"}),false);
  assert.equal(validClassroomResponse(c,{...r,session:{...s,codeState:{}}}),false);
 });
+
+test("SC4 validates live capacity with released roster entries and rejects inconsistent counts",()=>{
+ const c={action:"classroom-status"},r={ok:true,status:"ADMIN_CLASSROOM",observedAt:start+1200000,slot:{startAt:start,endAt:end},session:s,items:[{bookingId:"booking-released-1",studentId:"qa-j2-"+"a".repeat(64),name:"QA student",status:"reservation-released",checkedInAt:null}],capacity:{limit:5,occupied:0,available:5,reserved:0,present:0,released:1,graceEndsAt:s.openedAt+900000}};
+ assert.equal(validClassroomResponse(c,r),true);
+ assert.equal(validClassroomResponse(c,{...r,capacity:{...r.capacity,released:0}}),false);
+ assert.equal(validClassroomResponse(c,{...r,capacity:{...r.capacity,available:6}}),false);
+ assert.equal(validClassroomResponse(c,{...r,capacity:{...r.capacity,present:1}}),false);
+ assert.equal(validClassroomResponse(c,{...r,capacity:{...r.capacity,secret:"123456"}}),false);
+ assert.equal(validClassroomResponse(c,{...r,items:[{...r.items[0],checkedInAt:start+1000}]}),false);
+});
