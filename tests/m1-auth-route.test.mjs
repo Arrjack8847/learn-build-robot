@@ -164,7 +164,10 @@ test("R9 admin sections use validated URL navigation and require confirmed staff
  assert.ok(route.includes('adminSections.find(item=>item.key===search["section"])?.key'));
  assert.ok(admin.includes('Route.useSearch().section??"overview"'));
  assert.ok(admin.includes('const authorized=status==="ready"&&data?.actor.role==="admin"'));
- assert.ok(admin.includes('readLocalAdminOverview(fetch,controller.signal)'));
+ assert.ok(admin.includes('directStudents?readLocalAdminDashboard:readLocalAdminOverview'));
+ assert.ok(admin.includes('read(fetch,controller.signal)'));
+ assert.ok(admin.includes('if(controller.signal.aborted)return;if(r.ok&&r.overview)'));
+ assert.ok(admin.includes('setDirectorySeed(null);setStatus("loading")'));
  assert.ok(admin.includes('{authorized&&nav}'));
  assert.ok(admin.includes('menu&&authorized&&'));
  assert.ok(admin.indexOf('{!authorized?<section')<admin.indexOf('<AdminStudentDirectory'));
