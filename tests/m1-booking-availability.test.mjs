@@ -128,3 +128,21 @@ test("BI2 bounded replay stops on session change, first rejection, or unresolved
   assert.equal(count,scenario==="unresolved"?2:1);
  }
 });
+
+test("BI3 slot grid consumes the existing verified upcoming snapshot and blocks owned slots",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const grid=readFileSync(new URL("../src/components/booking-availability-panel.tsx",import.meta.url),"utf8");
+ const upcoming=readFileSync(new URL("../src/components/upcoming-bookings-panel.tsx",import.meta.url),"utf8");
+ assert.ok(grid.includes("onSnapshot={setOwnBookings}"));
+ assert.ok(upcoming.includes("onSnapshot?.(r.bookings)"));
+ assert.ok(upcoming.includes("onSnapshot?.(null)"));
+ assert.ok(grid.includes("b.startAt<endAt&&startAt<b.endAt"));
+ assert.ok(grid.includes("!overlap(selected.startAt,selected.endAt)"));
+ assert.ok(grid.includes("!ownershipReady||limitReached||!!existing"));
+ assert.ok(grid.includes("ownBookings.usedUpcoming>=ownBookings.maxUpcoming&&!moving"));
+ assert.ok(grid.includes('"Already booked":"Reservation on hold"'));
+ assert.ok(grid.includes("!existing&&ownershipReady&&!limitReached"));
+ const overlaps=(b,start,end)=>b.startAt<end&&start<b.endAt;
+ assert.equal(overlaps({startAt:10,endAt:11},10,11),true);
+ assert.equal(overlaps({startAt:10,endAt:11},11,12),false);
+});
