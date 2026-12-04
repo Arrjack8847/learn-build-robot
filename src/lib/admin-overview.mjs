@@ -1,3 +1,4 @@
+import {measureLocalRequest} from "./local-performance.mjs";
 import {boundedReadSignal} from "./display-read-retry.mjs";
 import {validAdminStudentResponse} from "./admin-students.mjs";
 export const adminMetricKeys=["registeredPreviewAccounts","roboticsBookingsToday","upcomingRoboticsBookings","attendanceRecordedToday","waitingListEntries","activeWaitlistOffers"];
@@ -14,7 +15,7 @@ const error=status=>({ok:false,status});
 export async function readLocalAdminDashboard(request=fetch,signal){
  try{
   signal=boundedReadSignal(signal);if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");
-  const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"admin-dashboard-read"}),signal});
+  const r=await measureLocalRequest("admin-dashboard-read",()=>request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"admin-dashboard-read"}),signal}));
   const x=await r.json();
   if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");
   if(r.status===400&&x?.ok===false&&x.status==="INVALID_INPUT"&&!signal?.aborted)return readLocalAdminOverview(request,signal);
@@ -24,5 +25,5 @@ export async function readLocalAdminDashboard(request=fetch,signal){
  }catch{return error("ADMIN_OVERVIEW_UNAVAILABLE");}
 }
 export async function readLocalAdminOverview(request=fetch,signal){
- try{signal=boundedReadSignal(signal);if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:"{}",signal});const x=await r.json();if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");if(!r.ok)return error(["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","OVERVIEW_CHANGED"].includes(x?.status)?x.status:"ADMIN_OVERVIEW_UNAVAILABLE");if(!validAdminOverview(x))return error("ADMIN_OVERVIEW_UNAVAILABLE");return {ok:true,status:x.status,overview:x};}catch{return error("ADMIN_OVERVIEW_UNAVAILABLE");}
+ try{signal=boundedReadSignal(signal);if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");const r=await measureLocalRequest("admin-overview",()=>request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:"{}",signal}));const x=await r.json();if(signal.aborted)return error("ADMIN_OVERVIEW_UNAVAILABLE");if(!r.ok)return error(["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","OVERVIEW_CHANGED"].includes(x?.status)?x.status:"ADMIN_OVERVIEW_UNAVAILABLE");if(!validAdminOverview(x))return error("ADMIN_OVERVIEW_UNAVAILABLE");return {ok:true,status:x.status,overview:x};}catch{return error("ADMIN_OVERVIEW_UNAVAILABLE");}
 }
