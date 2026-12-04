@@ -1,3 +1,4 @@
+import {createDisplayReadCache} from "./display-read-cache.mjs";
 import {validAvailabilityClosures} from "./centre-closures.mjs";
 import {validCapacityWeek} from "./centre-capacity.mjs";
 import {validOperatingWeek} from "./centre-hours.mjs";
@@ -356,13 +357,32 @@ export function captureNicknameFinal(options){try{const s=load(options.storage,n
 
 export function captureNicknamePractical(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:projectId=>a("nickname-practical-status",{projectId},s.student),submit:projectId=>a("nickname-practical-submit",{projectId},s.student)};}catch{return null;}}
 
-export function captureNicknamePerformance(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-performance",{},s.student);}catch{return null;}}
+// Browser-document-only cache, opt-in for non-authoritative dashboard summaries.
+const displayCacheByStorage=new WeakMap();
+function displayCache(options){
+ if(!options.displayCache||options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return null;
+ let cache=displayCacheByStorage.get(options.storage);
+ if(!cache){
+  cache=createDisplayReadCache();displayCacheByStorage.set(options.storage,cache);
+  for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","focus","online","pagehide"])window.addEventListener(event,cache.invalidate);
+ }
+ return cache;
+}
+function captureDisplaySummary(options,action){
+ try{
+  const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
+  const started=epoch(options.storage),auth=createDirectStudentAuth(options),cache=displayCache(options);
+  const current=()=>{try{const next=load(options.storage,nicknameKey);return epoch(options.storage)===started&&next.student===s.student&&!next.proof;}catch{return false;}};
+  return (force=false)=>cache?cache.read(action+"|"+endpoint(options.url??STUDENT_AUTH_URL),{current,load:()=>auth(action,{},s.student),force}):auth(action,{},s.student);
+ }catch{return null;}
+}
+export function captureNicknamePerformance(options){return captureDisplaySummary(options,"nickname-performance");}
 
-export function captureNicknameRecommendations(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-recommendations",{},s.student);}catch{return null;}}
+export function captureNicknameRecommendations(options){return captureDisplaySummary(options,"nickname-recommendations");}
 
-export function captureNicknameXP(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-xp",{},s.student);}catch{return null;}}
+export function captureNicknameXP(options){return captureDisplaySummary(options,"nickname-xp");}
 
-export function captureNicknameBadges(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return ()=>a("nickname-badges",{},s.student);}catch{return null;}}
+export function captureNicknameBadges(options){return captureDisplaySummary(options,"nickname-badges");}
 
 export function captureNicknameRanking(options){try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const a=createDirectStudentAuth(options);return {status:()=>a("nickname-ranking-status",{},s.student),optIn:enabled=>a("nickname-ranking-opt-in",{enabled},s.student),board:()=>a("nickname-rankings",{},s.student)};}catch{return null;}}
 

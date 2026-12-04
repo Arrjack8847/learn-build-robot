@@ -66,13 +66,13 @@ export function captureNicknameFinal(options:{storage:Storage;request?:typeof fe
 
 export function captureNicknamePractical(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:(projectId:string)=>Promise<Reply>;submit:(projectId:string)=>Promise<Reply>}|null;
 
-export function captureNicknamePerformance(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknamePerformance(options:{storage:Storage;request?:typeof fetch;url?:string;displayCache?:boolean}):((force?:boolean)=>Promise<Reply>)|null;
 
-export function captureNicknameRecommendations(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameRecommendations(options:{storage:Storage;request?:typeof fetch;url?:string;displayCache?:boolean}):((force?:boolean)=>Promise<Reply>)|null;
 
-export function captureNicknameXP(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameXP(options:{storage:Storage;request?:typeof fetch;url?:string;displayCache?:boolean}):((force?:boolean)=>Promise<Reply>)|null;
 
-export function captureNicknameBadges(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameBadges(options:{storage:Storage;request?:typeof fetch;url?:string;displayCache?:boolean}):((force?:boolean)=>Promise<Reply>)|null;
 
 export function captureNicknameRanking(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;optIn:(enabled:boolean)=>Promise<Reply>;board:()=>Promise<Reply>}|null;
 
