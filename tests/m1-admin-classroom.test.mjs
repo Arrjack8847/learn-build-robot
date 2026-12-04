@@ -40,3 +40,14 @@ test("SC4 validates live capacity with released roster entries and rejects incon
  assert.equal(validClassroomResponse(c,{...r,capacity:{...r.capacity,secret:"123456"}}),false);
  assert.equal(validClassroomResponse(c,{...r,items:[{...r.items[0],checkedInAt:start+1000}]}),false);
 });
+
+test("SC5 validates expired and manually closed session summaries, without exposing code",()=>{
+ const c={action:"classroom-status"},lastClosure={sessionId:s.id,startAt:start,endAt:end,closedAt:end,reason:"expired",recorded:3,unconfirmed:1,released:1,noShows:0,excused:0};
+ const r={ok:true,status:"ADMIN_CLASSROOM",observedAt:end,slot:null,session:null,items:[],capacity:null,lastClosure};
+ assert.equal(validClassroomResponse(c,r),true);
+ assert.equal(validClassroomResponse(c,{...r,lastClosure:{...lastClosure,reason:"manual"}}),false);
+ assert.equal(validClassroomResponse(c,{...r,lastClosure:{...lastClosure,recorded:-1}}),false);
+ assert.equal(validClassroomResponse(c,{...r,lastClosure:{...lastClosure,code:"123456"}}),false);
+ assert.equal(validClassroomResponse(c,{...r,observedAt:end-1}),false);
+ assert.equal(validClassroomResponse(c,{...r,lastClosure:{...lastClosure,closedAt:start+60000,reason:"manual"}}),true);
+});
