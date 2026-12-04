@@ -42,10 +42,12 @@ export function BookingAvailabilityPanel({openReader,book,openUpcomingReader,can
     INVALID_SLOT:"This session is no longer bookable. Select an available time.",
     SLOT_CHANGED:"Session availability changed while confirming. Select an available time."
    };
-   const rejected=r.ok===false&&Object.hasOwn(messages,code);
+   const routeRejected=r.ok===false&&code==="BOOKING_ROUTE_UNAVAILABLE";
+   // A first-attempt routing refusal cannot have committed; a later refusal cannot settle an earlier uncertain attempt.
+   const rejected=r.ok===false&&(Object.hasOwn(messages,code)||routeRejected&&!pending);
    if(rejected){setPending(null);setSelected(null);if(["BOOKING_CHANGED","RESCHEDULE_CLOSED"].includes(code))setMoving(null);setRev(n=>n+1);}
    const diagnostic=r.ok===true?"BOOKING_CONFIRMATION_MISSING":code;
-   setMessage((rejected?messages[code]:code==="SIGN_IN_REFUSED"?"The booking service rejected this operation. It may need a backend update. Your original request is preserved; do not create a second booking.":code==="STUDENT_AUTH_REQUIRED"||code==="NOT_AUTHORIZED"?"Booking not authorized. Check your student sign-in; do not submit a new booking until the original is resolved.":"Booking is unconfirmed. Retry the same request; do not create a new one.")+" ["+diagnostic+"]");
+   setMessage((routeRejected?rejected?"Booking service requires a backend update. No reservation was created.":"Booking service requires a backend update. Earlier request remains unconfirmed; retry only the same request.":rejected?messages[code]:code==="SIGN_IN_REFUSED"?"The booking service rejected this operation. It may need a backend update. Your original request is preserved; do not create a second booking.":code==="STUDENT_AUTH_REQUIRED"||code==="NOT_AUTHORIZED"?"Booking not authorized. Check your student sign-in; do not submit a new booking until the original is resolved.":"Booking is unconfirmed. Retry the same request; do not create a new one.")+" ["+diagnostic+"]");
   }catch{if(alive.current)setMessage("Booking is unconfirmed. Retry the same request. [BOOKING_REQUEST_UNCONFIRMED]");}
   finally{bookingLock.current=false;if(alive.current)setBookingBusy(false);}
  }
