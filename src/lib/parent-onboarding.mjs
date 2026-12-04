@@ -24,7 +24,14 @@ export function createParentConsentSession(request=fetch){
  const validToken=t=>typeof t==="string"&&/^[A-Za-z0-9_-]{43}$/.test(t);
  const notice=v=>typeof v==="string"&&/^preview-fictional-v[1-9][0-9]{0,5}$/.test(v);
  async function call(input,bearer=""){
-  try{const r=await request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000),headers:{"Content-Type":"application/json",...(bearer?{Authorization:"Bearer "+bearer}:{})},body:JSON.stringify(input)});const data=await r.json();return data&&typeof data.status==="string"&&typeof data.ok==="boolean"&&data.ok===r.ok?data:fail("AUTH_UNAVAILABLE");}catch{return fail("AUTH_UNAVAILABLE");}
+  const details=input.action==="parent-student-details";
+  const signal=AbortSignal.timeout(30000);
+  let r;
+  try{r=await request(STUDENT_AUTH_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal,headers:{"Content-Type":"application/json",...(bearer?{Authorization:"Bearer "+bearer}:{})},body:JSON.stringify(input)});}
+  catch{return fail(details?(signal.aborted?"STUDENT_DETAILS_TIMEOUT":"STUDENT_DETAILS_CONNECTION_FAILED"):"AUTH_UNAVAILABLE");}
+  let data;
+  try{data=await r.json();}catch{return fail(details?(signal.aborted?"STUDENT_DETAILS_TIMEOUT":"STUDENT_DETAILS_RESPONSE_INVALID"):"AUTH_UNAVAILABLE");}
+  return data&&typeof data.status==="string"&&typeof data.ok==="boolean"&&data.ok===r.ok?data:fail(details?"STUDENT_DETAILS_RESPONSE_INVALID":"AUTH_UNAVAILABLE");
  }
  async function verify(email,code){
   if(token||typeof email!=="string"||!email.trim()||email.length>254||typeof code!=="string"||!/^\d{6}$/.test(code))return fail("INVALID_INPUT");
@@ -66,7 +73,7 @@ export function createParentConsentSession(request=fetch){
   if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
   if(!r.ok)return fail(r.status);
   const s=r.student;
-  if(r.status!=="STUDENT_DETAILS_SAVED"||Object.keys(r).length!==3||!s||Object.keys(s).length!==3||!/^qa-j2-[a-f0-9]{64}$/.test(s.id)||typeof s.name!=="string"||s.name.toLowerCase()!==name.trim().replace(/ +/g," ").toLowerCase()||s.birthYear!==birthYear)return fail("AUTH_UNAVAILABLE");
+  if(r.status!=="STUDENT_DETAILS_SAVED"||Object.keys(r).length!==3||!s||Object.keys(s).length!==3||!/^qa-j2-[a-f0-9]{64}$/.test(s.id)||typeof s.name!=="string"||s.name.toLowerCase()!==name.trim().replace(/ +/g," ").toLowerCase()||s.birthYear!==birthYear)return fail("STUDENT_DETAILS_RESPONSE_INVALID");
   return {ok:true,status:r.status,student:{id:s.id,name:s.name,birthYear:s.birthYear}};
  }
  async function enroll(nickname,pin,confirmPin,expectedId){
