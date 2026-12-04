@@ -17,7 +17,7 @@ export function WaitlistPanel({action,target,clearTarget,refreshVersion,disabled
    const terminal=!r.ok&&!pending&&rejected.has(r.status);
    if(r.status==="BOOKING_ROUTE_UNAVAILABLE"){routeUnavailable.current=true;setData(null);setError(routeMessage);}
    if(terminal){setPending(null);clearTarget();onChanged();}
-   setMessage(r.status==="BOOKING_ROUTE_UNAVAILABLE"?(terminal?routeMessage:"Earlier waitlist request remains unconfirmed. Retry only the same request after the backend update."):r.status==="OFFER_CLOSED"?"This offer has expired or is no longer available.":r.status==="SLOT_AVAILABLE"?"A place is available. Refresh and book directly.":r.status==="MEMBERSHIP_REQUIRED"?"Active membership covering the session is required.":r.status==="OVERLAPPING_BOOKING"?"An overlapping reservation already exists." :!terminal?"Request unconfirmed. Retry the same request.":"Waiting list request could not be completed.");
+   setMessage(r.status==="BOOKING_ROUTE_UNAVAILABLE"?(terminal?routeMessage:"Earlier waitlist request remains unconfirmed. Retry only the same request after the backend update."):!terminal?"Request unconfirmed. Retry the same request.":r.status==="OFFER_CLOSED"?"This offer has expired or is no longer available.":r.status==="SLOT_AVAILABLE"?"A place is available. Refresh and book directly.":r.status==="MEMBERSHIP_REQUIRED"?"Active membership covering the session is required.":r.status==="OVERLAPPING_BOOKING"?"An overlapping reservation already exists." :"Waiting list request could not be completed.");
   }catch{if(alive.current)setMessage("Request unconfirmed. Retry the same request.");}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
