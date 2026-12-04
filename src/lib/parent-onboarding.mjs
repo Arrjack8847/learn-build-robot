@@ -53,6 +53,25 @@ export function createParentConsentSession(request=fetch){
   return r.status==="CONSENT_RECORDED"&&r.noticeVersion===version&&Object.keys(r).length===3?{ok:true,status:r.status,noticeVersion:version}:fail("AUTH_UNAVAILABLE");
  }
  async function logout(){generation++;const bearer=token;token="";version="";if(!bearer)return {ok:true,status:"SIGNED_OUT"};const r=await call({action:"parent-onboarding-logout"},bearer);return r.ok&&r.status==="SIGNED_OUT"?{ok:true,status:"SIGNED_OUT"}:fail("LOGOUT_UNCONFIRMED");}
+ async function registrationStatus(){
+  if(!token)return fail("NOT_AUTHORIZED");
+  const started=generation,bearer=token,r=await call({action:"parent-registration-status"},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  const v=r.registration;
+  if(r.status!=="REGISTRATION_STATUS"||Object.keys(r).length!==3||!(v===null||v&&Object.keys(v).length===6&&typeof v.name==="string"&&v.name.trim()===v.name&&v.name.length>0&&v.name.length<=48&&validRegistrationDate(v.birthDate)&&v.guardianConsent===true&&v.amountMinor===36000&&v.currency==="MYR"&&v.membership==="robotics-monthly"))return fail("AUTH_UNAVAILABLE");
+  return {ok:true,status:r.status,registration:v};
+ }
+ async function registrationCheckout(name,birthDate,guardianConsent){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(typeof name!=="string"||!name.trim()||name.trim().length>48||!validRegistrationDate(birthDate)||guardianConsent!==true)return fail("INVALID_INPUT");
+  const started=generation,bearer=token;
+  const r=await call({action:"parent-registration-checkout",name:name.trim().replace(/ +/g," "),birthDate,guardianConsent:true,noticeVersion:version,termsVersion:"preview-initial-membership-v1"},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  if(r.amountMinor===36000&&r.currency==="MYR"&&r.status==="PAYMENT_PENDING"&&Object.keys(r).length===5&&allowedSandboxCheckoutUrl(r.checkoutUrl))return {ok:true,status:r.status,checkoutUrl:r.checkoutUrl};
+  return fail("AUTH_UNAVAILABLE");
+ }
  async function checkout(create=false,verify=false){
   if(!token)return fail("NOT_AUTHORIZED");
   const started=generation,bearer=token;
@@ -200,7 +219,7 @@ export function createParentConsentSession(request=fetch){
  if(reset)return r.status==="PIN_RESET"&&Object.keys(r).length===3&&typeof r.nickname==="string"&&/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(r.nickname)?{ok:true,status:r.status}:fail("AUTH_UNAVAILABLE");
  return r.status==="PIN_RECOVERY"&&Object.keys(r).length===3&&validRecoveryView(r.recovery)?{ok:true,status:r.status,recovery:r.recovery}:fail("AUTH_UNAVAILABLE");
  }
- return {verify,consent,logout,checkout,studentDetails,recoverStudent,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
+ return {verify,consent,logout,checkout,registrationStatus,registrationCheckout,studentDetails,recoverStudent,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
 }
 
 export function allowedSandboxCheckoutUrl(value){return typeof value==="string"&&value.length<=2048&&/^https:\/\/(?:secure)?checkout\.sandbox\.hit-pay\.com\/payment-request\/(?:@?[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\/?(?:\?[A-Za-z0-9_~.%=&+-]+)?$/.test(value);}
@@ -215,4 +234,10 @@ export function validWaitlist(v){
   const t=new Date(w.startAt+28800000);if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==w.day||t.getUTCMinutes()||t.getUTCSeconds()||t.getUTCMilliseconds()||![10,11,13,14,15,16,17,19,20,21].includes(t.getUTCHours()))return false;
   ids.add(w.id);return true;
  });
+}
+
+export function validRegistrationDate(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<"1900-01-01")return false;
+ const d=new Date(value+"T00:00:00Z");
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value&&value<=new Date(Date.now()+28800000).toISOString().slice(0,10);
 }

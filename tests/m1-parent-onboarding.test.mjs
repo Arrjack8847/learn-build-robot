@@ -40,3 +40,24 @@ test("REG 1.5.1 recovery uses the verified parent session, never sends student i
  const s=createParentConsentSession(async(_u,o)=>{const body=JSON.parse(o.body);if(body.action==="parent-otp-verify")return new Response(JSON.stringify({ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:"preview-fictional-v1"}));calls++;assert.deepEqual(body,{action:"parent-student-recover"});assert.equal(o.headers.Authorization,"Bearer "+token);if(mode==="missing")return new Response(JSON.stringify({ok:false,status:"STUDENT_DETAILS_REQUIRED"}),{status:409});return new Response(JSON.stringify({ok:true,status:"STUDENT_DETAILS_RECOVERED",student:mode==="invalid"?{...student,id:"bad"}:student}));});
  assert.equal((await s.recoverStudent()).status,"NOT_AUTHORIZED");assert.equal(calls,0);await s.verify("parent@example.com","123456");assert.deepEqual(await s.recoverStudent(),{ok:true,status:"STUDENT_DETAILS_RECOVERED",student});mode="missing";assert.equal((await s.recoverStudent()).status,"STUDENT_DETAILS_REQUIRED");mode="invalid";assert.equal((await s.recoverStudent()).status,"STUDENT_DETAILS_RESPONSE_INVALID");
 });
+
+test("REG2.4 combined checkout uses verified parent and exact sandbox destination",async()=>{
+ const token="p".repeat(43),version="preview-fictional-v1",url="https://checkout.sandbox.hit-pay.com/payment-request/test/checkout",calls=[];
+ let response={ok:true,status:"PAYMENT_PENDING",amountMinor:36000,currency:"MYR",checkoutUrl:url};
+ const session=createParentConsentSession(async(u,o)=>{const input=JSON.parse(o.body);calls.push({input,headers:o.headers});return Response.json(input.action==="parent-otp-verify"?{ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:version}:response);});
+ assert.equal((await session.registrationCheckout("Test Student","2015-04-12",true)).status,"NOT_AUTHORIZED");
+ await session.verify("parent@example.com","123456");
+ assert.equal((await session.registrationCheckout("Test Student","2015-02-30",true)).status,"INVALID_INPUT");
+ assert.equal((await session.registrationCheckout("Test Student","2015-04-12",false)).status,"INVALID_INPUT");
+ assert.deepEqual(await session.registrationCheckout(" Test  Student ","2015-04-12",true),{ok:true,status:"PAYMENT_PENDING",checkoutUrl:url});
+ assert.deepEqual(calls[1].input,{action:"parent-registration-checkout",name:"Test Student",birthDate:"2015-04-12",guardianConsent:true,noticeVersion:version,termsVersion:"preview-initial-membership-v1"});
+ response={...response,checkoutUrl:"https://checkout.hit-pay.com/payment-request/test/checkout"};
+ assert.equal((await session.registrationCheckout("Test Student","2015-04-12",true)).status,"AUTH_UNAVAILABLE");
+});
+test("REG2.4 restores validated registration data",async()=>{
+ const token="p".repeat(43),version="preview-fictional-v1",registration={name:"Test Student",birthDate:"2015-04-12",guardianConsent:true,amountMinor:36000,currency:"MYR",membership:"robotics-monthly"};
+ let response={ok:true,status:"REGISTRATION_STATUS",registration};
+ const session=createParentConsentSession(async(u,o)=>Response.json(JSON.parse(o.body).action==="parent-otp-verify"?{ok:true,status:"PARENT_EMAIL_VERIFIED",parentToken:token,noticeVersion:version}:response));
+ await session.verify("parent@example.com","123456");assert.deepEqual((await session.registrationStatus()).registration,registration);
+ response={...response,registration:{...registration,amountMinor:1}};assert.equal((await session.registrationStatus()).status,"AUTH_UNAVAILABLE");
+});

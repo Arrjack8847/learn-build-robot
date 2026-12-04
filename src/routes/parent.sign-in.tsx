@@ -6,7 +6,7 @@ import {CombinedBooking} from "../components/combined-booking";
 declare const __COMBINED_PREVIEW__:boolean;
 import {studentAuth,studentAuthError} from "../lib/student-auth";
 import {portal,errorMessage,type Child} from "../lib/parent-portal";
-import {submitParentEmail,sendParentOtp,createParentConsentSession} from "../lib/parent-onboarding.mjs";
+import {submitParentEmail,sendParentOtp,createParentConsentSession,validRegistrationDate} from "../lib/parent-onboarding.mjs";
 import {m1ProgressEnabled} from "../lib/m1-progress";
 export const Route=createFileRoute("/parent/sign-in")({component:()=>m1ProgressEnabled?<DirectParentEmail/>:<ParentPortal/>,head:()=>({meta:[{title:"Create Your Account | BE STEM READY"},{name:"robots",content:"noindex, nofollow"}]})});
 const button="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#168eea] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-40";
@@ -54,6 +54,7 @@ function ParentPortal(){
 function DirectParentEmail(){
  const [email,setEmail]=useState(""),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false),[sent,setSent]=useState(false),[error,setError]=useState(""),[retryAt,setRetryAt]=useState(0),[remaining,setRemaining]=useState(0),[code,setCode]=useState(""),[notice,setNotice]=useState(""),[consent,setConsent]=useState(false),[saved,setSaved]=useState(false);
  const [session]=useState(()=>createParentConsentSession());
+ const [birthDate,setBirthDate]=useState(""),[draftLocked,setDraftLocked]=useState(false),[regMode,setRegMode]=useState<"loading"|"combined"|"legacy"|"error">("loading");
  const [checkoutTerms,setCheckoutTerms]=useState(false),[payment,setPayment]=useState<{ok:boolean;status:string;checkoutUrl?:string}|null>(null),[paymentBusy,setPaymentBusy]=useState(false);
  const [studentName,setStudentName]=useState(""),[birthYear,setBirthYear]=useState(""),[student,setStudent]=useState<{id:string;name:string;birthYear:number}|null>(null),[detailsError,setDetailsError]=useState(""),[needsDetails,setNeedsDetails]=useState(false);
  const [nickname,setNickname]=useState(""),[pin,setPin]=useState(""),[confirmPin,setConfirmPin]=useState(""),[enrolled,setEnrolled]=useState<{id:string;nickname:string}|null>(null),[enrollError,setEnrollError]=useState("");
@@ -69,10 +70,49 @@ function DirectParentEmail(){
   const r=await sendParentOtp(email);if(!r.ok){setError(errorMessage(r.status));if(["COOLDOWN","DELIVERY_UNCONFIRMED","AUTH_UNAVAILABLE"].includes(r.status)){setRetryAt(Date.now()+60000);setRemaining(60);}return;}
   setSent(true);setCode("");setRetryAt(Date.now()+60000);setRemaining(60);
  }finally{inFlight.current=false;setBusy(false);}}
- async function verify(){if(inFlight.current||!sent||code.length!==6)return;inFlight.current=true;setBusy(true);setError("");try{const r=await session.verify(email,code);if(!r.ok||!r.noticeVersion){setError(errorMessage(r.status));return;}setNotice(r.noticeVersion);setCode("");}finally{inFlight.current=false;setBusy(false);}}
+ async function verify(){if(inFlight.current||!sent||code.length!==6)return;inFlight.current=true;setBusy(true);setError("");try{const r=await session.verify(email,code);if(!r.ok||!r.noticeVersion){setError(errorMessage(r.status));return;}setNotice(r.noticeVersion);setCode("");await restoreCombined();}finally{inFlight.current=false;setBusy(false);}}
+ async function restoreCombined(){
+  setRegMode("loading");setError("");
+  const r=await session.registrationStatus();
+  if(!r.ok&&r.status!=="CONSENT_REQUIRED"){setRegMode("error");setError("Registration status could not be confirmed. ["+r.status+"]");return;}
+  if(r.status==="CONSENT_REQUIRED"){setPayment({ok:true,status:"CHECKOUT_AVAILABLE"});setRegMode("combined");return;}
+  if(r.registration){setStudentName(r.registration.name);setBirthDate(r.registration.birthDate);setConsent(true);setDraftLocked(true);}
+  const status=await session.checkout();
+  setPayment(status);
+  if(!r.registration&&status.ok&&status.status!=="CHECKOUT_AVAILABLE"){setRegMode("legacy");setSaved(true);setConsent(true);return;}
+  if(!r.registration&&!status.ok){setRegMode("error");setError("Existing payment status requires confirmation. ["+status.status+"]");return;}
+  setRegMode("combined");
+ }
+ async function payCombined(){
+  if(paymentLock.current||inFlight.current||regMode!=="combined"||!consent||!studentName.trim()||!validRegistrationDate(birthDate)||payment?.status!=="CHECKOUT_AVAILABLE")return;
+  paymentLock.current=true;setPaymentBusy(true);setError("");
+  let tab:Window|null=null;
+  try{
+   tab=window.open("about:blank","_blank");if(tab)tab.opener=null;
+   const result=await session.registrationCheckout(studentName,birthDate,consent);
+   setPayment(result);
+   if(result.ok&&result.status==="PAYMENT_PENDING"&&result.checkoutUrl){setDraftLocked(true);if(tab)tab.location.href=result.checkoutUrl;}
+   else {tab?.close();setError("Checkout was not confirmed. Check payment status before trying again. ["+result.status+"]");}
+  }catch{tab?.close();setPayment({ok:false,status:"AUTH_UNAVAILABLE"});}
+  finally{paymentLock.current=false;setPaymentBusy(false);}
+ }
+ async function verifyCombined(){
+  if(paymentLock.current||inFlight.current||regMode!=="combined")return;
+  paymentLock.current=true;setPaymentBusy(true);setError("");setDetailsError("");
+  try{
+   const r=await session.checkout(false,true);setPayment(r);
+   if(r.ok&&r.status==="PAYMENT_VERIFIED"){
+    const recovered=await session.recoverStudent();
+    if(recovered.ok&&recovered.student){setStudent(recovered.student);setPaymentSuccessContinued(true);setSaved(true);}
+    else setDetailsError("Payment verified. Account setup is awaiting registration finalization. Do not pay again. ["+recovered.status+"]");
+   }
+   const draft=await session.registrationStatus();
+   if(draft.ok&&draft.registration){setStudentName(draft.registration.name);setBirthDate(draft.registration.birthDate);setConsent(true);setDraftLocked(true);}
+  }finally{paymentLock.current=false;setPaymentBusy(false);}
+ }
  async function record(){if(inFlight.current||!notice||!consent||saved)return;inFlight.current=true;setBusy(true);setError("");try{const r=await session.consent(consent,notice);if(!r.ok){setError(errorMessage(r.status));if(r.status==="NOT_AUTHORIZED"){setNotice("");setConsent(false);setSent(false);setAccepted(false);}return;}setSaved(true);}finally{inFlight.current=false;setBusy(false);}}
  async function checkout(create=false,verify=false){if(paymentLock.current||inFlight.current||!saved||(create&&(!checkoutTerms||payment?.status!=="CHECKOUT_AVAILABLE")))return;paymentLock.current=true;setPaymentBusy(true);try{const result=await session.checkout(create,verify);setPayment(result);if(!result.ok||result.status!=="PAYMENT_VERIFIED")setPaymentSuccessContinued(false);setNeedsDetails(false);setDetailsError("");if(result.ok&&result.status==="PAYMENT_VERIFIED"){const recovered=await session.recoverStudent();if(recovered.ok&&recovered.student){setStudent(recovered.student);}else{setStudent(null);setNeedsDetails(recovered.status==="STUDENT_DETAILS_REQUIRED");if(recovered.status!=="STUDENT_DETAILS_REQUIRED")setDetailsError("Student recovery could not be confirmed. Check payment status again; do not pay again. ["+recovered.status+"]");}}else setStudent(null);}finally{paymentLock.current=false;setPaymentBusy(false);}}
- useEffect(()=>{if(saved)void checkout();},[saved]);
+ useEffect(()=>{if(saved&&regMode==="legacy")void checkout();},[saved,regMode]);
  async function saveDetails(){if(paymentLock.current||inFlight.current||payment?.status!=="PAYMENT_VERIFIED"||student||!needsDetails||!studentName.trim()||!/^\d{4}$/.test(birthYear))return;paymentLock.current=true;setPaymentBusy(true);setDetailsError("");try{const r=await session.studentDetails(studentName,Number(birthYear));if(r.ok&&r.student){setStudent(r.student);setNeedsDetails(false);return;}if(["PAYMENT_PENDING","PAYMENT_REVIEW_REQUIRED","PAYMENT_NOT_COMPLETED","PAYMENT_LOOKUP_UNAVAILABLE","PAYMENT_VERIFICATION_REQUIRED","NOT_AUTHORIZED"].includes(r.status)){setPayment({ok:false,status:r.status});setStudent(null);}setDetailsError(r.status==="STUDENT_DETAILS_CONFLICT"?"This payment is already linked to different student details. Enter the originally saved details or contact staff.":r.status==="STUDENT_DETAILS_TIMEOUT"?"Student details response timed out. Retry with the same details; do not pay again. [STUDENT_DETAILS_TIMEOUT]":r.status==="STUDENT_DETAILS_CONNECTION_FAILED"?"Wix connection interrupted. Retry the same details without paying again. [STUDENT_DETAILS_CONNECTION_FAILED]":r.status==="STUDENT_DETAILS_RESPONSE_INVALID"?"Wix returned an unexpected student registration response. Do not pay again. [STUDENT_DETAILS_RESPONSE_INVALID]":r.status==="STUDENT_DETAILS_STORAGE_UNCONFIRMED"||r.status==="RECONCILIATION_REQUIRED"?"Student storage is not confirmed. Retry the same details without paying again. ["+r.status+"]":r.status==="AUTH_UNAVAILABLE"||r.status==="CONFIGURATION_REQUIRED"?"Wix could not confirm student details. Do not pay again. ["+r.status+"]":errorMessage(r.status));}finally{paymentLock.current=false;setPaymentBusy(false);}}
  async function enrollStudent(){if(paymentLock.current||inFlight.current||!paymentSuccessContinued||!student||enrolled||payment?.status!=="PAYMENT_VERIFIED"||!(/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim()))||!/^\d{6}$/.test(pin)||pin!==confirmPin)return;paymentLock.current=true;setPaymentBusy(true);setEnrollError("");try{const r=await session.enroll(nickname,pin,confirmPin,student.id);if(r.ok&&r.student){
  setEnrolled(r.student);
@@ -90,9 +130,33 @@ function DirectParentEmail(){
  }
  return;
 }if(["PAYMENT_PENDING","PAYMENT_REVIEW_REQUIRED","PAYMENT_NOT_COMPLETED","PAYMENT_LOOKUP_UNAVAILABLE","PAYMENT_VERIFICATION_REQUIRED","NOT_AUTHORIZED"].includes(r.status))setPayment({ok:false,status:r.status});setEnrollError(r.status==="STUDENT_ALREADY_ENROLLED"?"This student already has a nickname or PIN setup reservation. Retry with the original nickname and PIN or contact staff.":r.status==="NICKNAME_TAKEN"?"This nickname is unavailable. Choose a different nickname.":r.status==="WEAK_PIN"?"Choose a less predictable six-digit PIN.":r.status==="REGISTRATION_LIMIT"?"Too many setup attempts. Try again later.":r.status==="MEMBERSHIP_RECONCILIATION_REQUIRED"?"Registration was not fully confirmed. Retry with the same nickname and PIN; do not create a new payment.":errorMessage(r.status));}finally{setPin("");setConfirmPin("");paymentLock.current=false;setPaymentBusy(false);}}
- async function changeEmail(){if(inFlight.current||paymentLock.current)return;inFlight.current=true;setBusy(true);try{const r=await session.logout();setAccepted(false);setSent(false);setNotice("");setConsent(false);setSaved(false);setCheckoutTerms(false);setPayment(null);setPaymentSuccessContinued(false);setStudent(null);setNickname("");setPin("");setConfirmPin("");setEnrolled(null);setEnrollError("");setStudentName("");setBirthYear("");setNeedsDetails(false);setDetailsError("");setCode("");setEmail("");setError(r.ok?"":"Signed out locally; Wix could not confirm session revocation.");}finally{inFlight.current=false;setBusy(false);}}
+ async function changeEmail(){if(inFlight.current||paymentLock.current)return;inFlight.current=true;setBusy(true);try{const r=await session.logout();setAccepted(false);setSent(false);setNotice("");setConsent(false);setSaved(false);setBirthDate("");setDraftLocked(false);setRegMode("loading");setCheckoutTerms(false);setPayment(null);setPaymentSuccessContinued(false);setStudent(null);setNickname("");setPin("");setConfirmPin("");setEnrolled(null);setEnrollError("");setStudentName("");setBirthYear("");setNeedsDetails(false);setDetailsError("");setCode("");setEmail("");setError(r.ok?"":"Signed out locally; Wix could not confirm session revocation.");}finally{inFlight.current=false;setBusy(false);}}
  // REG 1.5.2: a distinct screen, not a banner above the credentials form.
  // Keep the verified parent session in memory; the next milestone isolates account setup.
+ if(notice&&regMode!=="legacy"&&!student&&!enrolled){
+ return <main className="h-full overflow-y-auto bg-[#f3faff] p-4 text-[#132654]"><div className="mx-auto max-w-md py-6"><section className="space-y-5 rounded-3xl border border-sky-100 bg-white p-6 shadow-sm">
+ <img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="mx-auto h-16"/>
+ <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Private QA only. Use fictional student details. No real money or automatic renewal.</p>
+ <h1 className="text-center text-2xl font-black">Complete your registration</h1><p className="text-center text-sm text-slate-600">Register your child and purchase their membership.</p>
+ <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Email verified</p>
+ {regMode==="loading"?<p role="status">Checking registration…</p>:regMode==="error"?<button type="button" disabled={busy} className={button} onClick={async()=>{setBusy(true);try{await restoreCombined();}finally{setBusy(false);}}}>Retry registration status</button>:<>
+ {payment?.status!=="PAYMENT_VERIFIED"&&<form className="space-y-4" onSubmit={e=>{e.preventDefault();void payCombined();}}>
+ <h2 className="font-bold">Student information</h2>
+ <label className="block text-sm font-bold">Student full name *<input className={field} required maxLength={48} value={studentName} disabled={paymentBusy||draftLocked||payment?.status!=="CHECKOUT_AVAILABLE"} onChange={e=>setStudentName(e.target.value)} placeholder="Test Student"/></label>
+ <label className="block text-sm font-bold">Date of birth *<input className={field} type="date" required min="1900-01-01" max={new Date(Date.now()+28800000).toISOString().slice(0,10)} value={birthDate} disabled={paymentBusy||draftLocked||payment?.status!=="CHECKOUT_AVAILABLE"} onChange={e=>setBirthDate(e.target.value)}/></label>
+ <h2 className="font-bold">Selected membership</h2><div className="rounded-2xl border border-sky-200 bg-sky-50 p-4"><p className="font-bold">Robotics Membership</p><p className="text-sm text-slate-600">Monthly membership</p><p className="mt-2 text-2xl font-black">RM360 <span className="text-sm font-normal">/ month</span></p></div>
+ <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 size-5 shrink-0" required checked={consent} disabled={paymentBusy||draftLocked||payment?.status!=="CHECKOUT_AVAILABLE"} onChange={e=>setConsent(e.target.checked)}/>I confirm that I am the parent or legal guardian and consent to the registration.</label>
+ <p className="text-xs leading-5 text-slate-600">Fictional parent and child records are stored in the private development Wix database. I accept the development test notice ({notice}).</p>
+ <div className="flex items-center justify-between border-t border-slate-200 pt-4"><span className="font-bold">Total payment</span><span className="text-xl font-black">RM360.00</span></div>
+ {payment?.status==="CHECKOUT_AVAILABLE"&&<button type="submit" disabled={paymentBusy||busy||!studentName.trim()||!validRegistrationDate(birthDate)||!consent} className={button}>{paymentBusy?"Preparing checkout…":"Pay RM360.00"}</button>}
+ <p className="text-center text-xs text-slate-600">Secure payment via HitPay</p></form>}
+ {payment?.ok&&payment.status==="PAYMENT_PENDING"&&payment.checkoutUrl?<><p className="text-sm">Complete your sandbox payment, then return here.</p><a className={button} href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer">Open existing HitPay checkout</a></>:payment?.ok&&payment.status==="PAYMENT_VERIFIED"?<p role="status" className="rounded-xl bg-emerald-100 p-4 font-bold text-emerald-900">Sandbox payment verified — RM360</p>:payment&&payment.status!=="CHECKOUT_AVAILABLE"?<p role="alert" className="text-sm text-rose-700">Checkout needs confirmation. Do not create another payment. [{payment.status}]</p>:null}
+ {payment?.status!=="CHECKOUT_AVAILABLE"&&<button type="button" disabled={paymentBusy||busy} className="w-full text-sm font-bold text-sky-700" onClick={()=>void verifyCombined()}>Check payment status</button>}
+ </>}
+ {detailsError&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{detailsError}</p>}{error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
+ <button type="button" disabled={busy||paymentBusy} onClick={()=>void changeEmail()} className="w-full text-sm font-bold text-sky-700">Sign out</button>
+ </section></div></main>;
+ }
  if(verifiedPayment&&!paymentSuccessContinued&&!needsDetails&&!enrolled){
   return <main className="h-full overflow-y-auto bg-[#f3faff] p-4 text-[#132654]"><div className="mx-auto flex min-h-full max-w-md flex-col justify-center py-6"><section aria-label="Payment successful" className="space-y-6 rounded-3xl border border-sky-100 bg-white p-6 shadow-sm">
    <img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="mx-auto h-16"/>
