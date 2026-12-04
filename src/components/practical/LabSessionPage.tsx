@@ -16,7 +16,7 @@ export function LabSessionPage(){
  },[deadline]);
  const active=deadline!==null&&remaining>0&&deadline>performance.now();
  const pending=status==="checking",needsCheckin=["checkin_required","learning_required","staff_required","session_expired"].includes(status??"");
- const inactiveMessage=pending?"Connecting to your Lab Session…":status==="sign_in"?"Sign in to your student account.":status==="expired"||status==="not_enrolled"?"An active Robotics membership is required.":status==="session_expired"||deadline!==null?"Your learning session has ended. Your saved progress is preserved.":needsCheckin?"Check in with your instructor’s classroom code to continue.":"Wix could not confirm your Lab Session. Check again or return to check-in.";
+ const inactiveMessage=pending?"Connecting to your Lab Session…":status==="timeout"?"Wix did not respond within 30 seconds. Your levels stay locked until confirmed. Check again.":status==="offline"?"You are offline. Reconnect to resume verification.":status==="network_error"?"Connection to Wix failed. Check your internet connection and try again.":status==="sign_in"?"Sign in to your student account.":status==="expired"||status==="not_enrolled"?"An active Robotics membership is required.":status==="session_expired"||deadline!==null?"Your learning session has ended. Your saved progress is preserved.":needsCheckin?"Check in with your instructor’s classroom code to continue.":"Wix could not confirm your Lab Session. Check again or return to check-in.";
  const completed=progression?.levels.filter(r=>r.status==="completed").length??0;
  return <main className="h-full overflow-y-auto bg-[#f4fbff] text-[#20395c]">
   <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-8">
