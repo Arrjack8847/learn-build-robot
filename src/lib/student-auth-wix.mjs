@@ -41,6 +41,20 @@ function load(storage,storageKey=key){
  if(!raw)return empty();
  try{const s=JSON.parse(raw);return {student:token(s?.student)?s.student:"",proof:token(s?.proof)?s.proof:""};}catch{return empty();}
 }
+// PF14.5: same-tab coordination, not server-side priority or authorization.
+const secondaryQueuesByStorage=new WeakMap();
+function secondaryQueue(storage){
+ let queue=secondaryQueuesByStorage.get(storage);
+ if(!queue){queue=createSecondaryReadQueue();secondaryQueuesByStorage.set(storage,queue);}
+ return queue;
+}
+const criticalStudentActions=new Set([
+ "register","request","verify","list","sign-in","status","logout","nickname-login","nickname-status","nickname-logout",
+ "nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule","nickname-booking-availability","nickname-booking-upcoming","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline",
+ "nickname-classroom-join","nickname-checkin-redeem","nickname-checkin-status","nickname-checkin-manual-claim",
+ "nickname-learning-status","nickname-learning-start","nickname-project-access","nickname-course-select","nickname-membership-status",
+ "nickname-quiz-start","nickname-quiz-submit","nickname-practical-submit","nickname-final-start","nickname-final-submit","nickname-progress-save","progress-save"
+]);
 export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_URL}){
  const target=endpoint(url);
  const send=(action,body,session)=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(/^nickname-(?:booking-(?:create|cancel|reschedule)|waitlist-(?:join|accept|decline))$/.test(action)?45000:15000),headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})});
@@ -50,8 +64,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
   if(!actions.has(action))return invalid();
   const bookingOperation=/^nickname-(?:booking|waitlist)-/.test(action);
   const unavailable=code=>bookingOperation?{ok:false,status:code}:invalid();
-  let stage="session";
+  let stage="session",releaseCritical;
   try{
+   if(criticalStudentActions.has(action))releaseCritical=secondaryQueue(storage).beginCritical();
    const storageKey=nicknameActions.has(action)?nicknameKey:key;
    const previous=load(storage,storageKey);
    if(action==="nickname-logout"){
@@ -216,7 +231,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="list"&&(!Array.isArray(data.students)||data.students.some(s=>typeof s?.id!=="string"||typeof s?.name!=="string")))return invalid();
    // Do not expose the proof/session bearer tokens to React components.
    return {ok:true,status:data.status,...((action==="status"||action==="nickname-status")&&data.status==="VERIFIED"?{student:{id:data.student.id,name:data.student.name}}:{}),...(action==="list"?{students:data.students.map(s=>({id:s.id,name:s.name}))}:{})};
-  }catch(error){return unavailable(error?.name==="TimeoutError"||error?.name==="AbortError"?"BOOKING_TIMEOUT":stage==="request"?"BOOKING_NETWORK_ERROR":stage==="response"?"BOOKING_INVALID_RESPONSE":stage==="receipt"?"BOOKING_INVALID_RECEIPT":"BOOKING_SESSION_CHANGED");}
+  }catch(error){return unavailable(error?.name==="TimeoutError"||error?.name==="AbortError"?"BOOKING_TIMEOUT":stage==="request"?"BOOKING_NETWORK_ERROR":stage==="response"?"BOOKING_INVALID_RESPONSE":stage==="receipt"?"BOOKING_INVALID_RECEIPT":"BOOKING_SESSION_CHANGED");}finally{releaseCritical?.();}
  };
 }
 
@@ -482,7 +497,7 @@ function captureDisplayFlight(options,action){
   if(options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return async()=>{if(options.signal?.aborted||!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};const r=await auth(action,{},s.student);return options.signal?.aborted||!current()?{ok:false,status:"STUDENT_AUTH_REQUIRED"}:r;};
   let flight=displayFlightsByStorage.get(options.storage);
   if(!flight){
-   flight={...createDisplaySingleFlight(),queue:createSecondaryReadQueue()};displayFlightsByStorage.set(options.storage,flight);
+   flight={...createDisplaySingleFlight(),queue:secondaryQueue(options.storage)};displayFlightsByStorage.set(options.storage,flight);
    for(const event of ["bsr-s2-session-changed","pagehide"])window.addEventListener(event,flight.invalidate,true);
    window.addEventListener("bsr-m1-progress-saved",event=>flight.invalidateActions(affectedFlightActions(event)),true);
   }
