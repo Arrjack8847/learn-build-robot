@@ -77,11 +77,11 @@ export function captureNicknameBadges(options:{storage:Storage;request?:typeof f
 
 export function captureNicknameRanking(options:{storage:Storage;request?:typeof fetch;url?:string}):{status:()=>Promise<Reply>;optIn:(enabled:boolean)=>Promise<Reply>;board:()=>Promise<Reply>}|null;
 
-export function captureNicknameStreak(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameStreak(options:{storage:Storage;request?:typeof fetch;url?:string;signal?:AbortSignal}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameChallenges(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameChallenges(options:{storage:Storage;request?:typeof fetch;url?:string;signal?:AbortSignal}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameLevelRewards(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameLevelRewards(options:{storage:Storage;request?:typeof fetch;url?:string;signal?:AbortSignal}):(()=>Promise<Reply>)|null;
 
 export function captureNicknameCertificates(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
