@@ -7,7 +7,9 @@ export function createDisplayReadCache(options?:{now?:()=>number}):{
  expirePassive():void;
  invalidateActions(actions:string[]|null):void;
 };
+export function affectedFlightActions(event:unknown):string[]|null;
 export function createDisplaySingleFlight():{
  read<T>(key:string,options:{current:()=>boolean;load:()=>Promise<T>}):Promise<T|{ok:false;status:string}>;
  invalidate():void;
+ invalidateActions(actions:string[]|null):void;
 };
