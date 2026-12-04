@@ -1,34 +1,52 @@
-import {NotificationCentrePanel} from "@/components/notification-centre-panel";
-import {DigitalCertificatesPanel} from "@/components/digital-certificates-panel";
-import {LevelRewardsPanel} from "@/components/level-rewards-panel";
-import {LearningChallengesPanel} from "@/components/learning-challenges-panel";
-import {LearningStreakPanel} from "@/components/learning-streak-panel";
-import {StudentRankingPanel} from "@/components/student-ranking-panel";
-import {AchievementBadgesPanel} from "@/components/achievement-badges-panel";
-import {ExperiencePointsPanel} from "@/components/experience-points-panel";
-import {RecommendationsPanel} from "@/components/recommendations-panel";
-import {PerformancePanel} from "@/components/performance-panel";
-import {LevelProgressPanel} from "@/components/level-progress-panel";
+import {DashboardPanelBoundary} from "@/components/dashboard-panel-boundary";
+
+
+
+
+
+
+
+
+
+
+
 import {captureNicknameLearning} from "@/lib/student-auth-wix.mjs";
-import {LearningSessionPanel} from "@/components/learning-session-panel";
-import {BookingAvailabilityPanel} from "@/components/booking-availability-panel";
+
+
 import {openBookingActions,openBookingHistoryReader,openUpcomingBookingsReader,openBookingAvailabilityReader} from "@/lib/m1-progress";
-import {StudentMembershipCard} from "@/components/student-membership-card";
-import {AccountPaymentControls} from "@/components/account-payment-controls";
-import {MembershipHistoryPanel} from "@/components/membership-history-panel";
+
+
+
 import {openMembershipHistoryReader} from "@/lib/m1-progress";
-import {StudentLearningHistory} from "@/components/student-learning-history";
+
 import {m1ProgressEnabled,openCourseSelector} from "@/lib/m1-progress";
 import {useProgress} from "@/context/ProgressContext";
 import {studentAuth,studentAuthError} from "@/lib/student-auth";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect,useState } from "react";
+import { lazy,useEffect,useState } from "react";
 import { BookOpen,Wrench,Trophy,ClipboardCheck,Lock,LockOpen,RefreshCw,LayoutDashboard,CalendarDays,ChartNoAxesCombined,CreditCard,Wallet,Bell,Settings } from "lucide-react";
 import {resumeTarget} from "@/lib/resume-target.mjs";
 import { getProject, practicalProjects } from "@/data/practical";
 import { loadStudentDashboard,loadLevelReadiness,LmsError,type StudentDashboard,type LevelReadiness } from "@/lib/wix-lms";
 import {J12345Profile} from "../components/j5/J12345Profile";
 declare const __J12345_STUDENT_PREVIEW__:boolean;
+const NotificationCentrePanel=lazy(()=>import("@/components/notification-centre-panel").then(m=>({default:m.NotificationCentrePanel})));
+const DigitalCertificatesPanel=lazy(()=>import("@/components/digital-certificates-panel").then(m=>({default:m.DigitalCertificatesPanel})));
+const LevelRewardsPanel=lazy(()=>import("@/components/level-rewards-panel").then(m=>({default:m.LevelRewardsPanel})));
+const LearningChallengesPanel=lazy(()=>import("@/components/learning-challenges-panel").then(m=>({default:m.LearningChallengesPanel})));
+const LearningStreakPanel=lazy(()=>import("@/components/learning-streak-panel").then(m=>({default:m.LearningStreakPanel})));
+const StudentRankingPanel=lazy(()=>import("@/components/student-ranking-panel").then(m=>({default:m.StudentRankingPanel})));
+const AchievementBadgesPanel=lazy(()=>import("@/components/achievement-badges-panel").then(m=>({default:m.AchievementBadgesPanel})));
+const ExperiencePointsPanel=lazy(()=>import("@/components/experience-points-panel").then(m=>({default:m.ExperiencePointsPanel})));
+const RecommendationsPanel=lazy(()=>import("@/components/recommendations-panel").then(m=>({default:m.RecommendationsPanel})));
+const PerformancePanel=lazy(()=>import("@/components/performance-panel").then(m=>({default:m.PerformancePanel})));
+const LevelProgressPanel=lazy(()=>import("@/components/level-progress-panel").then(m=>({default:m.LevelProgressPanel})));
+const LearningSessionPanel=lazy(()=>import("@/components/learning-session-panel").then(m=>({default:m.LearningSessionPanel})));
+const BookingAvailabilityPanel=lazy(()=>import("@/components/booking-availability-panel").then(m=>({default:m.BookingAvailabilityPanel})));
+const StudentMembershipCard=lazy(()=>import("@/components/student-membership-card").then(m=>({default:m.StudentMembershipCard})));
+const AccountPaymentControls=lazy(()=>import("@/components/account-payment-controls").then(m=>({default:m.AccountPaymentControls})));
+const MembershipHistoryPanel=lazy(()=>import("@/components/membership-history-panel").then(m=>({default:m.MembershipHistoryPanel})));
+const StudentLearningHistory=lazy(()=>import("@/components/student-learning-history").then(m=>({default:m.StudentLearningHistory})));
 const dashboardSections=[
  {id:"overview",label:"Overview",Icon:LayoutDashboard},
  {id:"booking",label:"Booking",Icon:CalendarDays},
@@ -154,15 +172,15 @@ function M1Dashboard(){
  <section className={card}><div className="flex items-center justify-between gap-3"><h2 className="text-2xl font-black">Welcome, {cloudProgress.student.name}</h2><button type="button" onClick={refreshCloud} disabled={cloudRefreshing} className="flex items-center gap-2 text-sm font-bold disabled:opacity-50"><RefreshCw className="size-4"/>{cloudRefreshing?"Refreshing…":"Refresh"}</button></div><p className="mt-2 text-sm text-slate-600">Your individual progress from Wix.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Completed lessons</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.completedLessonIds.length,0)}</p></div><div className="rounded-2xl bg-sky-50 p-4"><p className="text-xs font-bold text-slate-600">Quizzes passed</p><p className="mt-1 text-2xl font-black">{cloudProgress.courses.filter(c=>c.course==="robot").reduce((n,c)=>n+c.quizResults.filter(q=>q.verification==="server-verified"&&q.status==="passed").length,0)}</p></div></div></section>
  <section className={card}><h2 className="text-lg font-black">Quick actions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{dashboardSections.filter(item=>["booking","learning","membership","notifications"].includes(item.id)).map(({id,label,Icon})=><Link key={id} to="/student/dashboard" search={{section:id}} className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 p-3 font-bold text-sky-700 hover:bg-sky-50"><Icon className="size-5"/>{label}</Link>)}</div></section>
  </>}
- {section==="notifications"&&<NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/>}
- {section==="membership"&&<><StudentMembershipCard key={cloudProgress.student.id}/><Link to="/student/dashboard" search={{section:"payments"}} className="block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Manage payments and renewal</Link></>}
+ {section==="notifications"&&<DashboardPanelBoundary key={"notices-"+cloudProgress.student.id}><NotificationCentrePanel key={"notices-"+cloudProgress.student.id}/></DashboardPanelBoundary>}
+ {section==="membership"&&<><DashboardPanelBoundary key={cloudProgress.student.id}><StudentMembershipCard key={cloudProgress.student.id}/></DashboardPanelBoundary><Link to="/student/dashboard" search={{section:"payments"}} className="block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Manage payments and renewal</Link></>}
  {section==="booking"&&<>
- <BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader} {...(openBookingActions()??{})}/>
+ <DashboardPanelBoundary key={"booking-"+cloudProgress.student.id}><BookingAvailabilityPanel key={"booking-"+cloudProgress.student.id} openReader={openBookingAvailabilityReader} openUpcomingReader={openUpcomingBookingsReader} openBookingHistory={openBookingHistoryReader} {...(openBookingActions()??{})}/></DashboardPanelBoundary>
  <section className={card}><h2 className="text-lg font-black">Lab attendance</h2><p className="mt-2 text-sm text-slate-600">Arrive for your current reservation and ask staff for your six-digit check-in code. Learning requires separate staff authorization.</p><a href="/student/check-in" className="mt-3 block rounded-xl bg-sky-600 p-3 text-center font-bold text-white">Check in at the Lab</a><Link to="/student/dashboard" search={{section:"learning"}} className="mt-3 inline-block text-sm font-bold text-sky-700">Open learning session</Link></section>
  </>}
- {section==="learning"&&<><LearningSessionPanel key={cloudProgress.student.id}/><RecommendationsPanel key={"recommendations-"+cloudProgress.student.id}/></>}
- {section==="rewards"&&<><ExperiencePointsPanel key={"xp-"+cloudProgress.student.id}/><AchievementBadgesPanel key={"badges-"+cloudProgress.student.id}/><StudentRankingPanel key={"ranking-"+cloudProgress.student.id}/><LearningStreakPanel key={"streak-"+cloudProgress.student.id}/><LearningChallengesPanel key={"challenges-"+cloudProgress.student.id}/><LevelRewardsPanel key={"rewards-"+cloudProgress.student.id}/><DigitalCertificatesPanel key={"certificates-"+cloudProgress.student.id}/></>}
- {section==="progress"&&<><LevelProgressPanel key={"levels-"+cloudProgress.student.id}/><PerformancePanel key={"performance-"+cloudProgress.student.id}/></>}
+ {section==="learning"&&<><DashboardPanelBoundary key={cloudProgress.student.id}><LearningSessionPanel key={cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"recommendations-"+cloudProgress.student.id}><RecommendationsPanel key={"recommendations-"+cloudProgress.student.id}/></DashboardPanelBoundary></>}
+ {section==="rewards"&&<><DashboardPanelBoundary key={"xp-"+cloudProgress.student.id}><ExperiencePointsPanel key={"xp-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"badges-"+cloudProgress.student.id}><AchievementBadgesPanel key={"badges-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"ranking-"+cloudProgress.student.id}><StudentRankingPanel key={"ranking-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"streak-"+cloudProgress.student.id}><LearningStreakPanel key={"streak-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"challenges-"+cloudProgress.student.id}><LearningChallengesPanel key={"challenges-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"rewards-"+cloudProgress.student.id}><LevelRewardsPanel key={"rewards-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"certificates-"+cloudProgress.student.id}><DigitalCertificatesPanel key={"certificates-"+cloudProgress.student.id}/></DashboardPanelBoundary></>}
+ {section==="progress"&&<><DashboardPanelBoundary key={"levels-"+cloudProgress.student.id}><LevelProgressPanel key={"levels-"+cloudProgress.student.id}/></DashboardPanelBoundary><DashboardPanelBoundary key={"performance-"+cloudProgress.student.id}><PerformancePanel key={"performance-"+cloudProgress.student.id}/></DashboardPanelBoundary></>}
  {section==="learning"&&<section className={card}><h2 className="text-xl font-black">Continue Robotics</h2><p className="mt-2 text-sm text-slate-600">Resume an unfinished activity or continue to the next unfinished lesson using your saved Wix records.</p>{(()=>{const target=resumeTarget(cloudProgress.courses.find(c=>c.course==="robot"),practicalProjects);return <><p className="mt-3 font-bold">{target?.projectId?label(target.projectId):"Explore Robotics levels"}{target?.mode?" · "+(target.mode==="learning"?"Learning":"Building"):""}</p><button type="button" disabled={selecting} onClick={()=>void choose(target?.href??"/practical/levels")} className="mt-3 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white disabled:opacity-50">{target?.kind==="resume"?"Resume activity":target?.kind==="next"?"Continue learning":"Explore Robotics"}</button></>;})()}<button type="button" disabled={selecting} onClick={()=>void choose("/practical/levels")} className="ml-4 text-sm font-bold text-sky-700 disabled:opacity-50">All Robotics levels</button>{selectionMessage&&<p role="status" className="mt-3 text-sm">{selectionMessage}</p>}</section>}
  {section==="progress"&&cloudProgress.courses.filter(c=>c.course==="robot").map(c=><section key={c.course} className={card}><h2 className="text-xl font-black">Robotics</h2>{!c.available?<p className="mt-2 text-sm text-slate-600">Curriculum tracking is not connected yet.</p>:<>
  <p className="mt-3 text-3xl font-black">{c.completionPercent}%</p><progress className="mt-2 h-3 w-full accent-sky-500" value={c.completionPercent??0} max={100} aria-label="Course completion"/>
@@ -170,11 +188,11 @@ function M1Dashboard(){
  {c.currentLessonId&&<p className="mt-4 text-sm">Last activity: <a className="font-bold text-sky-700 underline" href={"/projects/"+encodeURIComponent(c.currentLessonId)}>{label(c.currentLessonId)}</a></p>}
  {c.lastActivityAt&&<p className="mt-1 text-xs text-slate-500">Last saved: {new Date(c.lastActivityAt).toLocaleString()}</p>}
  
- <StudentLearningHistory key={cloudProgress.student.id} course={c}/>
+ <DashboardPanelBoundary key={cloudProgress.student.id}><StudentLearningHistory key={cloudProgress.student.id} course={c}/></DashboardPanelBoundary>
  </>}</section>)}
- {section==="payments"&&<><section className={card}><h2 className="text-lg font-black">Membership payments</h2><MembershipHistoryPanel key={cloudProgress.student.id} openReader={openMembershipHistoryReader}/></section><AccountPaymentControls key={cloudProgress.student.id}/></>}
+ {section==="payments"&&<><section className={card}><h2 className="text-lg font-black">Membership payments</h2><DashboardPanelBoundary key={cloudProgress.student.id}><MembershipHistoryPanel key={cloudProgress.student.id} openReader={openMembershipHistoryReader}/></DashboardPanelBoundary></section><DashboardPanelBoundary key={cloudProgress.student.id}><AccountPaymentControls key={cloudProgress.student.id}/></DashboardPanelBoundary></>}
  {section==="settings"&&<section className={card}><h2 className="text-lg font-black">Your account</h2><p className="mt-2 text-sm text-slate-600">Signed in as {cloudProgress.student.name}. Sensitive account recovery requires verification of the registered email.</p><Link to="/student/dashboard" search={{section:"notifications"}} className="mt-4 inline-block rounded-xl border border-sky-200 px-4 py-3 font-bold text-sky-700">Notification preferences</Link><button type="button" disabled={signingOut} onClick={()=>void signOut()} className="mt-3 block rounded-xl border px-4 py-3 font-bold disabled:opacity-50">Sign out</button></section>}
- {section==="settings"&&<AccountPaymentControls key={"recovery-"+cloudProgress.student.id} purpose="recovery"/>}
+ {section==="settings"&&<DashboardPanelBoundary key={"recovery-"+cloudProgress.student.id}><AccountPaymentControls key={"recovery-"+cloudProgress.student.id} purpose="recovery"/></DashboardPanelBoundary>}
  </>}
  </div></div>
  </div></main>;

@@ -1,25 +1,43 @@
-import {AdminReportsPanel} from "@/components/admin-reports-panel";
-import {AdminActivityPanel} from "@/components/admin-activity-panel";
-import {AdminDepositReviewPanel} from "@/components/admin-deposit-review-panel";
-import {AdminPaymentsPanel} from "@/components/admin-payments-panel";
-import {AdminCentreAnalyticsPanel} from "@/components/admin-centre-analytics-panel";
-import {AdminEquipmentPanel} from "@/components/admin-equipment-panel";
-import {AdminInstructorsPanel} from "@/components/admin-instructors-panel";
-import {AdminCentreClosuresPanel} from "@/components/admin-centre-closures-panel";
-import {AdminCentreCapacityPanel} from "@/components/admin-centre-capacity-panel";
-import {AdminCentreHoursPanel} from "@/components/admin-centre-hours-panel";
-import {AdminCurriculumPanel} from "@/components/admin-curriculum-panel";
-import {AdminLearningDirectory} from "@/components/admin-learning-directory";
-import {AdminCheckinDirectory} from "@/components/admin-checkin-directory";
-import {AdminAttendanceDirectory} from "@/components/admin-attendance-directory";
-import {AdminBookingDirectory} from "@/components/admin-booking-directory";
-import {AdminMembershipDirectory} from "@/components/admin-membership-directory";
-import {AdminStudentDirectory} from "@/components/admin-student-directory";
+import {DashboardPanelBoundary} from "@/components/dashboard-panel-boundary";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import {m1ProgressEnabled} from "@/lib/m1-progress";
 import {readLocalAdminOverview,type AdminOverview} from "@/lib/admin-overview.mjs";
 import {createFileRoute,Link} from "@tanstack/react-router";
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {lazy,useEffect,useRef,useState,type ReactNode} from "react";
 declare const __J4_FIXTURE_PREVIEW__:boolean;
+const AdminReportsPanel=lazy(()=>import("@/components/admin-reports-panel").then(m=>({default:m.AdminReportsPanel})));
+const AdminActivityPanel=lazy(()=>import("@/components/admin-activity-panel").then(m=>({default:m.AdminActivityPanel})));
+const AdminDepositReviewPanel=lazy(()=>import("@/components/admin-deposit-review-panel").then(m=>({default:m.AdminDepositReviewPanel})));
+const AdminPaymentsPanel=lazy(()=>import("@/components/admin-payments-panel").then(m=>({default:m.AdminPaymentsPanel})));
+const AdminCentreAnalyticsPanel=lazy(()=>import("@/components/admin-centre-analytics-panel").then(m=>({default:m.AdminCentreAnalyticsPanel})));
+const AdminEquipmentPanel=lazy(()=>import("@/components/admin-equipment-panel").then(m=>({default:m.AdminEquipmentPanel})));
+const AdminInstructorsPanel=lazy(()=>import("@/components/admin-instructors-panel").then(m=>({default:m.AdminInstructorsPanel})));
+const AdminCentreClosuresPanel=lazy(()=>import("@/components/admin-centre-closures-panel").then(m=>({default:m.AdminCentreClosuresPanel})));
+const AdminCentreCapacityPanel=lazy(()=>import("@/components/admin-centre-capacity-panel").then(m=>({default:m.AdminCentreCapacityPanel})));
+const AdminCentreHoursPanel=lazy(()=>import("@/components/admin-centre-hours-panel").then(m=>({default:m.AdminCentreHoursPanel})));
+const AdminCurriculumPanel=lazy(()=>import("@/components/admin-curriculum-panel").then(m=>({default:m.AdminCurriculumPanel})));
+const AdminLearningDirectory=lazy(()=>import("@/components/admin-learning-directory").then(m=>({default:m.AdminLearningDirectory})));
+const AdminCheckinDirectory=lazy(()=>import("@/components/admin-checkin-directory").then(m=>({default:m.AdminCheckinDirectory})));
+const AdminAttendanceDirectory=lazy(()=>import("@/components/admin-attendance-directory").then(m=>({default:m.AdminAttendanceDirectory})));
+const AdminBookingDirectory=lazy(()=>import("@/components/admin-booking-directory").then(m=>({default:m.AdminBookingDirectory})));
+const AdminMembershipDirectory=lazy(()=>import("@/components/admin-membership-directory").then(m=>({default:m.AdminMembershipDirectory})));
+const AdminStudentDirectory=lazy(()=>import("@/components/admin-student-directory").then(m=>({default:m.AdminStudentDirectory})));
 declare const __J1234_STUDENT_PREVIEW__:boolean;
 declare const __J12345_STUDENT_PREVIEW__:boolean;
 import {J1234StudentDirectory} from "../components/j1234-student-directory";
@@ -190,6 +208,6 @@ function M1AdminOverview(){
  <header className="relative z-20 flex items-center justify-between border-b border-slate-200 bg-white p-3 lg:hidden"><img src="/home/be-stem-ready-logo.svg" alt="BE STEM READY" className="h-9 max-w-[45%] object-contain"/>{authorized&&<button type="button" className={secondary} aria-expanded={menu} onClick={()=>setMenu(x=>!x)}>{menu?"Close menu":"Menu"}</button>}{menu&&authorized&&<div className="absolute inset-x-0 top-full max-h-[75dvh] overflow-y-auto overscroll-contain bg-slate-950 p-4">{nav}</div>}</header>
  <div className="min-h-0 min-w-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-[1600px] space-y-5 p-4 sm:p-8"><header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-sky-700">STEM Makers Lab / Staff</p><h1 className="mt-1 text-3xl font-extrabold">{currentSection.label}</h1><p className="text-sm text-slate-600">{data?data.actor.displayName+" · authorized preview administrator":"Local admin review"}</p></div><button type="button" disabled={status==="loading"} className={secondary+" flex items-center gap-2"} onClick={()=>setRev(n=>n+1)}><RefreshCw className="size-4"/>Refresh</button>{authorized&&<button type="button" disabled={loginBusy} className={secondary} onClick={()=>void authenticate(true)}>Sign out</button>}</header>
  <div className="rounded-xl border border-sky-200 bg-white p-4 text-sm"><strong>Wix cloud · private QA overview</strong><p>Robotics only. No simulated roles, no local business database, and no real student information. Select a management section after the protected staff connection is confirmed. All records and operations remain subject to Wix authorization.</p></div>
- {!authorized?<section className="rounded-xl border border-slate-200 bg-white p-5">{status==="loading"?<p role="status">Checking protected staff connection…</p>:<form className="mx-auto max-w-sm space-y-4" onSubmit={e=>{e.preventDefault();void authenticate();}}><h2 className="text-2xl font-black">Admin login</h2><p className="text-sm text-slate-600">Private QA administration. Credentials are verified in Wix.</p><label className="block text-sm font-bold">Username<input className="mt-1 block w-full rounded-xl border border-slate-300 p-3" autoComplete="username" required maxLength={32} value={username} onChange={e=>setUsername(e.target.value)} disabled={loginBusy}/></label><label className="block text-sm font-bold">Password<input className="mt-1 block w-full rounded-xl border border-slate-300 p-3" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} disabled={loginBusy}/></label><button type="submit" disabled={loginBusy||!username||!password} className="w-full rounded-xl bg-sky-700 p-3 font-bold text-white disabled:opacity-50">{loginBusy?"Signing in…":"Log in"}</button>{loginMessage&&<p role="alert" className="text-sm text-rose-700">{loginMessage}</p>}{status!=="ADMIN_ACCESS_REQUIRED"&&<p className="text-xs text-slate-500">Wix staff connection could not be confirmed. No private records have been retrieved.</p>}</form>}<a href="/" className="mt-4 inline-block font-bold text-sky-700">Back to homepage</a></section>:tab==="students"?<AdminStudentDirectory key={rev}/>:tab==="memberships"?<AdminMembershipDirectory key={rev}/>:tab==="bookings"?<AdminBookingDirectory key={rev}/>:tab==="attendance"?<AdminAttendanceDirectory key={rev}/>:tab==="checkins"?<AdminCheckinDirectory key={rev}/>:tab==="progress"?<AdminLearningDirectory key={rev}/>:tab==="curriculum"?<AdminCurriculumPanel key={rev}/>:tab==="centre-hours"?<AdminCentreHoursPanel key={rev}/>:tab==="centre-capacity"?<AdminCentreCapacityPanel key={rev}/>:tab==="centre-closures"?<AdminCentreClosuresPanel key={rev}/>:tab==="instructors"?<AdminInstructorsPanel key={rev}/>:tab==="equipment"?<AdminEquipmentPanel key={rev}/>:tab==="centre-analytics"?<AdminCentreAnalyticsPanel key={rev}/>:tab==="transactions"?<AdminPaymentsPanel key={rev}/>:tab==="deposit-review"?<AdminDepositReviewPanel key={rev}/>:tab==="activity"?<AdminActivityPanel key={rev}/>:tab==="reports"?<AdminReportsPanel key={rev}/>:<><p className="text-xs text-slate-600">Wix snapshot: {new Date(data.observedAt).toLocaleString("en-MY",{timeZone:"Asia/Kuala_Lumpur"})} MYT</p>
+ {!authorized?<section className="rounded-xl border border-slate-200 bg-white p-5">{status==="loading"?<p role="status">Checking protected staff connection…</p>:<form className="mx-auto max-w-sm space-y-4" onSubmit={e=>{e.preventDefault();void authenticate();}}><h2 className="text-2xl font-black">Admin login</h2><p className="text-sm text-slate-600">Private QA administration. Credentials are verified in Wix.</p><label className="block text-sm font-bold">Username<input className="mt-1 block w-full rounded-xl border border-slate-300 p-3" autoComplete="username" required maxLength={32} value={username} onChange={e=>setUsername(e.target.value)} disabled={loginBusy}/></label><label className="block text-sm font-bold">Password<input className="mt-1 block w-full rounded-xl border border-slate-300 p-3" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} disabled={loginBusy}/></label><button type="submit" disabled={loginBusy||!username||!password} className="w-full rounded-xl bg-sky-700 p-3 font-bold text-white disabled:opacity-50">{loginBusy?"Signing in…":"Log in"}</button>{loginMessage&&<p role="alert" className="text-sm text-rose-700">{loginMessage}</p>}{status!=="ADMIN_ACCESS_REQUIRED"&&<p className="text-xs text-slate-500">Wix staff connection could not be confirmed. No private records have been retrieved.</p>}</form>}<a href="/" className="mt-4 inline-block font-bold text-sky-700">Back to homepage</a></section>:tab==="students"?<DashboardPanelBoundary key={rev}><AdminStudentDirectory key={rev}/></DashboardPanelBoundary>:tab==="memberships"?<DashboardPanelBoundary key={rev}><AdminMembershipDirectory key={rev}/></DashboardPanelBoundary>:tab==="bookings"?<DashboardPanelBoundary key={rev}><AdminBookingDirectory key={rev}/></DashboardPanelBoundary>:tab==="attendance"?<DashboardPanelBoundary key={rev}><AdminAttendanceDirectory key={rev}/></DashboardPanelBoundary>:tab==="checkins"?<DashboardPanelBoundary key={rev}><AdminCheckinDirectory key={rev}/></DashboardPanelBoundary>:tab==="progress"?<DashboardPanelBoundary key={rev}><AdminLearningDirectory key={rev}/></DashboardPanelBoundary>:tab==="curriculum"?<DashboardPanelBoundary key={rev}><AdminCurriculumPanel key={rev}/></DashboardPanelBoundary>:tab==="centre-hours"?<DashboardPanelBoundary key={rev}><AdminCentreHoursPanel key={rev}/></DashboardPanelBoundary>:tab==="centre-capacity"?<DashboardPanelBoundary key={rev}><AdminCentreCapacityPanel key={rev}/></DashboardPanelBoundary>:tab==="centre-closures"?<DashboardPanelBoundary key={rev}><AdminCentreClosuresPanel key={rev}/></DashboardPanelBoundary>:tab==="instructors"?<DashboardPanelBoundary key={rev}><AdminInstructorsPanel key={rev}/></DashboardPanelBoundary>:tab==="equipment"?<DashboardPanelBoundary key={rev}><AdminEquipmentPanel key={rev}/></DashboardPanelBoundary>:tab==="centre-analytics"?<DashboardPanelBoundary key={rev}><AdminCentreAnalyticsPanel key={rev}/></DashboardPanelBoundary>:tab==="transactions"?<DashboardPanelBoundary key={rev}><AdminPaymentsPanel key={rev}/></DashboardPanelBoundary>:tab==="deposit-review"?<DashboardPanelBoundary key={rev}><AdminDepositReviewPanel key={rev}/></DashboardPanelBoundary>:tab==="activity"?<DashboardPanelBoundary key={rev}><AdminActivityPanel key={rev}/></DashboardPanelBoundary>:tab==="reports"?<DashboardPanelBoundary key={rev}><AdminReportsPanel key={rev}/></DashboardPanelBoundary>:<><p className="text-xs text-slate-600">Wix snapshot: {new Date(data.observedAt).toLocaleString("en-MY",{timeZone:"Asia/Kuala_Lumpur"})} MYT</p>
  <section aria-label="Overview metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3">{cards.map(([key,title])=><article key={key} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm text-slate-600">{title}</p><p className="mt-2 text-3xl font-extrabold tabular-nums">{data?.metrics[key]??"—"}</p></article>)}</section><p className="text-xs text-slate-500">Account totals include independently registered QA accounts. Attendance counts only explicitly recorded attendance. For financial records, open Payment transactions.</p></>}</div></div></div>;
 }
