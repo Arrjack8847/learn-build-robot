@@ -56,7 +56,7 @@ test("LS8 check-in hands off a verified snapshot without blocking the Lab landin
  assert.ok(route.includes('navigate({to:"/student/lab-session",replace:true})'));
  assert.ok(gate.includes("consumeLabHandoff(sessionStorage)"));
  assert.ok(gate.includes('if(labLanding)return <VerifiedLabDeadline.Provider value={null}>'));
- assert.ok(gate.includes("if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now());}else void check();"));
+ assert.ok(gate.includes("if(handoff){setOverview(handoff.snapshot);admit(handoff.deadline-performance.now(),{fresh:true,endsAt:handoff.snapshot.endsAt,observedAt:handoff.snapshot.observedAt});}else void check();"));
  assert.ok(transport.includes("labHandoffs.delete(storage)"));
  assert.ok(transport.includes("epoch(storage)!==h.epoch"));
  assert.ok(transport.includes("now>=h.deadline"));
@@ -68,7 +68,7 @@ test("LS8.3 protected activities use one combined authorization request before l
  const gate=read("src/components/membership-course-gate.tsx"),transport=read("src/lib/student-auth-wix.mjs");
  const branch=gate.slice(gate.indexOf('if(target.scope==="target")'),gate.indexOf("const r=await reader()"));
  assert.ok(branch.includes("await access?.(target.target,true)"));
- assert.ok(branch.includes("admit(a.endsAt-a.observedAt-(performance.now()-started));return;"));
+ assert.ok(branch.includes("admit(a.endsAt-a.observedAt-(performance.now()-started),{fresh:!initial,endsAt:a.endsAt,observedAt:a.observedAt});return;"));
  assert.ok(!branch.includes("await reader()"));assert.ok(!branch.includes("learning?.status()"));
  assert.ok(transport.includes("data.endsAt<=data.observedAt"));
  assert.ok(transport.includes("data.endsAt-data.observedAt>7200000"));
@@ -119,4 +119,15 @@ test("LS10.1 equivalent level and category targets share authorization, distinct
  assert.ok(gate.includes("Opening learning activity…"));
  assert.ok(!gate.includes("Checking membership"));
  assert.ok(gate.includes("await access?.(target.target,true)"));
+});
+
+test("LS10.3 shared clock owner survives authorization key changes and keeps pending routes locked",()=>{
+ const gate=read("src/components/membership-course-gate.tsx");
+ assert.ok(gate.includes("<ContinuousLabGate path={path} mode={mode}>"));
+ assert.ok(gate.includes("clock={clock}"));
+ assert.ok(gate.includes("clock.current=mergeLabClock"));
+ assert.ok(gate.includes('window.addEventListener("bsr-s2-session-changed",reset,true)'));
+ assert.ok(gate.includes("fresh:!initial"));
+ assert.ok(gate.includes("<LabExpiryWarning deadline={clock.current.deadline} pending/>"));
+ assert.ok(gate.includes('if(status==="active"&&deadline!==null)return <VerifiedLabDeadline.Provider'));
 });
