@@ -491,7 +491,7 @@ export function captureNicknameBookingActions(options){
    const first=await call(action,body);
    if(!options.reconcileUnconfirmed||first.ok||!recoverable.has(first.status)||!current())return first;
    const second=await call(action,body);
-   return current()&&second.ok&&second.booking?second:first;
+   return current()&&second.ok&&(action.startsWith("nickname-waitlist-")?second.waitlist:second.booking)?second:first;
   }
   return {
    book:(day,hour,requestId)=>slot(day,hour)&&id(requestId)?mutation("nickname-booking-create",{day,hour,requestId}):bad(),
@@ -500,8 +500,8 @@ export function captureNicknameBookingActions(options){
    waitlist:(command={action:"parent-waitlist-view"})=>{
     const a=command?.action;
     if(a==="parent-waitlist-view"&&Object.keys(command).length===1)return call("nickname-waitlist-view",{});
-    if(a==="parent-waitlist-join"&&Object.keys(command).length===4&&slot(command.day,command.hour)&&id(command.requestId))return call("nickname-waitlist-join",{day:command.day,hour:command.hour,requestId:command.requestId});
-    if(["parent-waitlist-accept","parent-waitlist-decline"].includes(a)&&Object.keys(command).length===2&&id(command.offerId))return call(a.replace("parent-","nickname-"),{offerId:command.offerId});
+    if(a==="parent-waitlist-join"&&Object.keys(command).length===4&&slot(command.day,command.hour)&&id(command.requestId))return mutation("nickname-waitlist-join",{day:command.day,hour:command.hour,requestId:command.requestId});
+    if(["parent-waitlist-accept","parent-waitlist-decline"].includes(a)&&Object.keys(command).length===2&&id(command.offerId))return mutation(a.replace("parent-","nickname-"),{offerId:command.offerId});
     return bad();
    }
   };
