@@ -420,7 +420,7 @@ export function captureNicknameCheckin(options){
     if(typeof code!=="string"||!/^\d{6}$/.test(code))return {ok:false,status:"INVALID_INPUT"};
     const first=await a("nickname-classroom-join",{code},s.student);
     if(!current())return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
-    if(first.ok||["CLASSROOM_CODE_REFUSED","CLASSROOM_NOT_OPEN","CLASSROOM_BOOKING_REQUIRED","CLASSROOM_ATTEMPT_LIMIT","MEMBERSHIP_REQUIRED","CLASSROOM_STAFF_REQUIRED","STUDENT_AUTH_REQUIRED","INVALID_INPUT","SIGN_IN_REFUSED"].includes(first.status))return first;
+    if(first.ok||["CLASSROOM_CODE_REFUSED","CLASSROOM_NOT_OPEN","CLASSROOM_BOOKING_REQUIRED","CLASSROOM_ATTEMPT_LIMIT","MEMBERSHIP_REQUIRED","CLASSROOM_STAFF_REQUIRED","STUDENT_AUTH_REQUIRED","INVALID_INPUT","SIGN_IN_REFUSED","SLOT_FULL","OVERLAPPING_BOOKING","UPCOMING_LIMIT","DEPOSIT_REQUIRED"].includes(first.status))return first;
     // Unknown, interrupted or ambiguous responses may follow a committed write.
     // Read only; never automatically submit a classroom code a second time.
     const fresh=await status();
