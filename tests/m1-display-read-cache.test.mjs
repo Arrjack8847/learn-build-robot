@@ -76,3 +76,20 @@ test("PF4 hard invalidation and explicit refresh override passive reuse",async()
  c.invalidateActions(["nickname-xp"]);assert.equal((await c.read("nickname-xp|endpoint",args)).value,3);
  c.invalidate();assert.equal((await c.read("nickname-xp|endpoint",args)).value,4);
 });
+
+test("PF7 combined academic cache invalidates on every affected academic update",async()=>{
+ const c=createDisplayReadCache(),key="nickname-academic-summary|endpoint";let calls=0;
+ const args={current:()=>true,load:async()=>({ok:true,xp:++calls,badges:[],analytics:{},recommendations:[]})};
+ const [a,b]=await Promise.all([c.read(key,args),c.read(key,args)]);
+ assert.deepEqual(a,b);assert.equal(calls,1);
+ c.invalidateActions(affectedDisplayActions({detail:{kind:"finish"}}));
+ assert.equal((await c.read(key,args)).xp,2);
+ c.invalidate();assert.equal((await c.read(key,args)).xp,3);
+});
+test("PF7 combined academic cache rejects obsolete pending projections",async()=>{
+ const c=createDisplayReadCache(),key="nickname-academic-summary|endpoint";let complete;
+ const args={current:()=>true,load:()=>new Promise(resolve=>complete=resolve)};
+ const a=c.read(key,args),b=c.read(key,args);await Promise.resolve();
+ c.invalidateActions(["nickname-performance"]);complete({ok:true,xp:1});
+ assert.equal((await a).ok,false);assert.equal((await b).ok,false);
+});

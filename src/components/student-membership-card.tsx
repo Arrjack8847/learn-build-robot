@@ -6,7 +6,7 @@ import {CalendarCheck,RefreshCw} from "lucide-react";
 import {openMembershipReader,type MembershipSnapshot} from "@/lib/m1-progress";
 const malaysiaDate=new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"});
 const format=(n:number|null)=>n===null?"—":malaysiaDate.format(n);
-export function StudentMembershipCard({initialMembership}:{initialMembership?:{snapshot:MembershipSnapshot;receivedAt:number}}={}){
+export function StudentMembershipCard({initialMembership}:{initialMembership?:{snapshot:MembershipSnapshot;receivedAt:number}|undefined}={}){
  const [membership,setMembership]=useState<MembershipSnapshot|null>(null),[state,setState]=useState<"loading"|"ready"|"error">("loading"),[reload,setReload]=useState(0);
  const generation=useRef(0),seed=useRef(initialMembership);
  useEffect(()=>{

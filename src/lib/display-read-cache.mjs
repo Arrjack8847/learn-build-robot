@@ -14,7 +14,7 @@ export function createDisplayReadCache({now=Date.now}={}){
  function invalidateActions(actions){
   if(!actions){invalidate();return;}
   for(const [key,entry] of entries){
-   if(actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
+   if(key.split("|",1)[0]==="nickname-academic-summary"||actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
   }
  }
  // Focus/reconnect bursts may reuse a recently completed display read or one
