@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {useIntentPreload} from "@/lib/use-intent-preload";
 import {
   ArrowRight,
   Bot,
@@ -51,14 +52,15 @@ function MobileLogoIntro() {
 
 // R1: use existing routes until the registration and login routing milestones.
 function HomeAccountNavigation({ mobile = false }: { mobile?: boolean }) {
+  const preload=useIntentPreload();
   return (
     <nav aria-label="Account navigation" className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 py-2 text-sm font-bold">
-      <a href="/auth/" className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</a>
+      <Link to="/auth/" search={{}} preload={preload} preloadDelay={180} className="inline-flex min-h-11 items-center rounded-full bg-[#1598ea] px-4 text-white hover:bg-[#0f8bdd] focus-visible:outline-2 focus-visible:outline-offset-2">Log in</Link>
       {mobile && <MobileLogoIntro />}
       {import.meta.env.DEV && (
         <>
-          <a href="/parent/sign-in" className="inline-flex min-h-11 items-center rounded-full border border-sky-200 bg-white px-4 text-[#087fe1] focus-visible:outline-2 focus-visible:outline-offset-2">Register</a>
-          <a href="/staff/admin" className="inline-flex min-h-11 items-center rounded-full px-3 text-slate-600 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">Admin</a>
+          <Link to="/parent/sign-in" preload={preload} preloadDelay={180} className="inline-flex min-h-11 items-center rounded-full border border-sky-200 bg-white px-4 text-[#087fe1] focus-visible:outline-2 focus-visible:outline-offset-2">Register</Link>
+          <Link to="/staff/admin" preload={preload} preloadDelay={180} className="inline-flex min-h-11 items-center rounded-full px-3 text-slate-600 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">Admin</Link>
         </>
       )}
     </nav>
