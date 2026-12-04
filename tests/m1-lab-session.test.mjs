@@ -89,3 +89,16 @@ test("LS9.1 shows all six public curriculum cards even when verification fails, 
  assert.ok(gate.includes('value={{snapshot:null,status,refresh:'));
  assert.ok(page.includes('onClick={refresh}'));
 });
+
+test("LS9.4 Lab verification holds its in-flight slot across visibility invalidation and replays at most one queued refresh",()=>{
+ const gate=read("src/components/membership-course-gate.tsx"),page=read("src/components/practical/LabSessionPage.tsx");
+ assert.ok(gate.includes("if(disposed||invalidated||inFlight)return;"));
+ assert.ok(gate.includes("if(inFlight){queued=true;return;}"));
+ assert.ok(gate.includes("finally{inFlight=false;if(queued&&!disposed&&!invalidated&&!suspended){queued=false;void check();}}"));
+ assert.ok(gate.includes("if(disposed||generation.current!==g)return;"));
+ assert.ok(gate.includes("invalidated=true;queued=false;generation.current++"));
+ assert.ok(gate.includes("setDeadline(null);setOverview(null)"));
+ assert.ok(!gate.includes("setReload("));
+ assert.ok(page.includes("Wix did not respond within 30 seconds"));
+ assert.ok(page.includes("You are offline"));
+});
