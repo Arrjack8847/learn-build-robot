@@ -477,7 +477,10 @@ function routeGrantCache(storage){
  if(!cache){
   cache={generation:0,entries:new Map()};routeGrantsByStorage.set(storage,cache);
   const invalidate=()=>{cache.generation++;cache.entries.clear();};
-  for(const event of ["bsr-s2-session-changed","bsr-m1-progress-saved","pagehide","offline","online"])window.addEventListener(event,invalidate,true);
+  for(const event of ["bsr-s2-session-changed","pagehide","offline","online"])window.addEventListener(event,invalidate,true);
+  // LS10.4: a saved visit changes the resume position, not route eligibility.
+  // Unknown events, explicit finishes, quiz and assessment submissions invalidate.
+  window.addEventListener("bsr-m1-progress-saved",event=>{if(event.detail?.kind!=="visit")invalidate();},true);
   document.addEventListener("visibilitychange",invalidate,true);
  }
  return cache;
