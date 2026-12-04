@@ -25,10 +25,24 @@ export function BookingAvailabilityPanel({openReader,book,openUpcomingReader,can
    const r=cmd.original&&rescheduleBooking?await rescheduleBooking(cmd.original.bookingId,cmd.original.revision,cmd.day,cmd.hour,cmd.requestId):await book(cmd.day,cmd.hour,cmd.requestId);
    if(!alive.current)return;
    if(r.ok&&r.booking){setPending(null);setSelected(null);setMoving(null);setConfirmed(r.booking);setRev(n=>n+1);return;}
-   const uncertain=["AUTH_UNAVAILABLE","SCHEDULING_UNAVAILABLE","BOOKING_BUSY","COMMIT_UNCONFIRMED","NOT_AUTHORIZED"].includes(r.status);
-   if(!uncertain){setPending(null);setSelected(null);if(["BOOKING_CHANGED","RESCHEDULE_CLOSED"].includes(r.status))setMoving(null);setRev(n=>n+1);}
-   setMessage(r.status==="RESCHEDULE_CLOSED"?"Rescheduling closes two hours before the original session.":r.status==="BOOKING_CHANGED"?"Original booking changed. Refresh the list.":r.status==="SAME_SLOT"?"Choose a different session.":r.status==="SLOT_FULL"?"That session is full. Choose another time.":r.status==="OVERLAPPING_BOOKING"?"This student already has an overlapping booking.":r.status==="UPCOMING_LIMIT"?"The seven-upcoming-booking limit has been reached.":r.status==="MEMBERSHIP_REQUIRED"?"An active membership covering the session is required.":r.status==="DEPOSIT_REQUIRED"?"A previous attendance issue requires staff review.":uncertain?"Booking is unconfirmed. Retry the same request; do not create a new one.":"Booking could not be created. Refresh availability.");
-  }catch{if(alive.current)setMessage("Booking is unconfirmed. Retry the same request.");}
+   // Only explicitly rejected commands may be discarded; unknown outcomes may have committed.
+   const code=typeof r.status==="string"&&/^[A-Z][A-Z0-9_]{0,63}$/.test(r.status)?r.status:"UNRECOGNIZED_RESPONSE";
+   const messages:Record<string,string>={
+    RESCHEDULE_CLOSED:"Rescheduling closes two hours before the original session.",
+    BOOKING_CHANGED:"Original booking changed. Refresh the list.",
+    SAME_SLOT:"Choose a different session.",
+    SLOT_FULL:"That session is full. Choose another time.",
+    OVERLAPPING_BOOKING:"This student already has an overlapping booking.",
+    UPCOMING_LIMIT:"The seven-upcoming-booking limit has been reached.",
+    MEMBERSHIP_REQUIRED:"An active membership covering the session is required.",
+    DEPOSIT_REQUIRED:"A previous attendance issue requires staff review.",
+    INVALID_INPUT:"The booking request was rejected as invalid. Refresh availability."
+   };
+   const rejected=r.ok===false&&Object.hasOwn(messages,code);
+   if(rejected){setPending(null);setSelected(null);if(["BOOKING_CHANGED","RESCHEDULE_CLOSED"].includes(code))setMoving(null);setRev(n=>n+1);}
+   const diagnostic=r.ok===true?"BOOKING_CONFIRMATION_MISSING":code;
+   setMessage((rejected?messages[code]:code==="STUDENT_AUTH_REQUIRED"||code==="NOT_AUTHORIZED"?"Booking not authorized. Check your student sign-in; do not submit a new booking until the original is resolved.":"Booking is unconfirmed. Retry the same request; do not create a new one.")+" ["+diagnostic+"]");
+  }catch{if(alive.current)setMessage("Booking is unconfirmed. Retry the same request. [BOOKING_REQUEST_UNCONFIRMED]");}
   finally{bookingLock.current=false;if(alive.current)setBookingBusy(false);}
  }
  useEffect(()=>{
