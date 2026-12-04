@@ -13,8 +13,9 @@ import type {Performance} from "./performance-analytics.mjs";
 import type {PracticalAttempt} from "./practical-assessment.mjs";
 import type {FinalAttempt} from "./final-assessment.mjs";
 import type {ProjectAccessTarget} from "./project-access.mjs";
+import type {LabOverview} from "./lab-overview.mjs";
 import type {LevelProgress} from "./level-progression.mjs";
-export type Reply={booking?:BookingConfirmation;waitlist?:WaitlistSnapshot;centre?:NotificationCentre;notices?:AcademicNotices;certificates?:Certificates;rewards?:LevelRewards;challenges?:Challenges;streak?:Streak;rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;membershipStatus?:"ready"|"unavailable";ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
+export type Reply={labOverview?:LabOverview;booking?:BookingConfirmation;waitlist?:WaitlistSnapshot;centre?:NotificationCentre;notices?:AcademicNotices;certificates?:Certificates;rewards?:LevelRewards;challenges?:Challenges;streak?:Streak;rankingStatus?:RankingStatus;rankings?:Rankings;badges?:Badges;xp?:XP;recommendations?:Recommendations;analytics?:Performance;practicalAttempt?:PracticalAttempt|null;finalAttempt?:FinalAttempt|null;progression?:LevelProgress;observedAt?:number;endsAt?:number|null;validUntil?:number;pass?:{bookingId:string;revision:string;validUntil:number}|null;bookingHistory?:BookingHistory;bookings?:UpcomingBookings;availability?:BookingAvailability;history?:MembershipHistory;membership?:MembershipSnapshot;membershipStatus?:"ready"|"unavailable";ok:boolean;status:string;students?:{id:string;name:string}[];student?:{id:string;name:string};courses?:CourseProgress[];attemptId?:string;questions?:QuizQuestionView[];result?:QuizResultView};
 export const STUDENT_AUTH_URL:string;
 export function createDirectStudentAuth(options:{storage:Storage;request?:typeof fetch;url?:string}):(action:string,body?:object)=>Promise<Reply>;
 
@@ -93,3 +94,5 @@ export function captureNicknameNotificationCentre(options:{storage:Storage;reque
 
 export function validWaitlist(value:unknown):value is WaitlistSnapshot;
 export function captureNicknameBookingActions(options:{storage:Storage;request?:typeof fetch;url?:string;reconcileUnconfirmed?:boolean}):{book:(day:string,hour:number,requestId:string)=>Promise<Reply>;cancelBooking:(bookingId:string,revision:string,requestId:string)=>Promise<Reply>;rescheduleBooking:(bookingId:string,revision:string,day:string,hour:number,requestId:string)=>Promise<Reply>;waitlist:WaitlistAction}|null;
+
+export function captureNicknameLabOverview(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;

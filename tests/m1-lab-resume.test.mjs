@@ -15,8 +15,8 @@ test("LS4 resume only a verified unfinished allowed activity at its saved positi
 });
 test("LS4 lab connects existing studios, Wix progress, and return navigation",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
- assert.ok(read("src/components/practical/LabSessionPage.tsx").includes("<LabResumeCard progression={progression}"));
- assert.ok(read("src/components/practical/LabResumeCard.tsx").includes("openProgressReader"));
+ assert.ok(read("src/components/practical/LabSessionPage.tsx").includes("<LabResumeCard resume={snapshot.resume}"));
+ assert.ok(read("src/components/practical/LabResumeCard.tsx").includes("labResumeHref(target)"));
  assert.ok(read("src/components/practical/ResponsiveCategories.tsx").includes('"/student/lab-session"'));
  assert.ok(read("src/components/m1-final-assessment.tsx").includes("Return to Lab Session"));
  assert.ok(read("src/routes/practical/$projectId.tsx").includes("useActivitySync"));

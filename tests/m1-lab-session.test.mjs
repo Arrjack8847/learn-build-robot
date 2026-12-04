@@ -32,7 +32,7 @@ test("LS2 uses Wix projection, locks unknown levels, and preserves real curricul
 
 test("LS3 dashboard refreshes verified progress while active and offers final assessment only when ready",()=>{
  const page=read("src/components/practical/LabSessionPage.tsx"),hook=read("src/lib/use-level-progress.ts");
- assert.ok(page.includes("useLevelProgress(deadline!==null,30000)"));
+ assert.ok(page.includes("useLabOverview()"));
  assert.ok(page.includes('!locked&&row?.status==="awaiting-final"'));
  assert.ok(page.includes('"/practical/level-"+n+"/final-build"'));
  assert.ok(hook.includes("validLevelProgress(r.progression)"));
