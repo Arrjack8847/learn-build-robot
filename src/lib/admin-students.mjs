@@ -1,3 +1,4 @@
+import {boundedReadSignal} from "./display-read-retry.mjs";
 const id=x=>typeof x==="string"&&/^s1-[a-f0-9]{64}$/.test(x),nick=x=>typeof x==="string"&&/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(x),time=x=>Number.isSafeInteger(x)&&x>0&&x<8640000000000000;
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const base=x=>id(x?.accountId)&&nick(x.nickname)&&time(x.registeredAt);
@@ -10,5 +11,5 @@ export function validAdminStudentResponse(cmd,x){
 }
 export async function readAdminStudents(cmd,request=fetch,signal){
  if(!validAdminStudentCommand(cmd))return {ok:false,status:"INVALID_INPUT"};
- try{const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd),signal});const x=await r.json();if(!r.ok)return {ok:false,status:["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND"].includes(x?.status)?x.status:"DIRECTORY_UNAVAILABLE"};return validAdminStudentResponse(cmd,x)?x:{ok:false,status:"DIRECTORY_UNAVAILABLE"};}catch{return {ok:false,status:"DIRECTORY_UNAVAILABLE"};}
+ try{signal=boundedReadSignal(signal);if(signal.aborted)return {ok:false,status:"DIRECTORY_UNAVAILABLE"};const r=await request("/api/dev/m1-admin/overview",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd),signal});const x=await r.json();if(signal.aborted)return {ok:false,status:"DIRECTORY_UNAVAILABLE"};if(!r.ok)return {ok:false,status:["ADMIN_ACCESS_REQUIRED","ADMIN_CONNECTION_REQUIRED","DIRECTORY_CHANGED","STUDENT_NOT_FOUND"].includes(x?.status)?x.status:"DIRECTORY_UNAVAILABLE"};return validAdminStudentResponse(cmd,x)?x:{ok:false,status:"DIRECTORY_UNAVAILABLE"};}catch{return {ok:false,status:"DIRECTORY_UNAVAILABLE"};}
 }
