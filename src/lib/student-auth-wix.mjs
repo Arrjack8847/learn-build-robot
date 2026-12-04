@@ -1,3 +1,4 @@
+import {createSecondaryReadQueue} from "./secondary-read-queue.mjs";
 import {createDisplayReadCache,affectedDisplayActions,createDisplaySingleFlight,affectedFlightActions} from "./display-read-cache.mjs";
 import {validAvailabilityClosures} from "./centre-closures.mjs";
 import {validCapacityWeek} from "./centre-capacity.mjs";
@@ -481,12 +482,12 @@ function captureDisplayFlight(options,action){
   if(options.request||typeof window==="undefined"||window.sessionStorage!==options.storage)return ()=>auth(action,{},s.student);
   let flight=displayFlightsByStorage.get(options.storage);
   if(!flight){
-   flight=createDisplaySingleFlight();displayFlightsByStorage.set(options.storage,flight);
+   flight={...createDisplaySingleFlight(),queue:createSecondaryReadQueue()};displayFlightsByStorage.set(options.storage,flight);
    for(const event of ["bsr-s2-session-changed","pagehide"])window.addEventListener(event,flight.invalidate,true);
    window.addEventListener("bsr-m1-progress-saved",event=>flight.invalidateActions(affectedFlightActions(event)),true);
   }
   const target=endpoint(options.url??STUDENT_AUTH_URL);
-  return ()=>flight.read(action+"|"+target,{current,load:()=>auth(action,{},s.student)});
+  return ()=>flight.read(action+"|"+target,{current,load:stillCurrent=>flight.queue.read({current:stillCurrent,load:()=>auth(action,{},s.student)})});
  }catch{return null;}
 }
 export function captureNicknameStreak(options){return captureDisplayFlight(options,"nickname-streak");}
