@@ -51,11 +51,11 @@ export function ResponsiveCategories({ level, categories, extras }: { level: num
         <span aria-live="polite" className="min-w-[80px] text-center text-xs font-bold tabular-nums text-[#587a99]">Page {current+1} of {pages}</span>
         <button type="button" aria-label="Next categories" disabled={current>=pages-1} onClick={()=>changePage(1)} className="grid size-11 place-items-center rounded-full bg-white/90 text-sky-700 shadow-sm disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-600"><ChevronRight className="size-5"/></button>
       </nav>
-      <a href={"/practical/level-" + level + "/final-build"} aria-label={`Level ${level} Final Build Exam · Robot Discovery Scanner`} className="flex min-h-[64px] shrink-0 items-center gap-3 rounded-2xl bg-[#1767a8] px-4 py-3 text-white shadow-[0_5px_14px_rgba(23,103,168,.18)] transition-colors hover:bg-[#125b97] focus-visible:outline-4 focus-visible:outline-sky-500">
+      <Link preload={false} to={`/practical/level-${level as 1|2|3|4|5|6}/final-build` as const} aria-label={`Level ${level} Final Build Exam · Robot Discovery Scanner`} className="flex min-h-[64px] shrink-0 items-center gap-3 rounded-2xl bg-[#1767a8] px-4 py-3 text-white shadow-[0_5px_14px_rgba(23,103,168,.18)] transition-colors hover:bg-[#125b97] focus-visible:outline-4 focus-visible:outline-sky-500">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15"><ScanLine aria-hidden="true" className="size-6"/></span>
         <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold leading-tight">Final Build Challenge</span><span className="mt-1 block text-[11px] font-medium leading-tight text-[#dceeff]">Discover · Build · Complete</span></span>
         <ChevronRight aria-hidden="true" className="size-5 shrink-0"/>
-      </a>
+      </Link>
       {extras && <div className="sr-only">{extras}</div>}
     </section>
   </main>;
