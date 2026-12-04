@@ -42,7 +42,7 @@ function load(storage,storageKey=key){
 }
 export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_URL}){
  const target=endpoint(url);
- const send=(action,body,session)=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})});
+ const send=(action,body,session)=>request(target,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(/^nickname-(?:booking-(?:create|cancel|reschedule)|waitlist-(?:join|accept|decline))$/.test(action)?45000:15000),headers:{"Content-Type":"application/json",...(session.student?{Authorization:"Bearer "+session.student}:{}),...(session.proof?{"X-BSR-Student-Proof":session.proof}:{})},body:JSON.stringify({...body,action})});
  // Only opaque, short-lived tokens in the current browser tab; never PINs, OTPs, or localStorage.
  function save(s,storageKey){if(s.student||s.proof)storage.setItem(storageKey,JSON.stringify(s));else storage.removeItem(storageKey);}
  return async function auth(action,body,expectedStudent){
