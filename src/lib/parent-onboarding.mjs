@@ -105,6 +105,14 @@ export function createParentConsentSession(request=fetch){
   if(r.status!=="STUDENT_DETAILS_RECOVERED"||Object.keys(r).length!==3||!s||Object.keys(s).length!==3||!/^qa-j2-[a-f0-9]{64}$/.test(s.id)||typeof s.name!=="string"||!s.name.trim()||s.name.length>48||!Number.isInteger(s.birthYear)||s.birthYear<1900||s.birthYear>new Date().getUTCFullYear())return fail("STUDENT_DETAILS_RESPONSE_INVALID");
   return {ok:true,status:r.status,student:{id:s.id,name:s.name,birthYear:s.birthYear}};
  }
+ async function checkNickname(nickname){
+  if(!token)return fail("NOT_AUTHORIZED");
+  if(typeof nickname!=="string"||!/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim()))return fail("INVALID_INPUT");
+  const started=generation,bearer=token,r=await call({action:"parent-nickname-check",nickname:nickname.trim()},bearer);
+  if(started!==generation||token!==bearer)return fail("NOT_AUTHORIZED");
+  if(!r.ok)return fail(r.status);
+  return ["NICKNAME_AVAILABLE","NICKNAME_RESUMABLE"].includes(r.status)&&Object.keys(r).length===2?{ok:true,status:r.status}:fail("NICKNAME_CHECK_UNAVAILABLE");
+ }
  async function enroll(nickname,pin,confirmPin,expectedId){
   if(!token)return fail("NOT_AUTHORIZED");
   if(typeof nickname!=="string"||!/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(nickname.trim())||typeof pin!=="string"||!/^\d{6}$/.test(pin)||pin!==confirmPin||!/^qa-j2-[a-f0-9]{64}$/.test(expectedId??""))return fail("INVALID_INPUT");
@@ -219,7 +227,7 @@ export function createParentConsentSession(request=fetch){
  if(reset)return r.status==="PIN_RESET"&&Object.keys(r).length===3&&typeof r.nickname==="string"&&/^[A-Za-z][A-Za-z0-9_-]{2,23}$/.test(r.nickname)?{ok:true,status:r.status}:fail("AUTH_UNAVAILABLE");
  return r.status==="PIN_RECOVERY"&&Object.keys(r).length===3&&validRecoveryView(r.recovery)?{ok:true,status:r.status,recovery:r.recovery}:fail("AUTH_UNAVAILABLE");
  }
- return {verify,consent,logout,checkout,registrationStatus,registrationCheckout,studentDetails,recoverStudent,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
+ return {verify,consent,logout,checkout,registrationStatus,registrationCheckout,studentDetails,recoverStudent,checkNickname,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
 }
 
 export function allowedSandboxCheckoutUrl(value){return typeof value==="string"&&value.length<=2048&&/^https:\/\/(?:secure)?checkout\.sandbox\.hit-pay\.com\/payment-request\/(?:@?[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\/?(?:\?[A-Za-z0-9_~.%=&+-]+)?$/.test(value);}
