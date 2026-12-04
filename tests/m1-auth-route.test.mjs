@@ -111,7 +111,10 @@ test("R6 student booking uses the existing nickname session without a second OTP
  assert.ok(section.includes('href="/student/check-in"'));
  assert.ok(section.includes('search={{section:"learning"}}'));
  assert.ok(checkin.includes('href="/student/dashboard?section=booking"'));
- assert.match(checkin,/\{until\?<[^\n]*href="\/student\/dashboard\?section=learning"/);
+ assert.match(checkin,/\{until\?<[^\n]*href="\/practical\/levels"/);
+ assert.equal(checkin.split('if(until!==null)window.location.replace("/practical/levels")').length-1,2);
+ assert.ok(checkin.includes('r.status==="CHECKED_IN"'));
+ assert.ok(checkin.includes('r.status==="CHECKIN_STATUS"'));
  assert.ok(checkin.includes("a.redeem(selected,code)"));
 });
 
