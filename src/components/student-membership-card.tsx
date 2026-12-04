@@ -1,3 +1,4 @@
+import {startVisiblePolling} from "@/lib/visible-polling.mjs";
 import {MembershipExpiryReminder} from "@/components/membership-expiry-reminder";
 import {MembershipHistoryPanel} from "@/components/membership-history-panel";
 import {openMembershipHistoryReader} from "@/lib/m1-progress";
@@ -11,26 +12,27 @@ export function StudentMembershipCard({initialMembership}:{initialMembership?:{s
  const generation=useRef(0),seed=useRef(initialMembership);
  useEffect(()=>{
   const read=openMembershipReader();
-  let disposed=false,invalidated=false;
+  let disposed=false,invalidated=false,inFlight=false;
   const refresh=async()=>{
-   if(disposed||invalidated)return;
+   if(disposed||invalidated||inFlight)return;
    const g=++generation.current;
    setMembership(null);setState("loading");
    if(!read){setState("error");return;}
-   try{const r=await read();if(disposed||g!==generation.current)return;if(!r.ok||!r.membership){setState("error");return;}setMembership(r.membership);setState("ready");}catch{if(!disposed&&g===generation.current)setState("error");}
+   inFlight=true;
+   try{const r=await read();if(disposed||g!==generation.current)return;if(!r.ok||!r.membership){setState("error");return;}setMembership(r.membership);setState("ready");}catch{if(!disposed&&g===generation.current)setState("error");}finally{inFlight=false;}
   };
   const invalidate=()=>{invalidated=true;generation.current++;setMembership(null);setState("error");};
   // Old captured sessions must not refresh a replacement student's membership.
   window.addEventListener("bsr-s2-session-changed",invalidate);
   const visible=()=>{if(document.visibilityState==="visible")void refresh();};
   document.addEventListener("visibilitychange",visible);window.addEventListener("focus",visible);
-  const timer=window.setInterval(visible,60000);
+  const stopPolling=startVisiblePolling({poll:visible,interval:60000});
   const initial=seed.current;seed.current=undefined;
   // Consume a recent display-only dashboard observation once. Explicit refresh,
   // focus and periodic checks still fetch a new authoritative membership view.
   const age=initial?Date.now()-initial.receivedAt:Infinity;
   if(read&&reload===0&&initial&&age>=0&&age<15000&&!(initial.snapshot.status==="active"&&initial.snapshot.expiresAt!==null&&initial.snapshot.expiresAt<=initial.snapshot.observedAt+age)){setMembership(initial.snapshot);setState("ready");}else void refresh();
-  return()=>{disposed=true;generation.current++;window.clearInterval(timer);window.removeEventListener("bsr-s2-session-changed",invalidate);document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",visible);};
+  return()=>{disposed=true;generation.current++;stopPolling();window.removeEventListener("bsr-s2-session-changed",invalidate);document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",visible);};
  },[reload]);
  const status=membership?.status;
  return <section aria-label="Robotics membership" className="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-xl font-black"><CalendarCheck className="size-5 text-sky-600"/>Robotics membership</h2><button type="button" disabled={state==="loading"} onClick={()=>setReload(n=>n+1)} className="flex items-center gap-2 text-sm font-bold text-sky-700 disabled:opacity-50"><RefreshCw className="size-4"/>Refresh</button></div><p className="mt-2 text-xs text-slate-600">Sandbox membership · Wix verified records</p>
