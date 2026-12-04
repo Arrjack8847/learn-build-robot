@@ -3,23 +3,28 @@ import {adminClassroom,type ClassroomStatus,type ClassroomCommand} from "@/lib/a
 import {adminLearning} from "@/lib/admin-learning.mjs";
 const time=(n:number)=>new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",timeStyle:"short"}).format(n);
 const btn="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40";
-export function AdminClassroom(){
+export function AdminClassroom({refreshVersion=0}:{refreshVersion?:number}){
  const [data,setData]=useState<ClassroomStatus|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[refresh,setRefresh]=useState(0),[shown,setShown]=useState<{code:string;sessionId:string;generation:number;expiresAt:number;deadline:number}|null>(null);
- const lock=useRef(false),alive=useRef(false),reading=useRef(false),clock=useRef<{at:number;started:number}|null>(null);
+ const lock=useRef(false),alive=useRef(false),clock=useRef<{at:number;started:number}|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
   if(busy)return;const controller=new AbortController();
+  let inFlight=false,timer:number|undefined,delay=15000;
+  function schedule(){window.clearTimeout(timer);if(!controller.signal.aborted&&document.visibilityState==="visible"&&navigator.onLine)timer=window.setTimeout(()=>void read(),delay);}
   async function read(){
-   if(reading.current||lock.current||document.visibilityState!=="visible")return;
-   reading.current=true;const started=performance.now();
+   if(inFlight||lock.current||controller.signal.aborted||document.visibilityState!=="visible"||!navigator.onLine)return;
+   window.clearTimeout(timer);inFlight=true;const started=performance.now();
    try{const r=await adminClassroom({action:"classroom-status"},fetch,controller.signal);
-    if(controller.signal.aborted||lock.current)return;
-    if(r.ok&&r.status==="ADMIN_CLASSROOM"){clock.current={at:r.observedAt,started};setData(r);setShown(old=>old&&r.session?.id===old.sessionId&&r.session.codeGeneration===old.generation&&r.observedAt<old.expiresAt?old:null);}
-    else{setData(null);setShown(null);setMessage("Classroom status unavailable: "+r.status);}
-   }finally{reading.current=false;}
+    if(controller.signal.aborted||lock.current||!navigator.onLine)return;
+    if(r.ok&&r.status==="ADMIN_CLASSROOM"){delay=r.slot?15000:45000;clock.current={at:r.observedAt,started};setData(r);setShown(old=>old&&r.session?.id===old.sessionId&&r.session.codeGeneration===old.generation&&r.observedAt<old.expiresAt?old:null);}
+    else{delay=Math.min(60000,Math.max(15000,delay*2));setData(null);setShown(null);setMessage("Classroom status unavailable: "+r.status);}
+   }finally{inFlight=false;schedule();}
   }
-  const poll=()=>void read();poll();const timer=window.setInterval(poll,15000);document.addEventListener("visibilitychange",poll);return()=>{controller.abort();window.clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
- },[busy,refresh]);
+  const resume=()=>{window.clearTimeout(timer);if(document.visibilityState==="visible"&&navigator.onLine)void read();};
+  const offline=()=>{window.clearTimeout(timer);setData(null);setShown(null);setMessage("Connection lost. Reconnect to verify classroom status.");};
+  void read();document.addEventListener("visibilitychange",resume);window.addEventListener("online",resume);window.addEventListener("offline",offline);
+  return()=>{controller.abort();window.clearTimeout(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",resume);window.removeEventListener("offline",offline);};
+ },[busy,refresh,refreshVersion]);
  useEffect(()=>{if(!shown)return;const timer=window.setTimeout(()=>setShown(null),Math.max(0,shown.deadline-performance.now()));return()=>window.clearTimeout(timer);},[shown]);
  async function change(c:ClassroomCommand){
   if(lock.current||!data)return;lock.current=true;setBusy(true);setShown(null);setMessage("");
@@ -57,7 +62,7 @@ export function AdminClassroom(){
  const present=data?.items.filter(x=>x.checkedInAt!==null).length??0;
  return <section className="space-y-4 rounded-xl border bg-white p-4 sm:p-5">
   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Classroom check-in</h2><button className={btn} disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh</button></div>
-  <p className="text-sm text-slate-600">One code per Robotics class. Attendance updates every 15 seconds. Learning still requires staff authorization.</p>
+  <p className="text-sm text-slate-600">One code per Robotics class. Attendance updates every 15 seconds during a class. Learning still requires staff authorization.</p>
   {message&&<p role="status" className="text-sm">{message}</p>}
   {!data?<p role="status">Waiting for verified Wix classroom status.</p>:!data.slot?<p>No current Robotics time slot.</p>:<>
    <div className="flex flex-wrap items-center justify-between gap-2"><strong>{time(data.slot.startAt)} – {time(data.slot.endAt)} MYT</strong><span>{present}/{data.items.length} attendance recorded</span></div>
