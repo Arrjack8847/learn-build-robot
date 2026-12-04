@@ -44,6 +44,15 @@ function CheckedCourse({children,path,mode}:{children:ReactNode;path:string;mode
      if(!r?.ok||!validLabOverview(r.labOverview)){clearExpiry();setOverview(null);setStatus(r?.status==="CHECKIN_REQUIRED"?"checkin_required":r?.status==="CLASSROOM_STAFF_REQUIRED"?"staff_required":r?.status==="LEARNING_READY"?"learning_required":r?.status==="STUDENT_AUTH_REQUIRED"?"sign_in":r?.status==="MEMBERSHIP_REQUIRED"?"not_enrolled":r?.status==="MEMBERSHIP_EXPIRED"?"expired":r?.status==="LEARNING_NOT_AUTHORIZED"?"staff_required":r?.status==="LEARNING_EXPIRED"?"session_expired":"unavailable");return;}
      const s=r.labOverview,remaining=s.endsAt-s.observedAt-(performance.now()-started);setOverview(s);admit(remaining);return;
     }
+    // LS8.3: project admission already verifies identity, membership,
+    // attendance, learning and prerequisites. Use its bounded deadline.
+    if(target.scope==="target"){
+     const a=await access?.(target.target,true);if(disposed||generation.current!==g)return;
+     if(!a?.ok||a.status!=="PROJECT_ACCESS_GRANTED"||!a.observedAt||!a.endsAt){
+      clearExpiry();setStatus(a?.status==="STUDENT_AUTH_REQUIRED"?"sign_in":a?.status==="MEMBERSHIP_REQUIRED"?"not_enrolled":a?.status==="MEMBERSHIP_EXPIRED"?"expired":a?.status==="LEARNING_SESSION_REQUIRED"?"learning_required":a?.status==="PROJECT_ACCESS_GRANTED"?"unavailable":a?.status??"unavailable");return;
+     }
+     admit(a.endsAt-a.observedAt-(performance.now()-started));return;
+    }
     const r=await reader();
     if(disposed||generation.current!==g)return;
     if(!r.ok||!r.membership){clearExpiry();setStatus(r.status==="STUDENT_AUTH_REQUIRED"?"sign_in":"unavailable");return;}
@@ -51,10 +60,7 @@ function CheckedCourse({children,path,mode}:{children:ReactNode;path:string;mode
     if(m.status!=="active"||m.expiresAt===null){clearExpiry();setStatus(m.status);return;}
     const l=await learning?.status();if(disposed||generation.current!==g)return;
     if(!l?.ok||l.status!=="LEARNING_RUNNING"||!l.endsAt||!l.observedAt){clearExpiry();setStatus(l?.status==="CHECKIN_REQUIRED"?"checkin_required":l?.status==="STUDENT_AUTH_REQUIRED"?"sign_in":l?.status==="LEARNING_NOT_AUTHORIZED"?"staff_required":l?.status==="LEARNING_EXPIRED"?"session_expired":"learning_required");return;}
-    if(target.scope==="target"){
-     const a=await access?.(target.target);if(disposed||generation.current!==g)return;
-     if(!a?.ok||a.status!=="PROJECT_ACCESS_GRANTED"){clearExpiry();setStatus(a?.status??"unavailable");return;}
-    }
+
     admit(Math.min(m.expiresAt-m.observedAt,l.endsAt-l.observedAt)-(performance.now()-started));
    }catch{if(!disposed&&g===generation.current){clearExpiry();setStatus("unavailable");}}finally{if(g===generation.current)inFlight=false;}
   }
