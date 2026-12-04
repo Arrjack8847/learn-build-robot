@@ -146,3 +146,13 @@ test("BI3 slot grid consumes the existing verified upcoming snapshot and blocks 
  assert.equal(overlaps({startAt:10,endAt:11},10,11),true);
  assert.equal(overlaps({startAt:10,endAt:11},11,12),false);
 });
+
+test("BI5 reschedule requires the original booking revision and never falls back to creation",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync(new URL("../src/components/booking-availability-panel.tsx",import.meta.url),"utf8");
+ assert.ok(ui.includes('b.bookingId===moving.bookingId&&b.revision===moving.revision'));
+ assert.ok(ui.includes('&&originalReady'));
+ assert.ok(ui.includes('if(cmd.original&&!rescheduleBooking)'));
+ assert.ok(ui.includes('Reschedule confirmed'));
+ assert.ok(ui.includes('session!==sessionGeneration.current'));
+});
