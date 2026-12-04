@@ -365,7 +365,8 @@ function displayCache(options){
  if(!cache){
   cache=createDisplayReadCache();displayCacheByStorage.set(options.storage,cache);
   // Capture phase invalidation precedes the mounted panels' refresh listeners.
-  for(const event of ["bsr-s2-session-changed","focus","online","pagehide"])window.addEventListener(event,cache.invalidate,true);
+  for(const event of ["bsr-s2-session-changed","pagehide"])window.addEventListener(event,cache.invalidate,true);
+  for(const event of ["focus","online"])window.addEventListener(event,cache.expirePassive,true);
   window.addEventListener("bsr-m1-progress-saved",event=>cache.invalidateActions(affectedDisplayActions(event)),true);
  }
  return cache;

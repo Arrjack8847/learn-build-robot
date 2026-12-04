@@ -1,5 +1,6 @@
 // Display-only academic summaries. Never persist or use cached data as authorization.
 export const DISPLAY_TTL_MS=20000;
+export const PASSIVE_REFRESH_WINDOW_MS=2000;
 // Ordinary activity saves never grant XP or badges. Unknown events and
 // assessment outcomes conservatively invalidate all academic summaries.
 export function affectedDisplayActions(event){
@@ -14,6 +15,15 @@ export function createDisplayReadCache({now=Date.now}={}){
   if(!actions){invalidate();return;}
   for(const [key,entry] of entries){
    if(actions.includes(key.split("|",1)[0])){entry.superseded=true;entries.delete(key);}
+  }
+ }
+ // Focus/reconnect bursts may reuse a recently completed display read or one
+ // already in flight. Hard session/academic invalidation still supersedes it.
+ function expirePassive(){
+  const time=now();
+  for(const [key,entry] of entries){
+   if(entry.current()&&(entry.pending||(entry.value&&time>=entry.at&&time-entry.at<PASSIVE_REFRESH_WINDOW_MS)))continue;
+   entry.superseded=true;entries.delete(key);
   }
  }
  async function read(key,{current,load,force=false}){
@@ -39,5 +49,5 @@ export function createDisplayReadCache({now=Date.now}={}){
   if(!current()||generation!==started||entry.superseded)return refused();
   return structuredClone(result);
  }
- return {read,invalidate,invalidateActions};
+ return {read,invalidate,invalidateActions,expirePassive};
 }

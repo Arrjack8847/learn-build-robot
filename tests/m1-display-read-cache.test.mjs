@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createDisplayReadCache,DISPLAY_TTL_MS,affectedDisplayActions} from "../src/lib/display-read-cache.mjs";
+import {createDisplayReadCache,DISPLAY_TTL_MS,PASSIVE_REFRESH_WINDOW_MS,affectedDisplayActions} from "../src/lib/display-read-cache.mjs";
 import {readFileSync} from "node:fs";
 test("PF4 display cache reuses successful result, clones output, expires and force refreshes",async()=>{
  let time=100,calls=0;const c=createDisplayReadCache({now:()=>time});
@@ -54,4 +54,25 @@ test("PF4 targeted invalidation rejects affected pending result without interrup
 });
 test("PF4 unknown event kinds conservatively invalidate all summaries",()=>{
  for(const e of [undefined,{}, {detail:{kind:"quiz"}},{detail:{kind:"final"}},{detail:{kind:"unknown"}}])assert.equal(affectedDisplayActions(e),null);
+});
+
+test("PF4 passive focus/reconnect bursts reuse pending and recent display reads only",async()=>{
+ let time=100,calls=0,finish;const c=createDisplayReadCache({now:()=>time});
+ const args={current:()=>true,load:()=>{calls++;return new Promise(r=>finish=r);}};
+ const a=c.read("nickname-xp|endpoint",args);await Promise.resolve();
+ c.expirePassive();const b=c.read("nickname-xp|endpoint",args);
+ await Promise.resolve();assert.equal(calls,1);finish({ok:true,value:1});
+ assert.deepEqual(await a,await b);
+ time+=PASSIVE_REFRESH_WINDOW_MS-1;c.expirePassive();
+ assert.equal((await c.read("nickname-xp|endpoint",args)).value,1);assert.equal(calls,1);
+ time++;c.expirePassive();const next=c.read("nickname-xp|endpoint",args);await Promise.resolve();
+ assert.equal(calls,2);finish({ok:true,value:2});assert.equal((await next).value,2);
+});
+test("PF4 hard invalidation and explicit refresh override passive reuse",async()=>{
+ let time=100,calls=0;const c=createDisplayReadCache({now:()=>time});
+ const args={current:()=>true,load:async()=>({ok:true,value:++calls})};
+ await c.read("nickname-xp|endpoint",args);c.expirePassive();
+ assert.equal((await c.read("nickname-xp|endpoint",{...args,force:true})).value,2);
+ c.invalidateActions(["nickname-xp"]);assert.equal((await c.read("nickname-xp|endpoint",args)).value,3);
+ c.invalidate();assert.equal((await c.read("nickname-xp|endpoint",args)).value,4);
 });
