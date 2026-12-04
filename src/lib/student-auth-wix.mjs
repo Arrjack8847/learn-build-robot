@@ -47,6 +47,9 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
  function save(s,storageKey){if(s.student||s.proof)storage.setItem(storageKey,JSON.stringify(s));else storage.removeItem(storageKey);}
  return async function auth(action,body,expectedStudent){
   if(!actions.has(action))return invalid();
+  const bookingOperation=/^nickname-(?:booking|waitlist)-/.test(action);
+  const unavailable=code=>bookingOperation?{ok:false,status:code}:invalid();
+  let stage="session";
   try{
    const storageKey=nicknameActions.has(action)?nicknameKey:key;
    const previous=load(storage,storageKey);
@@ -59,9 +62,12 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }
    const started=epoch(storage);
    if((["nickname-notification-centre","nickname-notification-read","nickname-notification-read-all","nickname-notification-preference"].includes(action)||action==="nickname-academic-notices"||action==="nickname-certificates"||action==="nickname-level-rewards"||action==="nickname-challenges"||action==="nickname-streak"||["nickname-ranking-status","nickname-ranking-opt-in","nickname-rankings"].includes(action)||action==="nickname-badges"||action==="nickname-xp"||action==="nickname-recommendations"||action==="nickname-performance"||["nickname-practical-status","nickname-practical-submit"].includes(action)||["nickname-final-status","nickname-final-start","nickname-final-submit"].includes(action)||action==="nickname-project-access"||action==="nickname-level-progress"||action==="nickname-learning-status"||action==="nickname-learning-start"||action==="nickname-checkin-redeem"||action==="nickname-checkin-status"||["nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule","nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline"].includes(action)||action==="nickname-booking-history"||action==="nickname-booking-upcoming"||action==="nickname-booking-availability"||action==="nickname-membership-history"||action==="nickname-membership-status"||action==="progress-save"||action==="progress-read"||action==="nickname-progress-read"||action==="nickname-progress-save"||action==="nickname-course-select"||action==="nickname-quiz-start"||action==="nickname-quiz-submit")&&(!previous.student||previous.student!==expectedStudent||previous.proof))return {ok:false,status:"STUDENT_AUTH_REQUIRED"};
+   stage="request";
    const result=await send(action,body,previous);
+   stage="response";
    const data=await result.json();
-   if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return invalid();
+   if(typeof data?.ok!=="boolean"||typeof data.status!=="string"||result.ok!==data.ok)return unavailable("BOOKING_INVALID_RESPONSE");
+   stage="session";
    if(storageKey===nicknameKey&&started!==epoch(storage)){
     // A delayed successful login must not recreate a signed-out browser session.
     if(action==="nickname-login"&&data.ok&&token(data.studentToken)){try{await send("nickname-logout",{},{student:data.studentToken,proof:""});}catch{}}
@@ -82,6 +88,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
     if(result.status===400&&data.status==="SIGN_IN_REFUSED"&&["nickname-booking-create","nickname-booking-reschedule","nickname-booking-cancel","nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline"].includes(action))return {ok:false,status:"BOOKING_ROUTE_UNAVAILABLE"};
     return {ok:false,status:data.status};
    }
+   stage="receipt";
    if(action==="register"){if(data.status!=="REGISTERED")return invalid();}
    else if(action==="verify"){
     if(data.status!=="EMAIL_VERIFIED"||!token(data.proofToken))return invalid();
@@ -154,22 +161,22 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(["nickname-booking-create","nickname-booking-cancel","nickname-booking-reschedule"].includes(action)){
     const b=data.booking, cancel=action==="nickname-booking-cancel", move=action==="nickname-booking-reschedule";
     const expected=cancel?"BOOKING_CANCELLED":move?"BOOKING_RESCHEDULED":"BOOKING_CREATED";
-    if(![expected,"ALREADY_COMMITTED"].includes(data.status)||Object.keys(data).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(b.bookingId)||b.activity!=="robotics"||typeof b.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(b.day)||!Number.isSafeInteger(b.startAt)||b.startAt<=0||b.endAt!==b.startAt+3600000||b.endAt>=8640000000000000)return invalid();
+    if(![expected,"ALREADY_COMMITTED"].includes(data.status)||Object.keys(data).length!==3||!b||Object.keys(b).length!==6||typeof b.bookingId!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(b.bookingId)||b.activity!=="robotics"||typeof b.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(b.day)||!Number.isSafeInteger(b.startAt)||b.startAt<=0||b.endAt!==b.startAt+3600000||b.endAt>=8640000000000000)return unavailable("BOOKING_INVALID_RECEIPT");
     const date=new Date(b.startAt+28800000);
-    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==b.day||date.getUTCMinutes()||date.getUTCSeconds()||date.getUTCMilliseconds()||![10,11,13,14,15,16,17,19,20,21].includes(date.getUTCHours()))return invalid();
-    if(cancel?(b.bookingId!==body.bookingId||b.bookingStatus!=="cancelled"):(b.day!==body.day||date.getUTCHours()!==body.hour||(move&&b.bookingId===body.bookingId)||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus)))return invalid();
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==b.day||date.getUTCMinutes()||date.getUTCSeconds()||date.getUTCMilliseconds()||![10,11,13,14,15,16,17,19,20,21].includes(date.getUTCHours()))return unavailable("BOOKING_INVALID_RECEIPT");
+    if(cancel?(b.bookingId!==body.bookingId||b.bookingStatus!=="cancelled"):(b.day!==body.day||date.getUTCHours()!==body.hour||(move&&b.bookingId===body.bookingId)||!["booked","cancelled","attended","no-show","excused","checked-out","held-unpaid"].includes(b.bookingStatus)))return unavailable("BOOKING_INVALID_RECEIPT");
     return {ok:true,status:data.status,booking:b};
    }else if(["nickname-waitlist-view","nickname-waitlist-join","nickname-waitlist-accept","nickname-waitlist-decline"].includes(action)){
-    if(!["WAITLIST_READY","JOINED","ALREADY_JOINED","ALREADY_COMMITTED","ACCEPTED","DECLINED"].includes(data.status)||Object.keys(data).length!==3||!validWaitlist(data.waitlist))return invalid();
+    if(!["WAITLIST_READY","JOINED","ALREADY_JOINED","ALREADY_COMMITTED","ACCEPTED","DECLINED"].includes(data.status)||Object.keys(data).length!==3||!validWaitlist(data.waitlist))return unavailable("BOOKING_INVALID_RECEIPT");
     return {ok:true,status:data.status,waitlist:data.waitlist};
    }else if(action==="nickname-booking-history"){
-    if(data.status!=="BOOKING_HISTORY"||Object.keys(data).length!==3||!validBookingHistory(data.history))return invalid();
+    if(data.status!=="BOOKING_HISTORY"||Object.keys(data).length!==3||!validBookingHistory(data.history))return unavailable("BOOKING_INVALID_RECEIPT");
     return {ok:true,status:data.status,bookingHistory:data.history};
    }else if(action==="nickname-booking-upcoming"){
-    if(data.status!=="UPCOMING_BOOKINGS"||Object.keys(data).length!==3||!validUpcomingBookings(data.bookings))return invalid();
+    if(data.status!=="UPCOMING_BOOKINGS"||Object.keys(data).length!==3||!validUpcomingBookings(data.bookings))return unavailable("BOOKING_INVALID_RECEIPT");
     return {ok:true,status:data.status,bookings:data.bookings};
    }else if(action==="nickname-booking-availability"){
-    if(data.status!=="BOOKING_AVAILABILITY"||Object.keys(data).length!==3||!validBookingAvailability(data.availability))return invalid();
+    if(data.status!=="BOOKING_AVAILABILITY"||Object.keys(data).length!==3||!validBookingAvailability(data.availability))return unavailable("BOOKING_INVALID_RECEIPT");
     return {ok:true,status:data.status,availability:data.availability};
    }else if(action==="nickname-membership-history"){
     if(data.status!=="MEMBERSHIP_HISTORY"||Object.keys(data).length!==3||!validMembershipHistory(data.history))return invalid();
@@ -196,7 +203,7 @@ export function createDirectStudentAuth({storage,request=fetch,url=STUDENT_AUTH_
    }else if(action==="list"&&(!Array.isArray(data.students)||data.students.some(s=>typeof s?.id!=="string"||typeof s?.name!=="string")))return invalid();
    // Do not expose the proof/session bearer tokens to React components.
    return {ok:true,status:data.status,...((action==="status"||action==="nickname-status")&&data.status==="VERIFIED"?{student:{id:data.student.id,name:data.student.name}}:{}),...(action==="list"?{students:data.students.map(s=>({id:s.id,name:s.name}))}:{})};
-  }catch{return invalid();}
+  }catch(error){return unavailable(error?.name==="TimeoutError"||error?.name==="AbortError"?"BOOKING_TIMEOUT":stage==="request"?"BOOKING_NETWORK_ERROR":stage==="response"?"BOOKING_INVALID_RESPONSE":stage==="receipt"?"BOOKING_INVALID_RECEIPT":"BOOKING_SESSION_CHANGED");}
  };
 }
 
