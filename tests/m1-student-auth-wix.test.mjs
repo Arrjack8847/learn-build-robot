@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createDirectStudentAuth,STUDENT_AUTH_URL,captureNicknameCheckin} from "../src/lib/student-auth-wix.mjs";
+import {createDirectStudentAuth,STUDENT_AUTH_URL,captureNicknameCheckin,studentRequestTimeoutMs,captureNicknameLabOverview} from "../src/lib/student-auth-wix.mjs";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status});
 test("direct Wix login, session restore, and logout",async()=>{
@@ -90,4 +90,19 @@ test("CI-N8 refreshed page restores verified pass using only a read",async()=>{
  const calls=[],s=ci4Session(),api=captureNicknameCheckin({storage:s,request:async(_url,o)=>{calls.push(JSON.parse(o.body));return response({ok:true,status:"CHECKIN_STATUS",pass:{bookingId:ci4Booking,revision:ci4Revision,validUntil:1800000000000}});}});
  assert.equal((await api.status()).pass.bookingId,ci4Booking);assert.deepEqual(calls,[{action:"nickname-checkin-status"}]);
  s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"T".repeat(43)}));assert.equal((await api.status()).status,"STUDENT_AUTH_REQUIRED");assert.equal(calls.length,1);
+});
+
+test("LS9.4 dedicated request budgets and Lab transport failures are explicit; no automatic replay",async()=>{
+ assert.equal(studentRequestTimeoutMs("nickname-lab-overview"),30000);
+ assert.equal(studentRequestTimeoutMs("nickname-project-access"),30000);
+ assert.equal(studentRequestTimeoutMs("nickname-classroom-join"),45000);
+ assert.equal(studentRequestTimeoutMs("nickname-login"),15000);
+ const s=storage();s.setItem("bsr.s2.student-session.v1",JSON.stringify({student:"S".repeat(43),proof:""}));
+ let calls=0;
+ const capture=error=>captureNicknameLabOverview({storage:s,request:async()=>{calls++;throw error;}});
+ const timeout=capture(new DOMException("deadline","TimeoutError"));
+ assert.ok(timeout);assert.deepEqual(await timeout(),{ok:false,status:"LAB_TIMEOUT"});
+ const network=capture(new TypeError("failed fetch"));
+ assert.ok(network);assert.deepEqual(await network(),{ok:false,status:"LAB_NETWORK_ERROR"});
+ assert.equal(calls,2);
 });
