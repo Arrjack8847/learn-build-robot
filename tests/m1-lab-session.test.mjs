@@ -131,3 +131,11 @@ test("LS10.3 shared clock owner survives authorization key changes and keeps pen
  assert.ok(gate.includes("<LabExpiryWarning deadline={clock.current.deadline} pending/>"));
  assert.ok(gate.includes('if(status==="active"&&deadline!==null)return <VerifiedLabDeadline.Provider'));
 });
+
+test("LS10.4 Lab aliases share admission and routine checkpoints do not recheck active targets",()=>{
+ const gate=read("src/components/membership-course-gate.tsx");
+ assert.ok(gate.includes('?"lab-overview":"route:"'));
+ assert.ok(gate.includes('if(!isLab&&(event as CustomEvent<{kind?:string}>).detail?.kind==="visit")return;'));
+ assert.ok(gate.includes('if(inFlight&&!disposed&&!invalidated&&!suspended){queued=true;return;}refresh();'));
+ assert.ok(gate.includes("await access?.(target.target,true,true)"));
+});
