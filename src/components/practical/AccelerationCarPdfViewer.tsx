@@ -1,3 +1,4 @@
+import {readResumePosition} from "@/lib/resume-position";
 import { useActivitySync } from "@/lib/use-activity-sync";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -65,8 +66,9 @@ export function AccelerationCarPdfViewer() {
         if (loaded.numPages !== ACCELERATION_EXPECTED_PAGES) {
           throw new Error(`The source PDF has ${loaded.numPages} pages, expected ${ACCELERATION_EXPECTED_PAGES}. Check that the original manual is loaded.`);
         }
-        setPdfDocument(loaded);
-        setReady(true);
+        const restored=await readResumePosition("acceleration-car","building",loaded.numPages,null);
+        if(disposed)return;
+        if(restored!==null)setPage(restored);setPdfDocument(loaded);setReady(true);
       } catch (cause) {
         if (!disposed) setPdfError(cause instanceof Error ? cause.message : "The official manual could not be loaded.");
       }

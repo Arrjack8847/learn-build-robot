@@ -1,3 +1,4 @@
+import {readResumePosition} from "@/lib/resume-position";
 import { useActivitySync } from "@/lib/use-activity-sync";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -64,13 +65,9 @@ export function PdfActivityViewer({ manual }: { manual: PdfActivityManual }) {
         loaded = await task.promise;
         if (disposed) return;
         if (loaded.numPages < 1) throw new Error("This document has no slides or pages.");
-        setPdfDocument(loaded);
-        // Manual-backed quiz questions also use ?slide=N for page review.
-        const reviewPage = Number(new URLSearchParams(window.location.search).get("slide"));
-        if (Number.isInteger(reviewPage) && reviewPage >= 1) {
-          setPage(Math.min(reviewPage, loaded.numPages));
-        }
-        setReady(true);
+        const restored=await readResumePosition(manual.id,isPresentation?"learning":"building",loaded.numPages,1);
+        if(disposed)return;
+        setPage(restored);setPdfDocument(loaded);setReady(true);
         if (new URLSearchParams(window.location.search).has("pdfDebug")) {
           console.info("[BSR PDF] Building metadata ready in", Math.round(performance.now() - startedAt), "ms", manual.id);
         }

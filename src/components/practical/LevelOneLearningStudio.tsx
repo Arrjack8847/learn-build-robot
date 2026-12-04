@@ -1,3 +1,4 @@
+import {readResumePosition} from "@/lib/resume-position";
 import { useActivitySync } from "@/lib/use-activity-sync";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -58,12 +59,9 @@ export function LevelOneLearningStudio({
         const pdf = await task.promise;
         if (disposed) return;
         if (!pdf.numPages) throw new Error("No slides found in this PDF.");
-        setDocument(pdf);
-        // Quiz review links point to a 1-based source page. Clamp to the real PDF.
-        const reviewSlide = Number(new URLSearchParams(window.location.search).get("slide"));
-        if (Number.isInteger(reviewSlide) && reviewSlide >= 1) {
-          setPage(Math.min(reviewSlide, pdf.numPages));
-        }
+        const restored=await readResumePosition(projectId,"learning",pdf.numPages,1);
+        if(disposed)return;
+        setPage(restored);setDocument(pdf);
         if (new URLSearchParams(window.location.search).has("pdfDebug")) {
           console.info("[BSR PDF] Learning metadata ready in", Math.round(performance.now() - startedAt), "ms", projectId);
         }

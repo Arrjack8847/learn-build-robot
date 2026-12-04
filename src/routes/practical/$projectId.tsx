@@ -1,5 +1,6 @@
+import {readResumePosition} from "@/lib/resume-position";
 import {useActivitySync} from "@/lib/use-activity-sync";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect,useLayoutEffect, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -122,11 +123,13 @@ function PracticalProjectPage() {
 
 function BuildSession({ project }: { project: PracticalProject }) {
   const { progress, isStepCompleted, toggleStepCompleted } = useProgress();
-  const sync=useActivitySync(project.id,"building",true);
   const firstIncompleteIndex = project.steps.findIndex((step) => !isStepCompleted(step.id));
   const [currentIndex, setCurrentIndex] = useState(
     firstIncompleteIndex >= 0 ? firstIncompleteIndex : 0,
   );
+  const [resumeReady,setResumeReady]=useState(false),[resumeError,setResumeError]=useState(false),[resumeRetry,setResumeRetry]=useState(0);
+  const sync=useActivitySync(project.id,"building",resumeReady,currentIndex+1);
+  useEffect(()=>{let active=true;setResumeReady(false);setResumeError(false);void readResumePosition(project.id,"building",project.steps.length,null).then(position=>{if(!active)return;if(position!==null)setCurrentIndex(position-1);setResumeReady(true);}).catch(()=>{if(active)setResumeError(true);});return()=>{active=false;};},[project.id,project.steps.length,resumeRetry]);
   const lessonScrollArea = useRef<HTMLElement>(null);
   const previousStepIndex = useRef(currentIndex);
   useLayoutEffect(() => {
@@ -147,6 +150,7 @@ function BuildSession({ project }: { project: PracticalProject }) {
   const [previewStep2Ready, setPreviewStep2Ready] = useState(false);
   const currentStep = project.steps[currentIndex];
 
+  if(!resumeReady)return <main className="grid h-full place-items-center p-4"><section><p role="status">{resumeError?"Wix progress could not be confirmed.":"Checking saved building position…"}</p>{resumeError&&<button type="button" onClick={()=>setResumeRetry(n=>n+1)}>Retry</button>}</section></main>;
   if (!currentStep) {
     return <MissingProject />;
   }
