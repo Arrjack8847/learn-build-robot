@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {adminClassroom,type ClassroomStatus,type ClassroomCommand} from "@/lib/admin-classroom.mjs";
+import {adminLearning} from "@/lib/admin-learning.mjs";
 const time=(n:number)=>new Intl.DateTimeFormat("en-MY",{timeZone:"Asia/Kuala_Lumpur",timeStyle:"short"}).format(n);
 const btn="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40";
 export function AdminClassroom(){
@@ -28,6 +29,31 @@ export function AdminClassroom(){
    else setMessage("Not confirmed: "+r.status+". Refresh status before retrying.");
   }finally{lock.current=false;if(alive.current){setData(null);setBusy(false);setRefresh(n=>n+1);}}
  }
+ async function authorize(item:ClassroomStatus["items"][number]){
+  if(lock.current||!data?.slot||item.status!=="attended"||item.checkedInAt===null)return;
+  const day=new Date(data.slot.startAt+28800000).toISOString().slice(0,10);
+  lock.current=true;setBusy(true);setMessage("");
+  try{
+   // Read the authoritative learning revision only on demand. Never infer a
+   // revision from the roster or submit an authorization after a failed read.
+   for(let page=1;page<=100;page++){
+    const r=await adminLearning({action:"learning-sessions",day,page});
+    if(!alive.current)return;
+    if(!r.ok||r.status!=="ADMIN_LEARNING"){setMessage("Learning status unavailable. Refresh before trying again.");return;}
+    if(!r.canManage){setMessage("Staff learning authorization permission is required.");return;}
+    const b=r.items.find(b=>b.bookingId===item.bookingId&&b.studentId===item.studentId);
+    if(b){
+     if(!b.canAuthorize){setMessage(b.status==="authorized"||b.status==="running"?"Learning is already authorized for this student.":"Learning cannot be authorized. Check the student's current attendance and pass.");return;}
+     const result=await adminLearning({action:"authorize-learning",bookingId:b.bookingId,revision:b.revision});
+     if(alive.current)setMessage(result.ok&&result.status==="LEARNING_AUTHORIZED"?"Learning authorized. The student may select Start Learning.":"Learning authorization not confirmed: "+result.status+". Refresh before retrying.");
+     return;
+    }
+    if(page*10>=r.total)break;
+   }
+   setMessage("Student learning record not found. Refresh the classroom roster.");
+  }catch{if(alive.current)setMessage("Learning authorization could not be confirmed. Refresh before retrying.");}
+  finally{lock.current=false;if(alive.current){setBusy(false);setRefresh(n=>n+1);}}
+ }
  const present=data?.items.filter(x=>x.checkedInAt!==null).length??0;
  return <section className="space-y-4 rounded-xl border bg-white p-4 sm:p-5">
   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Classroom check-in</h2><button className={btn} disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh</button></div>
@@ -40,8 +66,9 @@ export function AdminClassroom(){
     <button className={btn} disabled={busy} onClick={()=>{if(window.confirm("Close check-in for this classroom? Existing attendance is retained."))void change({action:"classroom-close",sessionId:data.session!.id});}}>Close check-in</button>
    </div>}
    {shown&&data.session?.id===shown.sessionId&&data.session.codeGeneration===shown.generation&&<div className="rounded-xl bg-sky-50 p-5 text-center"><p className="text-sm">Shared classroom code</p><strong className="text-4xl tracking-widest">{shown.code}</strong><p>Valid until {time(shown.expiresAt)} MYT or closed.</p><button className={btn} onClick={()=>setShown(null)}>Hide code</button></div>}
-   <div className="divide-y">{data.items.map(x=><div key={x.bookingId} className="flex items-center justify-between gap-2 py-3"><div><p className="font-semibold">{x.name??"Student "+x.studentId.slice(-8)}</p>{x.checkedInAt!==null&&<p className="text-xs text-slate-600">{time(x.checkedInAt)} MYT</p>}</div><span className="text-sm">{x.checkedInAt!==null?x.status==="checked-out"?"Checked out":"Checked in":x.status==="booked"?"Awaiting check-in":x.status.replaceAll("-"," ")}</span></div>)}</div>
+   <div className="divide-y">{data.items.map(x=><div key={x.bookingId} className="flex items-center justify-between gap-2 py-3"><div><p className="font-semibold">{x.name??"Student "+x.studentId.slice(-8)}</p>{x.checkedInAt!==null&&<p className="text-xs text-slate-600">{time(x.checkedInAt)} MYT</p>}</div><div className="flex flex-wrap items-center justify-end gap-2"><span className="text-sm">{x.checkedInAt!==null?x.status==="checked-out"?"Checked out":"Checked in":x.status==="booked"?"Awaiting check-in":x.status.replaceAll("-"," ")}</span>{x.status==="attended"&&x.checkedInAt!==null&&<button type="button" className={btn} disabled={busy} onClick={()=>void authorize(x)}>Authorize learning</button>}</div></div>)}</div>
    {!data.items.length&&<p className="text-sm">No booked students in this slot.</p>}
+   <a href="/staff/admin?section=progress" className="block text-sm font-bold text-sky-700">View learning sessions and manage access</a>
   </>}
  </section>;
 }
