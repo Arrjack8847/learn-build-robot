@@ -8,5 +8,5 @@ test("PF9 next step warming stays behind resume confirmation and does not fetch 
  const route=read("src/routes/practical/$projectId.tsx"),hook=read("src/lib/use-next-step-prefetch.ts");
  assert.ok(route.includes('useNextStepPrefetch(nextAssemblyImports,nextModule,resumeReady&&!resumeError&&stage==="steps"&&!sync.busy&&!sync.error)'));
  const map=route.split("const nextAssemblyImports:")[1].split("};")[0];assert.equal((map.match(/=>import\(/g)||[]).length,12);assert.ok(!/Pdf|fetch\(|complete\(/.test(map));
- assert.ok(hook.includes("delay:1500"));assert.ok(hook.includes('document.visibilityState==="visible"'));assert.ok(hook.includes("navigator.onLine"));assert.ok(hook.includes('network==="intent"'));assert.ok(hook.includes("c.dispose()"));assert.ok(!hook.includes("fetch("));
+ assert.ok(hook.includes("delay:1500"));assert.ok(hook.includes('document.visibilityState==="visible"'));assert.ok(hook.includes("navigator.onLine"));assert.ok(hook.includes('network==="intent"'));assert.ok(hook.includes("c.dispose()"));assert.ok(!/\bfetch\s*\(/.test(hook));
 });

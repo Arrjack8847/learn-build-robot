@@ -36,3 +36,14 @@ test("PF9 speculative import concurrency is bounded and a failed import can retr
  c.enter("students");await new Promise(resolve=>setTimeout(resolve,10));c.enter("bookings");await new Promise(resolve=>setTimeout(resolve,10));assert.deepEqual(calls,["students"]);finish();await flush();
  c.enter("bookings");await new Promise(resolve=>setTimeout(resolve,10));await flush();c.enter("bookings");await new Promise(resolve=>setTimeout(resolve,10));await flush();assert.deepEqual(calls,["students","bookings","bookings"]);c.dispose();
 });
+
+test("PF9 revoked eligibility or cancellation between timer and import prevents module evaluation",async()=>{
+ for(const action of ["deny","clear","dispose"]){
+  const f=fixture();f.c.enter("booking");f.fire();
+  if(action==="deny")f.deny();else f.c[action]();
+  await flush();assert.deepEqual(f.calls,[],action);
+ }
+});
+test("PF9 obsolete timer cannot start an import or clear newer intent",async()=>{
+ const f=fixture();f.c.enter("booking");const old=[...f.timers.values()][0];f.c.enter("learning");old();f.fire();await flush();assert.deepEqual(f.calls,["learning"]);
+});

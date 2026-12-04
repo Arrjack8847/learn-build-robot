@@ -6,10 +6,10 @@ export function useSectionPrefetch<T extends string>(loaders:Partial<Record<T,()
  const allowed=useRef(false);
  const controller=useRef<ReturnType<typeof createSectionPrefetch<T>>|null>(null);
  useEffect(()=>{
-  const c=createSectionPrefetch({loaders,eligible:()=>allowed.current&&document.visibilityState==="visible"});
+  const c=createSectionPrefetch({loaders,eligible:()=>allowed.current&&navigator.onLine&&document.visibilityState==="visible"});
   controller.current=c;
-  const clear=()=>c.clear();document.addEventListener("visibilitychange",clear);
-  return()=>{document.removeEventListener("visibilitychange",clear);c.dispose();controller.current=null;};
+  const clear=()=>c.clear();const invalidate=()=>{allowed.current=false;c.clear();};document.addEventListener("visibilitychange",clear);window.addEventListener("offline",clear);window.addEventListener("bsr-s2-session-changed",invalidate);
+  return()=>{document.removeEventListener("visibilitychange",clear);window.removeEventListener("offline",clear);window.removeEventListener("bsr-s2-session-changed",invalidate);c.dispose();controller.current=null;};
  },[loaders]);
  useEffect(()=>{allowed.current=authorized&&network==="intent";controller.current?.clear();return()=>{allowed.current=false;controller.current?.clear();};},[authorized,network,active]);
  return (key:T)=>({

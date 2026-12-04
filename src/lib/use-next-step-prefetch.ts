@@ -7,8 +7,8 @@ export function useNextStepPrefetch(loaders:Record<string,()=>Promise<unknown>>,
  useEffect(()=>{
   const c=createSectionPrefetch<string>({loaders,delay:1500,eligible:()=>allowed.current&&navigator.onLine&&document.visibilityState==="visible"});
   controller.current=c;
-  const clear=()=>c.clear();document.addEventListener("visibilitychange",clear);window.addEventListener("offline",clear);window.addEventListener("bsr-s2-session-changed",clear);
-  return()=>{document.removeEventListener("visibilitychange",clear);window.removeEventListener("offline",clear);window.removeEventListener("bsr-s2-session-changed",clear);c.dispose();controller.current=null;};
+  const clear=()=>c.clear();const invalidate=()=>{allowed.current=false;c.clear();};document.addEventListener("visibilitychange",clear);window.addEventListener("offline",clear);window.addEventListener("bsr-s2-session-changed",invalidate);
+  return()=>{document.removeEventListener("visibilitychange",clear);window.removeEventListener("offline",clear);window.removeEventListener("bsr-s2-session-changed",invalidate);c.dispose();controller.current=null;};
  },[loaders]);
  useEffect(()=>{
   allowed.current=ready&&network==="intent";
