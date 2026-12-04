@@ -186,7 +186,7 @@ export function createParentConsentSession(request=fetch){
  return {verify,consent,logout,checkout,studentDetails,enroll,renewal,history,availability,book,upcoming,cancelBooking,rescheduleBooking,waitlist,bookingHistory,deposit,pinRecovery};
 }
 
-export function allowedSandboxCheckoutUrl(value){if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="securecheckout.sandbox.hit-pay.com"&&!u.username&&!u.password&&!u.port&&u.pathname.startsWith("/payment-request/");}catch{return false;}}
+export function allowedSandboxCheckoutUrl(value){return typeof value==="string"&&value.length<=2048&&/^https:\/\/(?:secure)?checkout\.sandbox\.hit-pay\.com\/payment-request\/(?:@?[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\/?(?:\?[A-Za-z0-9_~.%=&+-]+)?$/.test(value);}
 
 export function validWaitlist(v){
  if(!v||Object.keys(v).length!==2||!Number.isSafeInteger(v.serverNow)||v.serverNow<=0||v.serverNow>=8640000000000000-10*86400000||!Array.isArray(v.entries)||v.entries.length>100)return false;
