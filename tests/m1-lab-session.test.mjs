@@ -61,5 +61,15 @@ test("LS8 check-in hands off a verified snapshot without blocking the Lab landin
  assert.ok(transport.includes("epoch(storage)!==h.epoch"));
  assert.ok(transport.includes("now>=h.deadline"));
  assert.ok(transport.includes("live.student!==h.student"));
- assert.ok(gate.includes("await access?.(target.target)"));
+ assert.ok(gate.includes("await access?.(target.target,true)"));
+});
+
+test("LS8.3 protected activities use one combined authorization request before legacy shell reads",()=>{
+ const gate=read("src/components/membership-course-gate.tsx"),transport=read("src/lib/student-auth-wix.mjs");
+ const branch=gate.slice(gate.indexOf('if(target.scope==="target")'),gate.indexOf("const r=await reader()"));
+ assert.ok(branch.includes("await access?.(target.target,true)"));
+ assert.ok(branch.includes("admit(a.endsAt-a.observedAt-(performance.now()-started));return;"));
+ assert.ok(!branch.includes("await reader()"));assert.ok(!branch.includes("learning?.status()"));
+ assert.ok(transport.includes("data.endsAt<=data.observedAt"));
+ assert.ok(transport.includes("data.endsAt-data.observedAt>7200000"));
 });
