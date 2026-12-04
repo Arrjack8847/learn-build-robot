@@ -79,7 +79,7 @@ test("BF2.5 waitlist uses direct nickname routes and reports deployment refusal 
  assert.ok(ui.includes('document.visibilityState==="visible"&&!routeUnavailable.current'));
  assert.ok(ui.includes('const terminal=!r.ok&&!pending&&rejected.has(r.status)'));
  assert.ok(ui.includes('Earlier waitlist request remains unconfirmed'));
- assert.ok(ui.includes('disabled={busy||disabled||!!error||!data}'));
+ assert.ok(ui.includes('disabled={busy||disabled||!!error||!data||!!targetEntry}'));
 });
 
 test("Booking transport reports sanitized timeout, network, malformed body and invalid receipt separately",async()=>{
