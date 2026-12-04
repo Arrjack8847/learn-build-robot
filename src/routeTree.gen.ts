@@ -28,6 +28,7 @@ import { Route as QuizProjectIdRouteImport } from './routes/quiz.$projectId'
 import { Route as StaffAdminRouteImport } from './routes/staff.admin'
 import { Route as StudentCheckInRouteImport } from './routes/student.check-in'
 import { Route as StudentDashboardRouteImport } from './routes/student.dashboard'
+import { Route as StudentLabSessionRouteImport } from './routes/student.lab-session'
 import { Route as PracticalLevel1IndexRouteImport } from './routes/practical/level-1.index'
 import { Route as PracticalLevel1CategoryIdRouteImport } from './routes/practical/level-1.$categoryId'
 import { Route as PracticalLevel1FinalBuildRouteImport } from './routes/practical/level-1.final-build'
@@ -136,6 +137,11 @@ const StudentDashboardRoute = StudentDashboardRouteImport.update({
   path: '/student/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudentLabSessionRoute = StudentLabSessionRouteImport.update({
+  id: '/student/lab-session',
+  path: '/student/lab-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PracticalLevel1IndexRoute = PracticalLevel1IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/staff/admin': typeof StaffAdminRoute
   '/student/check-in': typeof StudentCheckInRoute
   '/student/dashboard': typeof StudentDashboardRoute
+  '/student/lab-session': typeof StudentLabSessionRoute
   '/auth/': typeof AuthIndexRoute
   '/practical/': typeof PracticalIndexRoute
   '/practical/level-1/$categoryId': typeof PracticalLevel1CategoryIdRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/staff/admin': typeof StaffAdminRoute
   '/student/check-in': typeof StudentCheckInRoute
   '/student/dashboard': typeof StudentDashboardRoute
+  '/student/lab-session': typeof StudentLabSessionRoute
   '/auth': typeof AuthIndexRoute
   '/practical': typeof PracticalIndexRoute
   '/practical/level-1/$categoryId': typeof PracticalLevel1CategoryIdRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/staff/admin': typeof StaffAdminRoute
   '/student/check-in': typeof StudentCheckInRoute
   '/student/dashboard': typeof StudentDashboardRoute
+  '/student/lab-session': typeof StudentLabSessionRoute
   '/auth/': typeof AuthIndexRoute
   '/practical/': typeof PracticalIndexRoute
   '/practical/level-1/$categoryId': typeof PracticalLevel1CategoryIdRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/staff/admin'
     | '/student/check-in'
     | '/student/dashboard'
+    | '/student/lab-session'
     | '/auth/'
     | '/practical/'
     | '/practical/level-1/$categoryId'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/staff/admin'
     | '/student/check-in'
     | '/student/dashboard'
+    | '/student/lab-session'
     | '/auth'
     | '/practical'
     | '/practical/level-1/$categoryId'
@@ -387,6 +398,7 @@ export interface FileRouteTypes {
     | '/staff/admin'
     | '/student/check-in'
     | '/student/dashboard'
+    | '/student/lab-session'
     | '/auth/'
     | '/practical/'
     | '/practical/level-1/$categoryId'
@@ -421,6 +433,7 @@ export interface RootRouteChildren {
   StaffAdminRoute: typeof StaffAdminRoute
   StudentCheckInRoute: typeof StudentCheckInRoute
   StudentDashboardRoute: typeof StudentDashboardRoute
+  StudentLabSessionRoute: typeof StudentLabSessionRoute
   AuthIndexRoute: typeof AuthIndexRoute
   PracticalIndexRoute: typeof PracticalIndexRoute
   PracticalLevel2FinalBuildRoute: typeof PracticalLevel2FinalBuildRoute
@@ -563,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/student/dashboard'
       fullPath: '/student/dashboard'
       preLoaderRoute: typeof StudentDashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/student/lab-session': {
+      id: '/student/lab-session'
+      path: '/student/lab-session'
+      fullPath: '/student/lab-session'
+      preLoaderRoute: typeof StudentLabSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/practical/level-1/': {
@@ -717,6 +737,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffAdminRoute: StaffAdminRoute,
   StudentCheckInRoute: StudentCheckInRoute,
   StudentDashboardRoute: StudentDashboardRoute,
+  StudentLabSessionRoute: StudentLabSessionRoute,
   AuthIndexRoute: AuthIndexRoute,
   PracticalIndexRoute: PracticalIndexRoute,
   PracticalLevel2FinalBuildRoute: PracticalLevel2FinalBuildRoute,

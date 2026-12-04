@@ -5,5 +5,5 @@ export function membershipProtectedPath(path){
  let probe=path;
  for(let i=0;i<3;i++){try{const decoded=decodeURIComponent(probe);if(decoded===probe)break;probe=decoded;}catch{break;}}
  probe=probe.replace(/\\/g,"/").replace(/\/{2,}/g,"/").toLowerCase();
- return /^\/(practical|projects|quiz)(?:\/|$)/.test(probe);
+ return /^\/(practical|projects|quiz)(?:\/|$)/.test(probe)||/^\/student\/lab-session(?:\/|$)/.test(probe);
 }

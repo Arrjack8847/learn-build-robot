@@ -1,3 +1,4 @@
+import {LabSessionPage} from "@/components/practical/LabSessionPage";
 import {useLevelProgress} from "@/lib/use-level-progress";
 import {m1ProgressEnabled} from "@/lib/m1-progress";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -5,7 +6,7 @@ import { ArrowLeft,Lock,UserRound } from "lucide-react";
 import { getLevelTotals } from "@/data/advancedSyllabus";
 
 export const Route = createFileRoute("/practical/levels/")({
-  component: SyllabusLevelsPage,
+  component: () => m1ProgressEnabled?<LabSessionPage/>:<SyllabusLevelsPage/>,
 });
 
 const levels = [

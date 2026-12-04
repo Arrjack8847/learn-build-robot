@@ -111,8 +111,8 @@ test("R6 student booking uses the existing nickname session without a second OTP
  assert.ok(section.includes('href="/student/check-in"'));
  assert.ok(section.includes('search={{section:"learning"}}'));
  assert.ok(checkin.includes('href="/student/dashboard?section=booking"'));
- assert.match(checkin,/\{until\?<[^\n]*href="\/practical\/levels"/);
- assert.equal(checkin.split('if(until!==null)window.location.replace("/practical/levels")').length-1,2);
+ assert.match(checkin,/\{until\?<[^\n]*href="\/student\/lab-session"/);
+ assert.equal(checkin.split('if(until!==null)window.location.replace("/student/lab-session")').length-1,2);
  assert.ok(checkin.includes('r.status==="CHECKED_IN"'));
  assert.ok(checkin.includes('r.status==="CHECKIN_STATUS"'));
  assert.ok(checkin.includes("a.redeem(selected,code)"));
@@ -181,7 +181,7 @@ test("R9 admin sections use validated URL navigation and require confirmed staff
 test("R10 integrated route inventory and compatibility entry points",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const tree=read("src/routeTree.gen.ts");
- for(const path of ["/","/auth/","/parent/sign-in","/parent/dashboard","/student/dashboard","/student/check-in","/staff/admin","/practical/levels/","/practical/$projectId","/projects/$projectId","/quiz/$projectId",...Array.from({length:6},(_,i)=>"/practical/level-"+(i+1)+"/final-build")])assert.ok(tree.includes("fullPath: '"+path+"'"),path);
+ for(const path of ["/","/auth/","/parent/sign-in","/parent/dashboard","/student/dashboard","/student/check-in","/student/lab-session","/staff/admin","/practical/levels/","/practical/$projectId","/projects/$projectId","/quiz/$projectId",...Array.from({length:6},(_,i)=>"/practical/level-"+(i+1)+"/final-build")])assert.ok(tree.includes("fullPath: '"+path+"'"),path);
  const compatibility=read("src/routes/parent.dashboard.tsx");
  assert.ok(compatibility.includes('if(m1ProgressEnabled)throw redirect({to:"/student/dashboard",replace:true})'));
  assert.ok(compatibility.includes('throw redirect({to:"/parent/sign-in",replace:true})'));
