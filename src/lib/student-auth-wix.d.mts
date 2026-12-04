@@ -26,7 +26,7 @@ export type CourseProgress={course:"robot"|"drone";available:boolean;totalLesson
 export type ProgressSnapshot={student:{id:string;name:string};courses:CourseProgress[]};
 export function captureProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
 
-export function captureNicknameProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):(()=>Promise<Reply>)|null;
+export function captureNicknameProgressReader(options:{storage:Storage;request?:typeof fetch;url?:string}):((()=>Promise<Reply>) & {isCurrent:()=>boolean})|null;
 
 export function captureNicknameProgressWriter(options:{storage:Storage;request?:typeof fetch;url?:string}):((event:ProgressEvent)=>Promise<Reply>)|null;
 export function captureNicknameCourseSelector(options:{storage:Storage;request?:typeof fetch;url?:string}):((course:"robot"|"drone")=>Promise<Reply>)|null;

@@ -29,6 +29,7 @@ const emptyProgress: StudentProgress = {
 interface ProgressContextValue {
   cloudProgress: ProgressSnapshot|null;
   cloudStatus:"loading"|"guest"|"ready"|"error";
+  cloudRefreshing:boolean;
   refreshCloud:()=>void;
   progress: StudentProgress;
   hydrated: boolean;
@@ -175,24 +176,38 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [cloudProgress,setCloudProgress]=useState<ProgressSnapshot|null>(null);
   const [cloudStatus,setCloudStatus]=useState<"loading"|"guest"|"ready"|"error">("loading");
+  const [cloudRefreshing,setCloudRefreshing]=useState(false);
   const gate=useRef(createProgressRefreshGate());
-  const requestCloud=useCallback((passive:boolean)=>{
+  const activeRead=useRef<ReturnType<typeof openProgressReader>>(null);
+  const verified=useRef<{read:NonNullable<ReturnType<typeof openProgressReader>>;studentId:string}|null>(null);
+  const requestCloud=useCallback((passive:boolean,retain:boolean)=>{
     if(!m1ProgressEnabled)return;
-    const guard=gate.current,requestId=guard.begin(passive);
+    const guard=gate.current,read=openProgressReader(),prior=verified.current;
+    const sameSession=Boolean(read&&prior?.read.isCurrent());
+    const requestId=guard.begin(passive&&Boolean(read&&activeRead.current?.isCurrent()));
     if(requestId===null)return;
-    const read=openProgressReader();
-    if(!read){guard.finish(requestId);setCloudProgress(null);setCloudStatus("guest");setProgress(emptyProgress);return;}
-    setCloudProgress(null);setCloudStatus("loading");setProgress(emptyProgress);
+    activeRead.current=read;
+    const clear=(status:"loading"|"guest"|"error")=>{
+      verified.current=null;setCloudProgress(null);setCloudStatus(status);setProgress(emptyProgress);setCloudRefreshing(false);
+    };
+    if(!read){guard.finish(requestId);clear("guest");return;}
+    const keep=retain&&sameSession;
+    if(keep)setCloudRefreshing(true);else clear("loading");
     void Promise.resolve().then(read).then(r=>{
       if(!guard.isCurrent(requestId))return;
-      if(!r.ok||!r.student||!r.courses){setCloudStatus(r.status==="STUDENT_AUTH_REQUIRED"?"guest":"error");return;}
+      if(!read.isCurrent()){clear("guest");return;}
+      if(!r.ok||!r.student||!r.courses){clear(r.status==="STUDENT_AUTH_REQUIRED"?"guest":"error");return;}
+      if(keep&&prior?.studentId!==r.student.id){clear("error");return;}
+      verified.current={read,studentId:r.student.id};
       setCloudProgress({student:r.student,courses:r.courses});setCloudStatus("ready");
-      setProgress({...emptyProgress,studentName:r.student.name});
-    }).catch(()=>{if(guard.isCurrent(requestId))setCloudStatus("error");}).finally(()=>guard.finish(requestId));
+      setProgress({...emptyProgress,studentName:r.student.name});setCloudRefreshing(false);
+    }).catch(()=>{if(guard.isCurrent(requestId))clear("error");}).finally(()=>guard.finish(requestId));
   },[]);
-  // Session changes, writes and explicit refreshes always supersede previous reads.
-  const refreshCloud=useCallback(()=>requestCloud(false),[requestCloud]);
-  const refreshPassive=useCallback(()=>requestCloud(true),[requestCloud]);
+  // All writes and manual refreshes supersede older reads. Session changes and
+  // restored pages additionally clear private records before the new request.
+  const refreshCloud=useCallback(()=>requestCloud(false,true),[requestCloud]);
+  const refreshPassive=useCallback(()=>requestCloud(true,true),[requestCloud]);
+  const refreshSession=useCallback(()=>requestCloud(false,false),[requestCloud]);
 
   useEffect(() => {
     // Legacy shared-browser data is never loaded into a private student session.
@@ -211,15 +226,15 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   useEffect(()=>{
     if(!m1ProgressEnabled)return;
-    refreshCloud();
-    window.addEventListener("bsr-s2-session-changed",refreshCloud);
+    refreshSession();
+    window.addEventListener("bsr-s2-session-changed",refreshSession);
     window.addEventListener("bsr-m1-progress-saved",refreshCloud);
     window.addEventListener("focus",refreshPassive);
     window.addEventListener("online",refreshPassive);
     const visible=()=>{if(document.visibilityState==="visible")refreshPassive();};document.addEventListener("visibilitychange",visible);
-    const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshCloud();};window.addEventListener("pageshow",resume);
-    return()=>{gate.current.invalidate();window.removeEventListener("bsr-s2-session-changed",refreshCloud);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshPassive);window.removeEventListener("online",refreshPassive);document.removeEventListener("visibilitychange",visible);window.removeEventListener("pageshow",resume);};
-  },[refreshCloud,refreshPassive]);
+    const resume=(event:PageTransitionEvent)=>{if(event.persisted)refreshSession();};window.addEventListener("pageshow",resume);
+    return()=>{gate.current.invalidate();activeRead.current=null;verified.current=null;window.removeEventListener("bsr-s2-session-changed",refreshSession);window.removeEventListener("bsr-m1-progress-saved",refreshCloud);window.removeEventListener("focus",refreshPassive);window.removeEventListener("online",refreshPassive);document.removeEventListener("visibilitychange",visible);window.removeEventListener("pageshow",resume);};
+  },[refreshCloud,refreshPassive,refreshSession]);
 
   // Private pages may retain temporary component state, but this legacy store
   // may not be used to grant or present student completion.
@@ -275,7 +290,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     return {
       progress,
       hydrated,
-      cloudProgress,cloudStatus,refreshCloud,
+      cloudProgress,cloudStatus,cloudRefreshing,refreshCloud,
       setStudentName: (name) =>
         !PRIVATE_J5 && setProgress((prev) => ({ ...prev, studentName: name.trim().slice(0, 32) })),
       isLessonCompleted: (id) => progress.completedLessonIds.includes(id),
@@ -312,7 +327,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
         averagePracticalGrade,
       },
     };
-  }, [progress, hydrated, toggleInList,cloudProgress,cloudStatus,refreshCloud]);
+  }, [progress, hydrated, toggleInList,cloudProgress,cloudStatus,cloudRefreshing,refreshCloud]);
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }

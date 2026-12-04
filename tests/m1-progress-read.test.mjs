@@ -8,3 +8,13 @@ test("invalid completion and missing session are rejected",async()=>{const s=sto
 
 test("S4 nickname dashboard never falls back to legacy identity and sends no student ID",async()=>{const s=storage(),nk="bsr.s2.student-session.v1";assert.equal(captureNicknameProgressReader({storage:s}),null);s.setItem(nk,JSON.stringify({student:b,proof:""}));const reader=captureNicknameProgressReader({storage:s,request:async(u,o)=>{assert.equal(o.headers.Authorization,"Bearer "+b);assert.deepEqual(JSON.parse(o.body),{action:"nickname-progress-read"});return new Response(JSON.stringify(payload));}});assert.deepEqual(await reader(),payload);s.removeItem(nk);assert.equal((await reader()).ok,false);assert.equal(captureNicknameProgressReader({storage:s}),null);});
 test("S4 rejects dashboard response arriving after session switch",async()=>{const s=storage(),nk="bsr.s2.student-session.v1";s.setItem(nk,JSON.stringify({student:a,proof:""}));const reader=captureNicknameProgressReader({storage:s,request:async()=>{s.setItem(nk,JSON.stringify({student:b,proof:""}));return new Response(JSON.stringify(payload));}});assert.equal((await reader()).ok,false);});
+
+test("PF3 captured nickname reader checks local session without exposing its token",async()=>{
+ const s=storage(),nk="bsr.s2.student-session.v1";s.setItem(nk,JSON.stringify({student:a,proof:""}));
+ let calls=0;const reader=captureNicknameProgressReader({storage:s,request:async()=>{calls++;return new Response(JSON.stringify(payload));}});
+ assert.equal(reader.isCurrent(),true);assert.equal((await reader()).ok,true);
+ s.setItem(nk,JSON.stringify({student:b,proof:""}));assert.equal(reader.isCurrent(),false);
+ assert.equal((await reader()).status,"STUDENT_AUTH_REQUIRED");assert.equal(calls,1);
+ const second=captureNicknameProgressReader({storage:s,request:async()=>new Response(JSON.stringify(payload))});
+ assert.equal(second.isCurrent(),true);s.removeItem(nk);assert.equal(second.isCurrent(),false);
+});

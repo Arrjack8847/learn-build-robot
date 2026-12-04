@@ -226,7 +226,13 @@ export function captureProgressReader(options){
 
 // S4 dashboard uses only the new nickname identity; never fall back to an older parent-OTP account.
 export function captureNicknameProgressReader(options){
- try{const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;const auth=createDirectStudentAuth(options);return ()=>auth("nickname-progress-read",{},s.student);}catch{return null;}
+ try{
+  const s=load(options.storage,nicknameKey);if(!s.student||s.proof)return null;
+  const started=epoch(options.storage),auth=createDirectStudentAuth(options);
+  const isCurrent=()=>{try{const current=load(options.storage,nicknameKey);return epoch(options.storage)===started&&current.student===s.student&&!current.proof;}catch{return false;}};
+  // The closure exposes no bearer token; it only confirms the captured local session still matches.
+  return Object.assign(()=>isCurrent()?auth("nickname-progress-read",{},s.student):Promise.resolve({ok:false,status:"STUDENT_AUTH_REQUIRED"}),{isCurrent});
+ }catch{return null;}
 }
 
 // S5/S6: capture the authenticated nickname session, not a shared browser identity.
