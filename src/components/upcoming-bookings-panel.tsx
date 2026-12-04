@@ -17,10 +17,11 @@ export function UpcomingBookingsPanel({openReader,refreshVersion,cancelBooking,o
   try{const r=await cancelBooking(cmd.bookingId,cmd.revision,cmd.requestId);
    if(!alive.current)return;
    if(r.ok&&r.booking?.bookingStatus==="cancelled"){setPending(null);setMessage("Booking cancelled. Your reservation has been released.");setRev(n=>n+1);onCancelled?.();return;}
-   const uncertain=["AUTH_UNAVAILABLE","SCHEDULING_UNAVAILABLE","BOOKING_BUSY","COMMIT_UNCONFIRMED","NOT_AUTHORIZED"].includes(r.status);
-   if(!uncertain){setPending(null);setRev(n=>n+1);onCancelled?.();}
-   setMessage(r.status==="CANCELLATION_CLOSED"?"Cancellation closes two hours before the session.":r.status==="BOOKING_CHANGED"?"Booking changed. Check the updated list.":uncertain?"Cancellation unconfirmed. Retry the same request.":"Cancellation could not be completed.");
-  }catch{if(alive.current)setMessage("Cancellation unconfirmed. Retry the same request.");}finally{lock.current=false;if(alive.current)setBusy(false);}
+   const terminal=!pending&&!r.ok&&["CANCELLATION_CLOSED","BOOKING_CHANGED","INVALID_INPUT","BOOKING_ROUTE_UNAVAILABLE"].includes(r.status);
+   if(terminal)setPending(null);
+   setRev(n=>n+1);onCancelled?.();
+   setMessage(!terminal?"Cancellation unconfirmed. Check updated bookings; retry only the same request if needed.":r.status==="CANCELLATION_CLOSED"?"Cancellation closes two hours before the session.":r.status==="BOOKING_CHANGED"?"Booking changed. Check the updated list.":"Cancellation could not be completed.");
+  }catch{if(alive.current){setMessage("Cancellation unconfirmed. Check updated bookings; retry only the same request if needed.");setRev(n=>n+1);onCancelled?.();}}finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  useEffect(()=>{
   const read=openReader();let disposed=false;
